@@ -534,9 +534,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1795920409.0452023,
-    "seen": 1795920442.2749028,
-    "ast_hash": "a198da775bfc4211fdbb6ea3445df9cf",
+    "mtime": 1795920820.8536775,
+    "seen": 1795920824.5186176,
+    "ast_hash": "51bb94f32a3732f826845c2d70df7d31",
     "semantic_hash": ""
   },
   "docs/compat.md": {
@@ -3885,6 +3885,12 @@
     "mtime": 1795920403.2559242,
     "seen": 1795920442.274936,
     "ast_hash": "24166e7fed9a56e1a6acf7b7172087f4",
+    "semantic_hash": ""
+  },
+  "docs/runbook.md": {
+    "mtime": 1795920815.9582932,
+    "seen": 1795920824.5187154,
+    "ast_hash": "4eea7d6336488a87dff7d32d8d41dc10",
     "semantic_hash": ""
   }
 }

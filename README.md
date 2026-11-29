@@ -174,6 +174,7 @@ deploy/             Compose stack, Helm chart and container images
 docs/compat.md      Compatibility contract and endpoint inventory
 docs/backup.md      Import/export archive, snapshots and procedure
 docs/helm.md        Kubernetes install, upgrade and restore
+docs/runbook.md     First steps for common failures
 docs/observability.md  Metrics, traces and log correlation
 test/conformance    Tests that drive the real Terraform CLI (M3+)
 ```
