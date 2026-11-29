@@ -151,6 +151,40 @@ func (q *Queries) GetModule(ctx context.Context, id string) (Module, error) {
 	return i, err
 }
 
+const getModuleByOrganizationAndName = `-- name: GetModuleByOrganizationAndName :one
+SELECT id, name, description, provider, source, organization_id, vcs_id, ssh_id, download_quantity, created_date, updated_date, created_by, updated_by, tag_prefix, folder, latest_version FROM module WHERE organization_id = $1 AND name = $2 AND provider = $3
+`
+
+type GetModuleByOrganizationAndNameParams struct {
+	OrganizationID string `json:"organization_id"`
+	Name           string `json:"name"`
+	Provider       string `json:"provider"`
+}
+
+func (q *Queries) GetModuleByOrganizationAndName(ctx context.Context, arg GetModuleByOrganizationAndNameParams) (Module, error) {
+	row := q.db.QueryRow(ctx, getModuleByOrganizationAndName, arg.OrganizationID, arg.Name, arg.Provider)
+	var i Module
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.Provider,
+		&i.Source,
+		&i.OrganizationID,
+		&i.VcsID,
+		&i.SshID,
+		&i.DownloadQuantity,
+		&i.CreatedDate,
+		&i.UpdatedDate,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+		&i.TagPrefix,
+		&i.Folder,
+		&i.LatestVersion,
+	)
+	return i, err
+}
+
 const getModuleVersion = `-- name: GetModuleVersion :one
 SELECT id, module_id, version, commit_info, git_tag, status, deprecation_message FROM module_version WHERE id = $1
 `
@@ -168,6 +202,15 @@ func (q *Queries) GetModuleVersion(ctx context.Context, id string) (ModuleVersio
 		&i.DeprecationMessage,
 	)
 	return i, err
+}
+
+const incrementModuleDownloadQuantity = `-- name: IncrementModuleDownloadQuantity :exec
+UPDATE module SET download_quantity = COALESCE(download_quantity, 0) + 1 WHERE id = $1
+`
+
+func (q *Queries) IncrementModuleDownloadQuantity(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, incrementModuleDownloadQuantity, id)
+	return err
 }
 
 const listModuleVersions = `-- name: ListModuleVersions :many
