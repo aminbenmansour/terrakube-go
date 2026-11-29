@@ -33,6 +33,7 @@ import (
 	"github.com/aminbenmansour/terrakube-go/internal/storage"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 	"github.com/aminbenmansour/terrakube-go/internal/teamtoken"
+	"github.com/aminbenmansour/terrakube-go/internal/telemetry"
 	"github.com/aminbenmansour/terrakube-go/internal/tfe"
 	"github.com/aminbenmansour/terrakube-go/internal/tfoutput"
 	"github.com/aminbenmansour/terrakube-go/internal/tfstate"
@@ -56,6 +57,16 @@ func run() error {
 
 	logger := logging.New(cfg.LogLevel, cfg.Env)
 	slog.SetDefault(logger)
+
+	shutdownTelemetry, err := telemetry.Setup(context.Background(), telemetry.Config{
+		Endpoint: cfg.OTLPEndpoint,
+		Service:  "terrakube-api",
+		Env:      cfg.Env,
+	})
+	if err != nil {
+		return err
+	}
+	defer shutdownTelemetryWith(logger, shutdownTelemetry)
 
 	cipher, err := secretstore.NewCipher(cfg.EncryptionKeys, cfg.EncryptionActiveKey)
 	if err != nil {
@@ -321,7 +332,9 @@ func run() error {
 	}
 	// Every replica drains the notification outbox; the claim is a conditional
 	// update with SKIP LOCKED, so no leader lock is needed.
-	go notification.NewDispatcher(querier, notification.NewDeliverer(true), cfg.PublicURL, logger).Run(ctx)
+	notifications := notification.NewDispatcher(querier, notification.NewDeliverer(true), cfg.PublicURL, logger)
+	notifications.Metrics = metrics
+	go notifications.Run(ctx)
 	if cfg.ModuleRefreshInterval > 0 {
 		refresher := registry.NewRefresher(querier, logger)
 		refresher.Interval = cfg.ModuleRefreshInterval
@@ -388,6 +401,14 @@ func startScheduler(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool
 			return
 		}
 	}()
+}
+
+func shutdownTelemetryWith(logger *slog.Logger, shutdown func(context.Context) error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := shutdown(ctx); err != nil {
+		logger.Warn("flush traces", "error", err)
+	}
 }
 
 func waitFor(ctx context.Context, d time.Duration) bool {
