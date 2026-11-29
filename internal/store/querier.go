@@ -132,6 +132,7 @@ type Querier interface {
 	GetJobByWorkspaceAndTrigger(ctx context.Context, arg GetJobByWorkspaceAndTriggerParams) (Job, error)
 	GetLatestHistory(ctx context.Context, workspaceID string) (History, error)
 	GetModule(ctx context.Context, id string) (Module, error)
+	GetModuleByOrganizationAndName(ctx context.Context, arg GetModuleByOrganizationAndNameParams) (Module, error)
 	GetModuleVersion(ctx context.Context, id string) (ModuleVersion, error)
 	GetNotificationConfiguration(ctx context.Context, id string) (NotificationConfiguration, error)
 	GetNotificationTrigger(ctx context.Context, id string) (NotificationTrigger, error)
@@ -169,6 +170,7 @@ type Querier interface {
 	GetWorkspace(ctx context.Context, id string) (Workspace, error)
 	GetWorkspaceByName(ctx context.Context, arg GetWorkspaceByNameParams) (Workspace, error)
 	GetWorkspaceTag(ctx context.Context, id string) (Workspacetag, error)
+	IncrementModuleDownloadQuantity(ctx context.Context, id string) error
 	IssueCliAuthCode(ctx context.Context, arg IssueCliAuthCodeParams) error
 	// Workspace and project access grants. A row's name is the Dex group it
 	// grants, so the by-name lookups are the RBAC checks.

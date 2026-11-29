@@ -4,6 +4,12 @@ SELECT * FROM module WHERE organization_id = $1 ORDER BY name, provider, id;
 -- name: ListModules :many
 SELECT * FROM module ORDER BY id;
 
+-- name: GetModuleByOrganizationAndName :one
+SELECT * FROM module WHERE organization_id = $1 AND name = $2 AND provider = $3;
+
+-- name: IncrementModuleDownloadQuantity :exec
+UPDATE module SET download_quantity = COALESCE(download_quantity, 0) + 1 WHERE id = $1;
+
 -- name: GetModule :one
 SELECT * FROM module WHERE id = $1;
 

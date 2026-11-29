@@ -22,6 +22,7 @@ import (
 	"github.com/aminbenmansour/terrakube-go/internal/jsonapi"
 	"github.com/aminbenmansour/terrakube-go/internal/notification"
 	"github.com/aminbenmansour/terrakube-go/internal/rsql"
+	"github.com/aminbenmansour/terrakube-go/internal/storage"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
 
@@ -56,6 +57,11 @@ type Deps struct {
 	// Deliverer posts notification test sends. Nil uses the SSRF-blocking
 	// deliverer the HTTP senders default to.
 	Deliverer *notification.Deliverer
+	// Storage holds registry archives. Nil builds a module archive per request.
+	Storage storage.Backend
+	// InternalTokenSecret signs module download tickets, upstream's
+	// io.terrakube.token.internal. Empty leaves archive downloads bearer-only.
+	InternalTokenSecret string
 }
 
 // API holds the HTTP handlers.

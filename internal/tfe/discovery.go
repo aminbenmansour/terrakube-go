@@ -36,10 +36,11 @@ func Discovery(deps Deps) http.HandlerFunc {
 		}
 
 		body := map[string]any{
-			"login.v1": login,
-			"state.v2": "/remote/state/v2/",
-			"tfe.v2":   "/remote/tfe/v2/",
-			"tfe.v2.1": "/remote/tfe/v2/",
+			"login.v1":   login,
+			"state.v2":   "/remote/state/v2/",
+			"tfe.v2":     "/remote/tfe/v2/",
+			"tfe.v2.1":   "/remote/tfe/v2/",
+			"modules.v1": "/terraform/modules/v1/",
 		}
 
 		w.Header().Set("Content-Type", "application/json")

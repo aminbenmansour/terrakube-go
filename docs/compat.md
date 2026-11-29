@@ -161,7 +161,8 @@ unauthenticated and returns `404` with
 `TFP-API-Version: 2.5` and `TFP-AppName: Terrakube`, matching upstream.
 
 `/.well-known/terraform.json` is served with `login.v1`, `state.v2`,
-`tfe.v2` and `tfe.v2.1`. The `login.v1` block points at Dex by default
+`tfe.v2`, `tfe.v2.1` and `modules.v1` (`/terraform/modules/v1/`, the private
+module registry). The `login.v1` block points at Dex by default
 (`TERRAKUBE_DEX_CLIENT_ID`, `TERRAKUBE_DEX_ISSUER_URL`); setting
 `TERRAKUBE_TERRAFORM_LOGIN_ENABLED=true` switches it to the optional OAuth
 broker URLs under `TERRAKUBE_PUBLIC_URL`, with client `terraform-cli` and the
@@ -911,6 +912,40 @@ Failures are logged per module and do not stop the other modules. Divergence:
 upstream reads tags through JGit and supplies VCS/SSH credentials; this poller
 uses the local `git` client with no credentials, so private repositories need a
 credential helper until VCS provider support lands.
+
+The module registry protocol is served by the API at
+`/terraform/modules/v1`, matching upstream's `ModuleWebServiceImpl` paths:
+
+- `GET /{organization}/{module}/{provider}/versions` answers
+  `{"modules":[{"versions":[{"version":"1.2.3"}]}]}` with
+  `Cache-Control: no-cache, private` and `Vary: Authorization`. Removed
+  versions are omitted; an unknown module or provider answers the same empty
+  list; an unknown or unauthorized organization answers `403`.
+- `GET /{organization}/{module}/{provider}/{version}/download` answers `204`
+  with `X-Terraform-Get` and `Access-Control-Expose-Headers`, and increments the
+  module's `downloadQuantity`. The URL points at the archive endpoint and
+  carries a ticket when `TERRAKUBE_INTERNAL_TOKEN_SECRET` is set.
+- `GET /download/{organization}/{module}/{provider}/{version}/module.zip`
+  serves the archive as `application/octet-stream`. The archive is built on
+  first use by cloning the version's `gitTag` at depth 1 with the local `git`
+  client, dropping `.git`, packing the module's `folder` (or the repository
+  root), and caching it in object storage under
+  `registry/modules/<organization>/<module>/<provider>/<version>/module.zip`.
+  An unknown or removed version is `404`.
+- Authentication is the API bearer token, or a ticket on the archive URL. The
+  ticket is upstream's `ModuleDownloadTicketService` format,
+  `<expiry>.<hex HMAC-SHA256("<path>/<expiry>")>`, keyed by the base64url
+  `TERRAKUBE_INTERNAL_TOKEN_SECRET` and valid for five minutes. A valid ticket
+  is accepted without a bearer token, because Terraform does not forward the
+  registry credential to `X-Terraform-Get`. Without the secret the archive
+  endpoint requires the bearer token.
+- The UI reads `REACT_APP_REGISTRY_URI` as the API's public URL, so its module
+  details call reaches `/terraform/modules/v1/...`.
+
+Divergences: the archive is built in the API process rather than the separate
+registry service, and the module `/details` inspector is not implemented yet.
+An invalid version path answers `404` here; upstream's unchecked
+`IllegalArgumentException` answers `500`.
 
 `policy_set` is the Settings > Policies list and editor: list, get, create,
 patch and delete at `/policy_set` (root-level, as the UI calls it), with

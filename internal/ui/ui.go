@@ -101,7 +101,7 @@ func envConfig(deps Deps) []byte {
 		"REACT_APP_REDIRECT_URI":      deps.PublicURL,
 		"REACT_APP_SCOPE":             "openid profile email",
 		"REACT_APP_BASE_PATH":         "/",
-		"REACT_APP_REGISTRY_URI":      deps.PublicURL + "/registry",
+		"REACT_APP_REGISTRY_URI":      deps.PublicURL,
 		"REACT_APP_TERRAKUBE_VERSION": version.Get().Version,
 	}
 	// json.Marshal escapes < and >, which is what keeps a configured URL from
