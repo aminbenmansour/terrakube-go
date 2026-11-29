@@ -1,13 +1,13 @@
 {
   ".github/workflows/ci.yml": {
-    "mtime": 1795655863.889945,
-    "seen": 1795656097.1814034,
-    "ast_hash": "6422c88db5d1e6a862974e7d0d38bf97",
+    "mtime": 1795914009.779507,
+    "seen": 1795914050.5958827,
+    "ast_hash": "fac3480489914f8d86cfe85164e7c20a",
     "semantic_hash": ""
   },
   "cmd/api/main.go": {
-    "mtime": 1795913353.3485231,
-    "seen": 1795913515.6511395,
+    "mtime": 1795913680.2773137,
+    "seen": 1795914050.595892,
     "ast_hash": "89bb991f4f67defaa0dc5e51c5a5fe89",
     "semantic_hash": ""
   },
@@ -210,8 +210,8 @@
     "semantic_hash": ""
   },
   "internal/store/querier.go": {
-    "mtime": 1795913313.416234,
-    "seen": 1795913515.658035,
+    "mtime": 1795913680.2905138,
+    "seen": 1795914050.6051784,
     "ast_hash": "22b1b2f18386da2113c53a477b08e82a",
     "semantic_hash": ""
   },
@@ -288,14 +288,14 @@
     "semantic_hash": ""
   },
   "internal/tfe/contract_test.go": {
-    "mtime": 1795913403.5651326,
-    "seen": 1795913515.658224,
+    "mtime": 1795913680.2905958,
+    "seen": 1795914050.6054926,
     "ast_hash": "5e670796ef608ea4eb3f653594031eb9",
     "semantic_hash": ""
   },
   "internal/tfe/discovery.go": {
-    "mtime": 1795913403.5738869,
-    "seen": 1795913515.6582253,
+    "mtime": 1795913680.2905958,
+    "seen": 1795914050.6054938,
     "ast_hash": "e17c8218c89e5fa356746f9f5aab881b",
     "semantic_hash": ""
   },
@@ -534,14 +534,14 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1795656894.6584527,
-    "seen": 1795657312.3430955,
-    "ast_hash": "5a00cee43ba5a6da10dc762b9473069f",
+    "mtime": 1795914005.845837,
+    "seen": 1795914050.6065369,
+    "ast_hash": "6ad4f8d4f07504805b0aecdfb4af64a0",
     "semantic_hash": ""
   },
   "docs/compat.md": {
-    "mtime": 1795913512.1399949,
-    "seen": 1795913515.6592877,
+    "mtime": 1795913680.2777436,
+    "seen": 1795914050.606552,
     "ast_hash": "e2c9bd4718e04118454d55d0c5170bdf",
     "semantic_hash": ""
   },
@@ -3348,8 +3348,8 @@
     "semantic_hash": ""
   },
   "internal/api/registry_test.go": {
-    "mtime": 1795913395.0216048,
-    "seen": 1795913515.6557274,
+    "mtime": 1795913680.2903662,
+    "seen": 1795914050.6028414,
     "ast_hash": "46ca6a2b717dd35a9ece34a60128cf88",
     "semantic_hash": ""
   },
@@ -3360,8 +3360,8 @@
     "semantic_hash": ""
   },
   "internal/store/providers.sql.go": {
-    "mtime": 1795913313.416234,
-    "seen": 1795913515.6580195,
+    "mtime": 1795913680.2904282,
+    "seen": 1795914050.605164,
     "ast_hash": "dcae822069210f9c853018d7501b648b",
     "semantic_hash": ""
   },
@@ -3768,15 +3768,45 @@
     "semantic_hash": ""
   },
   "internal/api/provider_protocol.go": {
-    "mtime": 1795913340.6301248,
-    "seen": 1795913515.6557071,
+    "mtime": 1795913680.2902262,
+    "seen": 1795914050.6027975,
     "ast_hash": "b713a92110dcd9a177cdebe44ac19e4b",
     "semantic_hash": ""
   },
   "internal/api/provider_protocol_test.go": {
-    "mtime": 1795913386.4199183,
-    "seen": 1795913515.6557088,
+    "mtime": 1795913680.2902746,
+    "seen": 1795914050.6027992,
     "ast_hash": "d0bbfbe1000a114dfbbee3602b7876f8",
+    "semantic_hash": ""
+  },
+  "cmd/backup/main.go": {
+    "mtime": 1795913845.1465678,
+    "seen": 1795914050.5958955,
+    "ast_hash": "f02cf2a7814b8eeac9156fa76db474dc",
+    "semantic_hash": ""
+  },
+  "internal/backup/backup.go": {
+    "mtime": 1795913973.0677545,
+    "seen": 1795914050.603305,
+    "ast_hash": "2bc0d73599fb0611a94d862d432ee5ab",
+    "semantic_hash": ""
+  },
+  "internal/backup/backup_test.go": {
+    "mtime": 1795913978.8152785,
+    "seen": 1795914050.6033065,
+    "ast_hash": "d89d4457e66148f6de2c2c0a7c13ab57",
+    "semantic_hash": ""
+  },
+  "internal/backup/testdata/upstream-fixture.json": {
+    "mtime": 1795913867.1972446,
+    "seen": 1795914050.6033075,
+    "ast_hash": "008ab5e95a1c0d2ce2924917e3982085",
+    "semantic_hash": ""
+  },
+  "docs/backup.md": {
+    "mtime": 1795913995.6941752,
+    "seen": 1795914050.6065505,
+    "ast_hash": "1804b55f1cf424a471cb9d00cb7d61da",
     "semantic_hash": ""
   }
 }
