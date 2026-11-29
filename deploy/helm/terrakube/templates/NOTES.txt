@@ -1,0 +1,19 @@
+Terrakube Go is installing.
+
+The application Secret must exist and be named {{ .Values.existingSecret }}.
+It is never created by this chart.
+
+API:
+{{- if .Values.ingress.enabled }}
+{{- range .Values.ingress.hosts }}
+  http://{{ .host }}
+{{- end }}
+{{- else }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "terrakube.fullname" . }}-api {{ .Values.api.service.port }}:{{ .Values.api.service.port }}
+{{- end }}
+
+Registry:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "terrakube.fullname" . }}-registry {{ .Values.registry.service.port }}:{{ .Values.registry.service.port }}
+
+Migrations run in an init container of every workload, so a rolling upgrade
+never serves against an old schema.

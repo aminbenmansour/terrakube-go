@@ -141,6 +141,10 @@ The `app` profile starts the API too:
 docker compose -f deploy/compose/compose.yaml --profile app up --build
 ```
 
+For Kubernetes, `deploy/helm/terrakube` installs the API, executor, registry
+and optionally PostgreSQL, Redis and MinIO. See [docs/helm.md](docs/helm.md)
+for the Secret, values, migrations, upgrade and restore procedure.
+
 ## Repository layout
 
 ```
@@ -166,9 +170,10 @@ internal/store      sqlc-generated queries (regenerate with `make generate`)
 internal/backup     Versioned import/export archive
 
 migrations/         Embedded SQL migrations
-deploy/             Compose stack and container image
+deploy/             Compose stack, Helm chart and container images
 docs/compat.md      Compatibility contract and endpoint inventory
-docs/backup.md      Import/export archive and procedure
+docs/backup.md      Import/export archive, snapshots and procedure
+docs/helm.md        Kubernetes install, upgrade and restore
 docs/observability.md  Metrics, traces and log correlation
 test/conformance    Tests that drive the real Terraform CLI (M3+)
 ```
