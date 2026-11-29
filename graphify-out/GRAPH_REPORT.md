@@ -1,7 +1,7 @@
 # Graph Report - terrakube-go  (2026-11-29)
 
 ## Corpus Check
-- 667 files · ~331,138 words
+- 667 files · ~331,124 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 20 file(s) not represented in the graph (top: .graphql 10, (none) 5, .example 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `4165181c`
+- Built from commit: `eecfeab2`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -225,8 +225,8 @@
   docs/superpowers/plans/2026-11-19-m4-run-artifacts.md → internal/executor/executor_test.go
 - `Task 5: Backfill implementation` --references--> `needsEncryption()`  [INFERRED]
   docs/superpowers/plans/2026-11-25-secret-encryption.md → internal/secretstore/backfill.go
-- `Task 4: `rotatekeys` command` --references--> `Load()`  [INFERRED]
-  docs/superpowers/plans/2026-11-25-secret-key-rotation.md → internal/config/config.go
+- `Task 3: Transparent store decorator` --references--> `fakeQuerier`  [INFERRED]
+  docs/superpowers/plans/2026-11-25-secret-encryption.md → internal/secretstore/store_test.go
 
 ## Import Cycles
 - None detected.
@@ -862,17 +862,17 @@ Nodes (6): get(), newUI(), TestDeepLinksServeTheIndex(), TestEnvConfigIsNeverCac
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `API` connect `API` to `WriteError`, `store.ModuleVersion`, `.internalError`, `net/http.ResponseWriter`, `.registryOrganization`, `Deps`, `api/main.go`, `Link`?**
+- **Why does `Querier` connect `Querier` to `log/slog.Logger`, `.SoftDeletePat`, `Review Focus`, `Version`, `Dispatcher`, `NewCipher`, `time.Time`, `New`, `fakeQuerier`, `newTestAPI`, `store.Action`, `Variable`, `context.Context`, `.CreateProject`, `.SoftDeleteTeamToken`, `.Query`, `github.com/jackc/pgx/v5/pgtype.Timestamptz`, `CreateCollectionParams`, `WebhookEvent`, `Backend`, `.QueryRow`, `api/main.go`, `stubQuerier`, `CreateItemParams`, `store.ModuleVersion`, `store.Module`, `policyStub`, `notificationSendAPI`, `Metrics`, `store.Job`, `newRegistryStub`, `github.com/jackc/pgx/v5/pgtype.Timestamptz`, `.CreateArchive`, `CliAuthSession`, `Content`, `Store`, `testing.T`, `Pat`, `federatedStub`, `stubQuerier`, `.marshalOBoolean2bool`, `tagStub`, `WorkspaceRunTrigger`, `IssueCliAuthCodeParams`, `NewLayout`, `stubQuerier`, `Workspace`, `.CreateProvider`, `.Encrypt`, `store.Access`, `.CreateTag`, `.CreateImplementation`, `dispatcherStore`, `TeamToken`, `Claims`, `.CreateSSHKey`, `Deps`, `registryStub`, `M4 run logs and artifacts Implementation Plan`?**
   _High betweenness centrality (0.037) - this node is a cross-community bridge._
 - **What connects `github.com/aminbenmansour/terrakube-go`, `TF_HTTP_PASSWORD`, `TF_HTTP_USERNAME` to the rest of the system?**
   _11 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `net/http.ResponseWriter` be split into smaller, more focused modules?**
   _Cohesion score 0.0802675585284281 - nodes in this community are weakly interconnected._
-- **Why does `Querier` connect `Querier` to `log/slog.Logger`, `.SoftDeletePat`, `Review Focus`, `Version`, `Dispatcher`, `NewCipher`, `time.Time`, `New`, `fakeQuerier`, `newTestAPI`, `store.Action`, `Variable`, `context.Context`, `.CreateProject`, `.SoftDeleteTeamToken`, `.Query`, `github.com/jackc/pgx/v5/pgtype.Timestamptz`, `CreateCollectionParams`, `WebhookEvent`, `Backend`, `.QueryRow`, `api/main.go`, `stubQuerier`, `CreateItemParams`, `store.ModuleVersion`, `store.Module`, `policyStub`, `notificationSendAPI`, `Metrics`, `store.Job`, `newRegistryStub`, `github.com/jackc/pgx/v5/pgtype.Timestamptz`, `.CreateArchive`, `CliAuthSession`, `Content`, `Store`, `testing.T`, `Pat`, `federatedStub`, `stubQuerier`, `.marshalOBoolean2bool`, `tagStub`, `WorkspaceRunTrigger`, `IssueCliAuthCodeParams`, `NewLayout`, `stubQuerier`, `Workspace`, `.CreateProvider`, `.Encrypt`, `store.Access`, `.CreateTag`, `.CreateImplementation`, `dispatcherStore`, `TeamToken`, `Claims`, `.CreateSSHKey`, `Deps`, `registryStub`, `M4 run logs and artifacts Implementation Plan`?**
-  _High betweenness centrality (0.027) - this node is a cross-community bridge._
+- **Why does `API` connect `API` to `WriteError`, `store.ModuleVersion`, `.internalError`, `net/http.ResponseWriter`, `.registryOrganization`, `Deps`, `api/main.go`, `Link`?**
+  _High betweenness centrality (0.031) - this node is a cross-community bridge._
 - **Should `WriteError` be split into smaller, more focused modules?**
   _Cohesion score 0.051493563304586924 - nodes in this community are weakly interconnected._
-- **Why does `New()` connect `API` to `WriteError`, `runTriggerAPI`, `NewLayout`, `.internalError`, `notificationSendAPI`, `newTestAPI`, `strPtr`, `.server`, `run`, `testing.T`, `Backend`, `testDeps`, `net/http.ResponseWriter`, `Deps`, `api/main.go`, `Link`?**
+- **Why does `Queries` connect `Querier` to `.SoftDeletePat`, `Version`, `NewCipher`, `newTestAPI`, `store.Action`, `context.Context`, `github.com/aminbenmansour/terrakube-go/internal/rsql.Node`, `.CreateProject`, `Variable`, `.SoftDeleteTeamToken`, `.Query`, `WebhookEvent`, `CreateCollectionParams`, `.QueryRow`, `api/main.go`, `stubQuerier`, `CreateItemParams`, `seedWorkspaces`, `store.ModuleVersion`, `store.Module`, `policyStub`, `.CreateArchive`, `store.Job`, `Store`, `github.com/jackc/pgx/v5/pgtype.Timestamptz`, `CliAuthSession`, `Content`, `Pat`, `federatedStub`, `.marshalOBoolean2bool`, `WorkspaceRunTrigger`, `IssueCliAuthCodeParams`, `Workspace`, `.CreateProvider`, `Secret key rotation — design`, `.Encrypt`, `store.Access`, `.CreateTag`, `.CreateImplementation`, `TeamToken`, `dispatcherStore`, `.CreateSSHKey`?**
   _High betweenness centrality (0.018) - this node is a cross-community bridge._
 - **Should `Agent Workflows and Compatibility Docs` be split into smaller, more focused modules?**
   _Cohesion score 0.05989110707803993 - nodes in this community are weakly interconnected._
