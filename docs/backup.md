@@ -30,6 +30,29 @@ non-sensitive ones, because every variable value is encrypted at rest.
 With encryption disabled (`TERRAKUBE_ENCRYPTION_KEYS` unset) export refuses to
 run unless `-redact-secrets` is passed.
 
+## PostgreSQL and object storage snapshots
+
+`scripts/backup.sh` and `scripts/restore.sh` take a physical snapshot: a
+custom-format `pg_dump` plus the object storage bucket or directory, with
+checksums and row/object counts in `manifest.txt`.
+
+```bash
+export TERRAKUBE_DATABASE_URL='postgres://terrakube@localhost:5432/terrakube?sslmode=disable'
+export TERRAKUBE_STORAGE_TYPE=local
+export TERRAKUBE_STORAGE_LOCAL_PATH=/var/lib/terrakube
+
+./scripts/backup.sh /backups/2026-01-01
+./scripts/restore.sh /backups/2026-01-01 --force
+```
+
+The backup verifies the dump and every checksum before it succeeds. The restore
+refuses to run without `--force`, replaces all tables and objects, and fails if
+a table's row count differs from the manifest. It needs `pg_dump`, `pg_restore`,
+`psql`, `sha256sum` and, for S3, the `aws` CLI.
+
+Use this for disaster recovery of the same instance. Use the JSON archive above
+to move management resources into a different instance or keyring.
+
 ## Import
 
 ```bash

@@ -11,9 +11,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// migrationLockKey is an arbitrary application-wide advisory lock that stops
-// two API replicas from running migrations at the same time.
-const migrationLockKey int64 = 0x74657272616b7562 // "terrakub"
+// MigrationLockKey is an application-wide advisory lock that stops two
+// replicas from running migrations at the same time.
+const MigrationLockKey int64 = 0x74657272616b7562 // "terrakub"
+
+// SchedulerLockKey elects the replica that queues scheduled runs. It must not
+// equal MigrationLockKey: the elected replica holds it for its whole lifetime,
+// which would block every migration until that replica exits.
+const SchedulerLockKey int64 = 0x74657272616b7331 // "terraks1"
 
 // Migrate applies every *.sql file in dir that has not been applied yet.
 // Files are applied in lexical order inside individual transactions and
@@ -25,13 +30,13 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS, dir string) er
 	}
 	defer conn.Release()
 
-	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, migrationLockKey); err != nil {
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, MigrationLockKey); err != nil {
 		return fmt.Errorf("db: acquire migration lock: %w", err)
 	}
 	defer func() {
 		unlockCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_, _ = conn.Exec(unlockCtx, `SELECT pg_advisory_unlock($1)`, migrationLockKey)
+		_, _ = conn.Exec(unlockCtx, `SELECT pg_advisory_unlock($1)`, MigrationLockKey)
 	}()
 
 	if _, err := conn.Exec(ctx, `

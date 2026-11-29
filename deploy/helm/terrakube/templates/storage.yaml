@@ -1,0 +1,17 @@
+{{- if eq .Values.storage.type "local" }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "terrakube.fullname" . }}-storage
+  labels:
+    {{- include "terrakube.labels" . | nindent 4 }}
+    app.kubernetes.io/component: storage
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.storage.local.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.storage.local.size }}
+{{- end }}

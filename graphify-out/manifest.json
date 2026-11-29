@@ -6,9 +6,9 @@
     "semantic_hash": ""
   },
   "cmd/api/main.go": {
-    "mtime": 1795916132.6386182,
-    "seen": 1795916319.7396898,
-    "ast_hash": "8d8964e6435bbb1cf178136b8e8ecea7",
+    "mtime": 1795919621.8512986,
+    "seen": 1795920442.2654521,
+    "ast_hash": "14d0ece071147ed1a09cebd4d1fc0a29",
     "semantic_hash": ""
   },
   "cmd/executor/main.go": {
@@ -108,10 +108,10 @@
     "semantic_hash": "9600d52bf07a6d0511d74a698c068154"
   },
   "internal/db/migrate.go": {
-    "mtime": 1794698357.9815607,
-    "seen": 1794958734.1018772,
-    "ast_hash": "1bd0f58ed14e90dfadd302e2868a1f6d",
-    "semantic_hash": "1bd0f58ed14e90dfadd302e2868a1f6d"
+    "mtime": 1795919621.851097,
+    "seen": 1795920442.2711642,
+    "ast_hash": "654cdcfeee1bae8d7b877efed12035d0",
+    "semantic_hash": ""
   },
   "internal/httpapi/serve.go": {
     "mtime": 1794698350.8453698,
@@ -534,9 +534,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1795916132.6385193,
-    "seen": 1795916319.7501876,
-    "ast_hash": "db61739be46b2b0bb4b389f8eb749bcf",
+    "mtime": 1795920409.0452023,
+    "seen": 1795920442.2749028,
+    "ast_hash": "a198da775bfc4211fdbb6ea3445df9cf",
     "semantic_hash": ""
   },
   "docs/compat.md": {
@@ -2790,8 +2790,8 @@
     "semantic_hash": ""
   },
   "docs/threat-model.md": {
-    "mtime": 1795916316.7370253,
-    "seen": 1795916319.7503812,
+    "mtime": 1795916554.6827083,
+    "seen": 1795920442.2751107,
     "ast_hash": "40882498bf8b0b390676677369ce19d3",
     "semantic_hash": ""
   },
@@ -3804,9 +3804,9 @@
     "semantic_hash": ""
   },
   "docs/backup.md": {
-    "mtime": 1795914196.0595186,
-    "seen": 1795914850.184927,
-    "ast_hash": "1804b55f1cf424a471cb9d00cb7d61da",
+    "mtime": 1795920409.0454793,
+    "seen": 1795920442.2749205,
+    "ast_hash": "2c1a6ddc4c3d7f1d16839f0363e9a5ee",
     "semantic_hash": ""
   },
   ".github/workflows/release.yml": {
@@ -3843,6 +3843,48 @@
     "mtime": 1795916132.6386886,
     "seen": 1795916319.7502356,
     "ast_hash": "ea25834fb56c217fd126c7551d831c88",
+    "semantic_hash": ""
+  },
+  "deploy/helm/terrakube/Chart.yaml": {
+    "mtime": 1795917053.094307,
+    "seen": 1795920442.265554,
+    "ast_hash": "0620f4124fd0fda8f0d5444d20c78fa6",
+    "semantic_hash": ""
+  },
+  "deploy/helm/terrakube/values.yaml": {
+    "mtime": 1795918234.3831794,
+    "seen": 1795920442.2655554,
+    "ast_hash": "27a6ccfb46cdec6fa0d5767851cf772d",
+    "semantic_hash": ""
+  },
+  "internal/db/lock_keys_test.go": {
+    "mtime": 1795919621.8568017,
+    "seen": 1795920442.2711463,
+    "ast_hash": "23298c6750e0edfb4102e6da22487a9f",
+    "semantic_hash": ""
+  },
+  "scripts/backup.sh": {
+    "mtime": 1795920341.5573535,
+    "seen": 1795920442.2744749,
+    "ast_hash": "1b81f212db9a655b33e3267efd305b5c",
+    "semantic_hash": ""
+  },
+  "scripts/restore.sh": {
+    "mtime": 1795920346.5944002,
+    "seen": 1795920442.2745168,
+    "ast_hash": "f7e4938ba35c0efa7111d9e85e1bb1a4",
+    "semantic_hash": ""
+  },
+  "deploy/helm/terrakube/templates/NOTES.txt": {
+    "mtime": 1795918234.3836644,
+    "seen": 1795920442.274918,
+    "ast_hash": "18b6595559f1a2e616c7b71815de125b",
+    "semantic_hash": ""
+  },
+  "docs/helm.md": {
+    "mtime": 1795920403.2559242,
+    "seen": 1795920442.274936,
+    "ast_hash": "24166e7fed9a56e1a6acf7b7172087f4",
     "semantic_hash": ""
   }
 }

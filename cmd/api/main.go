@@ -372,7 +372,6 @@ func (s metricsSource) QueueDepth(ctx context.Context) (int64, error) {
 // same tick twice. A replica that cannot take the lock retries; when the
 // holder exits, its connection closes and the next replica takes over.
 func startScheduler(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool, st store.Querier, q *queue.Queue) {
-	const lockKey int64 = 0x74657272616b7562 // "terrakub"
 	go func() {
 		for ctx.Err() == nil {
 			conn, err := pool.Acquire(ctx)
@@ -384,7 +383,7 @@ func startScheduler(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool
 				continue
 			}
 			var locked bool
-			if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1)", lockKey).Scan(&locked); err != nil || !locked {
+			if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1)", db.SchedulerLockKey).Scan(&locked); err != nil || !locked {
 				conn.Release()
 				if err != nil {
 					logger.Warn("schedule dispatcher lock failed", "error", err)
