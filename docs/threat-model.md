@@ -33,9 +33,11 @@ React UI image are out of scope; see [SECURITY.md](../SECURITY.md).
 5. **API/executor → object storage.** Keys are namespaced by
    organization/workspace/job; the local backend rejects keys that escape its
    root.
-6. **API → outbound HTTP (future).** VCS webhooks and notification senders will
-   make requests to user-supplied URLs. This boundary is not implemented yet
-   and has no guard; see accepted risks.
+6. **API → outbound HTTP.** VCS API calls and notification senders make
+   requests to user-supplied URLs. Both reject loopback, link-local, cloud
+   metadata and other reserved addresses before connecting; notification
+   sends re-check the destination on every attempt so a changed DNS record
+   cannot bypass the check.
 
 ## Threats and controls
 
@@ -59,9 +61,8 @@ React UI image are out of scope; see [SECURITY.md](../SECURITY.md).
 | --- | --- | --- | --- |
 | `TERRAKUBE_AUTH_TOKEN` accepts a static token | Development convenience | Maintainers | Until #45 lands PAT-only operation for production deployments |
 | CORS `Access-Control-Allow-Origin: *` by default | The UI served by this API depends on it; split-origin deployments are rare | Maintainers | Review when the UI is always served from the API origin |
-| No content security policy | The UI bundle owns its asset policy and needs a verified policy, not a guessed one | Maintainers | #57, when a UI build is available to test against |
+| No content security policy | The UI bundle owns its asset policy and needs a verified policy, not a guessed one | Maintainers | Review when the UI bundle's asset policy is verified |
 | Rate limiting off by default | A wrong default breaks the UI's fan-out and parallel CLI runs | Maintainers | Review after load testing the UI |
-| VCS/notification URLs are not SSRF-checked | There are no outbound calls yet; the check will land with the first caller | Maintainers | #48 and #52 |
 | Executor has no network egress policy | Terraform providers need arbitrary egress; isolation is a deployment concern | Operators | Documented in `deploy/`; revisit in #56 |
 | Job logs are stored without encryption at rest | Logs are bounded and workspace-scoped; storage encryption is delegated to the operator | Maintainers | Review with #56 backup/restore work |
 
