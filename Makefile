@@ -5,6 +5,9 @@ PODMAN   ?= podman
 BIN_DIR  := bin
 MODULE   := github.com/aminbenmansour/terrakube-go
 
+IMAGE_SERVICE := $(or $(SERVICE),api)
+DOCKERFILE := $(if $(filter executor,$(IMAGE_SERVICE)),deploy/docker/executor.Dockerfile,deploy/docker/Dockerfile)
+
 VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT   ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 DATE     ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -100,8 +103,8 @@ db-migrate: ## Apply database migrations
 rotate-keys: ## Re-encrypt secrets under the active key (DRY_RUN=1 to preview)
 	$(GO) run ./cmd/rotatekeys $(if $(DRY_RUN),-dry-run,)
 
-docker-build: ## Build the container image (SERVICE=api|executor|registry)
-	$(PODMAN) build --build-arg SERVICE=$(or $(SERVICE),api) -t terrakube-$(or $(SERVICE),api):$(VERSION) -f deploy/docker/Dockerfile .
+docker-build: ## Build the container image (SERVICE=api|executor|registry|migrate)
+	$(PODMAN) build --build-arg SERVICE=$(IMAGE_SERVICE) -t terrakube-$(IMAGE_SERVICE):$(VERSION) -f $(DOCKERFILE) .
 
 tools: ## Install code generation tools
 	$(GO) install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
