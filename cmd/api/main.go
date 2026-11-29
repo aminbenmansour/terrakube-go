@@ -26,6 +26,7 @@ import (
 	"github.com/aminbenmansour/terrakube-go/internal/notification"
 	"github.com/aminbenmansour/terrakube-go/internal/pat"
 	"github.com/aminbenmansour/terrakube-go/internal/queue"
+	"github.com/aminbenmansour/terrakube-go/internal/registry"
 	"github.com/aminbenmansour/terrakube-go/internal/runtrigger"
 	"github.com/aminbenmansour/terrakube-go/internal/schedule"
 	"github.com/aminbenmansour/terrakube-go/internal/secretstore"
@@ -301,6 +302,11 @@ func run() error {
 	// Every replica drains the notification outbox; the claim is a conditional
 	// update with SKIP LOCKED, so no leader lock is needed.
 	go notification.NewDispatcher(querier, notification.NewDeliverer(true), cfg.PublicURL, logger).Run(ctx)
+	if cfg.ModuleRefreshInterval > 0 {
+		refresher := registry.NewRefresher(querier, logger)
+		refresher.Interval = cfg.ModuleRefreshInterval
+		go refresher.Run(ctx)
+	}
 	startScheduler(ctx, logger, pool, querier, q)
 
 	return httpapi.Serve(ctx, logger, cfg.HTTPAddr, handler, cfg.ShutdownTimeout)
