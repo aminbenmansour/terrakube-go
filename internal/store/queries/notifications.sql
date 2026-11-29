@@ -22,7 +22,8 @@ SET name = $2,
     signing_secret = $6,
     active = $7,
     message_style = $8,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $9
 WHERE id = $1
 RETURNING *;
 

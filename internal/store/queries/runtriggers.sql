@@ -22,7 +22,8 @@ SET source_workspace_id = $2,
     template_id = $4,
     organization_id = $5,
     enabled = $6,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $7
 WHERE id = $1
 RETURNING *;
 

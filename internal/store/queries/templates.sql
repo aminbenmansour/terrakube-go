@@ -16,7 +16,8 @@ SET name = $2,
     description = $3,
     version = $4,
     tcl = $5,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $6
 WHERE id = $1
 RETURNING *;
 

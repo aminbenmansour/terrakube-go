@@ -59,7 +59,8 @@ SET name = $2,
     vcs_id = $18,
     ssh_id = $19,
     agent_id = $20,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $21
 WHERE id = $1 AND deleted = false
 RETURNING *;
 
@@ -67,7 +68,8 @@ RETURNING *;
 UPDATE workspace
 SET locked = $2,
     lock_description = $3,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $4
 WHERE id = $1 AND deleted = false
 RETURNING *;
 

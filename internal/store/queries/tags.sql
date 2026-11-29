@@ -10,7 +10,7 @@ VALUES ($1, $2, now(), now(), $3)
 RETURNING *;
 
 -- name: UpdateTag :one
-UPDATE tag SET name = $2, updated_date = now() WHERE id = $1 RETURNING *;
+UPDATE tag SET name = $2, updated_date = now(), updated_by = $3 WHERE id = $1 RETURNING *;
 
 -- name: DeleteTag :exec
 DELETE FROM tag WHERE id = $1;
@@ -23,7 +23,8 @@ RETURNING *;
 -- name: UpdateWorkspaceTagValue :one
 UPDATE workspacetag
 SET tag_value = $2,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $3
 WHERE id = $1
 RETURNING *;
 

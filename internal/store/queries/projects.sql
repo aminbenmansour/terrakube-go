@@ -8,14 +8,16 @@ SELECT * FROM project WHERE id = $1;
 SELECT * FROM project WHERE organization_id = $1 AND name = $2;
 
 -- name: CreateProject :one
-INSERT INTO project (id, name, description, organization_id)
-VALUES ($1, $2, $3, $4)
+INSERT INTO project (id, name, description, organization_id, created_by)
+VALUES ($1, $2, $3, $4, $5)
 RETURNING *;
 
 -- name: UpdateProject :one
 UPDATE project
 SET name = $2,
-    description = $3
+    description = $3,
+    updated_date = now(),
+    updated_by = $4
 WHERE id = $1
 RETURNING *;
 

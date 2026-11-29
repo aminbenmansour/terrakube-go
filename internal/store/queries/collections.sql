@@ -16,7 +16,8 @@ UPDATE collection
 SET name = $2,
     description = $3,
     priority = $4,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $5
 WHERE id = $1
 RETURNING *;
 
@@ -45,7 +46,8 @@ SET item_description = $2,
     sensitive = $5,
     hcl = $6,
     item_category = $7,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $8
 WHERE id = $1
 RETURNING *;
 

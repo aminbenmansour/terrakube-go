@@ -14,7 +14,8 @@ UPDATE webhook
 SET remote_hook_id = $2,
     migrated_v2 = $3,
     sync_error = $4,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $5
 WHERE id = $1
 RETURNING *;
 
@@ -43,7 +44,8 @@ SET branch = $2,
     priority = $7,
     pr_workflow_enabled = $8,
     pr_apply_enabled = $9,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $10
 WHERE id = $1
 RETURNING *;
 
