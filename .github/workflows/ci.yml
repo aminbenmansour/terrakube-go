@@ -54,6 +54,38 @@ jobs:
           path: sbom.cdx.json
           retention-days: 90
 
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.x"
+          cache: true
+
+      # Working tree only: history is covered by GitGuardian on pull requests.
+      - name: Secret scan
+        run: make secret-scan
+
+  image-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the API image
+        run: docker build --build-arg SERVICE=api -t terrakube-api:ci -f deploy/docker/Dockerfile .
+
+      - name: Scan the image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: terrakube-api:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: HIGH,CRITICAL
+          vuln-type: os,library
+
   integration:
     runs-on: ubuntu-latest
     services:
