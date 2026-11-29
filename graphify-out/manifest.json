@@ -1,8 +1,8 @@
 {
   ".github/workflows/ci.yml": {
-    "mtime": 1795914009.779507,
-    "seen": 1795914050.5958827,
-    "ast_hash": "fac3480489914f8d86cfe85164e7c20a",
+    "mtime": 1795914759.6796145,
+    "seen": 1795914850.1762888,
+    "ast_hash": "8511ab8ba8305bb62552cdb4b179b8cc",
     "semantic_hash": ""
   },
   "cmd/api/main.go": {
@@ -534,8 +534,8 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1795914005.845837,
-    "seen": 1795914050.6065369,
+    "mtime": 1795914196.0593882,
+    "seen": 1795914850.184923,
     "ast_hash": "6ad4f8d4f07504805b0aecdfb4af64a0",
     "semantic_hash": ""
   },
@@ -2784,9 +2784,9 @@
     "semantic_hash": ""
   },
   "SECURITY.md": {
-    "mtime": 1795655863.8900383,
-    "seen": 1795656097.1874259,
-    "ast_hash": "12f821beffbcfa199f009fbb8001e6dc",
+    "mtime": 1795914759.7053018,
+    "seen": 1795914850.184925,
+    "ast_hash": "162a8768167543cdb322425c012218c4",
     "semantic_hash": ""
   },
   "docs/threat-model.md": {
@@ -3780,33 +3780,39 @@
     "semantic_hash": ""
   },
   "cmd/backup/main.go": {
-    "mtime": 1795913845.1465678,
-    "seen": 1795914050.5958955,
+    "mtime": 1795914196.059438,
+    "seen": 1795914850.1763444,
     "ast_hash": "f02cf2a7814b8eeac9156fa76db474dc",
     "semantic_hash": ""
   },
   "internal/backup/backup.go": {
-    "mtime": 1795913973.0677545,
-    "seen": 1795914050.603305,
+    "mtime": 1795914196.0748966,
+    "seen": 1795914850.1813934,
     "ast_hash": "2bc0d73599fb0611a94d862d432ee5ab",
     "semantic_hash": ""
   },
   "internal/backup/backup_test.go": {
-    "mtime": 1795913978.8152785,
-    "seen": 1795914050.6033065,
+    "mtime": 1795914196.0749676,
+    "seen": 1795914850.1813946,
     "ast_hash": "d89d4457e66148f6de2c2c0a7c13ab57",
     "semantic_hash": ""
   },
   "internal/backup/testdata/upstream-fixture.json": {
-    "mtime": 1795913867.1972446,
-    "seen": 1795914050.6033075,
+    "mtime": 1795914196.0750463,
+    "seen": 1795914850.1813958,
     "ast_hash": "008ab5e95a1c0d2ce2924917e3982085",
     "semantic_hash": ""
   },
   "docs/backup.md": {
-    "mtime": 1795913995.6941752,
-    "seen": 1795914050.6065505,
+    "mtime": 1795914196.0595186,
+    "seen": 1795914850.184927,
     "ast_hash": "1804b55f1cf424a471cb9d00cb7d61da",
+    "semantic_hash": ""
+  },
+  ".github/workflows/release.yml": {
+    "mtime": 1795914759.6867085,
+    "seen": 1795914850.1762955,
+    "ast_hash": "ef19b09425bd86bc8c248084a3add4d7",
     "semantic_hash": ""
   }
 }
