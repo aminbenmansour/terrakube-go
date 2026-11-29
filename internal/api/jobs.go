@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/aminbenmansour/terrakube-go/internal/jsonapi"
+	"github.com/aminbenmansour/terrakube-go/internal/policy"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
 
@@ -119,6 +120,17 @@ func (a *API) updateJob(w http.ResponseWriter, r *http.Request) {
 		jsonapi.WriteError(w, http.StatusConflict, "Conflict",
 			"Job "+strconv.FormatInt(job.ID, 10)+" cannot be approved from status '"+job.Status+"': only a job that is waiting for approval can be approved.")
 		return
+	}
+	if status == "approved" {
+		evaluations, err := a.deps.Store.ListPolicyEvaluationsByJob(r.Context(), job.ID)
+		if err != nil {
+			a.internalError(w, "load policy evaluations", err)
+			return
+		}
+		if reason := policy.BlockingReason(evaluations); reason != "" {
+			jsonapi.WriteError(w, http.StatusConflict, "Conflict", reason)
+			return
+		}
 	}
 
 	// The same call the TFE discard action makes, so jobstatus.Wrap publishes the

@@ -78,6 +78,11 @@ type stubQuerier struct {
 
 	createdSteps []store.Step
 
+	evaluations    []store.ListPolicyEvaluationsByJobRow
+	evaluationsErr error
+	evaluation     store.GetPolicyEvaluationRow
+	evaluationErr  error
+
 	content              store.Content
 	contentErr           error
 	createdContent       *store.CreateContentParams

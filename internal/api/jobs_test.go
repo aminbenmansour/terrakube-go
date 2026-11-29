@@ -17,11 +17,16 @@ import (
 // jobstatus wrapper publishes) - a stub that answers blindly would hide both.
 type jobStub struct {
 	store.Querier
-	jobs       []store.Job
-	steps      []store.Step
-	workspaces []store.Workspace
-	lastJob    string
-	err        error
+	jobs        []store.Job
+	steps       []store.Step
+	workspaces  []store.Workspace
+	evaluations []store.ListPolicyEvaluationsByJobRow
+	lastJob     string
+	err         error
+}
+
+func (s *jobStub) ListPolicyEvaluationsByJob(context.Context, int64) ([]store.ListPolicyEvaluationsByJobRow, error) {
+	return s.evaluations, s.err
 }
 
 func (s *jobStub) GetJob(_ context.Context, id int64) (store.Job, error) {
@@ -234,6 +239,40 @@ func TestJobApprovalRequiresWaitingApproval(t *testing.T) {
 	}
 	if s.jobs[0].Status != "approved" {
 		t.Errorf("job status = %q, want approved", s.jobs[0].Status)
+	}
+}
+
+func TestJobApprovalIsBlockedByPolicy(t *testing.T) {
+	tests := []struct {
+		name        string
+		evaluations []store.ListPolicyEvaluationsByJobRow
+		blocked     bool
+	}{
+		{name: "hard violation", evaluations: []store.ListPolicyEvaluationsByJobRow{{Status: "FAILED", HardMandatoryViolations: 1}}, blocked: true},
+		{name: "soft violation without override", evaluations: []store.ListPolicyEvaluationsByJobRow{{Status: "FAILED", SoftMandatoryViolations: 1}}, blocked: true},
+		{name: "engine failure", evaluations: []store.ListPolicyEvaluationsByJobRow{{Status: "FAILED"}}, blocked: true},
+		{name: "passed", evaluations: []store.ListPolicyEvaluationsByJobRow{{Status: "PASSED", PassedRules: 2}}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			s := newJobStub()
+			s.jobs[0].Status = "waitingApproval"
+			s.evaluations = test.evaluations
+			rec := serveJob(t, s, http.MethodPatch, "/organization/"+jobOrg+"/job/7",
+				`{"data":{"type":"job","id":"7","attributes":{"status":"approved"}}}`)
+			if test.blocked {
+				if rec.Code != http.StatusConflict {
+					t.Fatalf("status = %d, want 409; body = %s", rec.Code, rec.Body.String())
+				}
+				if s.jobs[0].Status != "waitingApproval" {
+					t.Errorf("job status = %q, want waitingApproval", s.jobs[0].Status)
+				}
+				return
+			}
+			if rec.Code != http.StatusNoContent {
+				t.Fatalf("status = %d, want 204; body = %s", rec.Code, rec.Body.String())
+			}
+		})
 	}
 }
 
