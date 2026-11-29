@@ -132,6 +132,7 @@ func New(deps Deps) http.Handler {
 		r.Use(a.authenticatePolicy)
 		r.Get("/runs/{runID}/policy-checks", a.getRunPolicyChecks)
 		r.Get("/policy-checks/{checkID}", a.getPolicyCheck)
+		r.Post("/policy-checks/{checkID}/actions/override", a.overridePolicyCheck)
 	})
 
 	return r

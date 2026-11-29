@@ -82,6 +82,13 @@ type stubQuerier struct {
 	evaluationsErr      error
 	evaluation          store.GetPolicyEvaluationRow
 	evaluationErr       error
+	evaluationStatus    *store.SetPolicyEvaluationStatusParams
+	policySets          []store.PolicySet
+	policySetsErr       error
+	override            *store.PolicyOverride
+	overrideErr         error
+	createdOverride     *store.CreatePolicyOverrideParams
+	compliance          *store.UpdateWorkspacePolicyComplianceParams
 	memberOrganizations []string
 	teams               []store.Team
 	accessRows          []store.Access

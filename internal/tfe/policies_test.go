@@ -20,7 +20,14 @@ import (
 )
 
 func (s *stubQuerier) ListPolicyEvaluationsByJob(context.Context, int64) ([]store.ListPolicyEvaluationsByJobRow, error) {
-	return s.evaluations, s.evaluationsErr
+	rows := make([]store.ListPolicyEvaluationsByJobRow, len(s.evaluations))
+	copy(rows, s.evaluations)
+	if s.override != nil {
+		for i := range rows {
+			rows[i].OverrideID = &s.override.ID
+		}
+	}
+	return rows, s.evaluationsErr
 }
 
 func (s *stubQuerier) GetPolicyEvaluation(_ context.Context, id string) (store.GetPolicyEvaluationRow, error) {
@@ -31,7 +38,46 @@ func (s *stubQuerier) GetPolicyEvaluation(_ context.Context, id string) (store.G
 	if id != "" {
 		row.ID = id
 	}
+	if s.override != nil {
+		row.OverrideID = &s.override.ID
+	}
 	return row, nil
+}
+
+func (s *stubQuerier) ListPolicySetsByOrganization(context.Context, string) ([]store.PolicySet, error) {
+	return s.policySets, s.policySetsErr
+}
+
+func (s *stubQuerier) CreatePolicyOverride(_ context.Context, arg store.CreatePolicyOverrideParams) (store.PolicyOverride, error) {
+	if s.overrideErr != nil {
+		return store.PolicyOverride{}, s.overrideErr
+	}
+	s.createdOverride = &arg
+	s.override = &store.PolicyOverride{
+		ID:            arg.ID,
+		EvaluationID:  arg.EvaluationID,
+		OverriddenBy:  arg.OverriddenBy,
+		OverriddenAt:  pgtype.Timestamptz{Time: time.Now(), Valid: true},
+		Justification: arg.Justification,
+	}
+	return *s.override, nil
+}
+
+func (s *stubQuerier) GetPolicyOverrideByEvaluation(context.Context, string) (store.PolicyOverride, error) {
+	if s.override == nil {
+		return store.PolicyOverride{}, pgx.ErrNoRows
+	}
+	return *s.override, nil
+}
+
+func (s *stubQuerier) SetPolicyEvaluationStatus(_ context.Context, arg store.SetPolicyEvaluationStatusParams) (store.PolicyEvaluation, error) {
+	s.evaluationStatus = &arg
+	return store.PolicyEvaluation{ID: arg.ID, Status: arg.Status}, nil
+}
+
+func (s *stubQuerier) UpdateWorkspacePolicyCompliance(_ context.Context, arg store.UpdateWorkspacePolicyComplianceParams) error {
+	s.compliance = &arg
+	return nil
 }
 
 func (s *stubQuerier) ListOrganizationIDsByGroupNames(context.Context, []string) ([]string, error) {
@@ -83,6 +129,7 @@ func servePolicy(a *API, method, path, body string, identity *internalauth.Ident
 	r := chi.NewRouter()
 	r.Get("/runs/{runID}/policy-checks", a.getRunPolicyChecks)
 	r.Get("/policy-checks/{checkID}", a.getPolicyCheck)
+	r.Post("/policy-checks/{checkID}/actions/override", a.overridePolicyCheck)
 
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	if identity != nil {
@@ -128,24 +175,45 @@ func TestGetPolicyCheck(t *testing.T) {
 	q := &stubQuerier{
 		job:        store.Job{ID: 1, OrganizationID: "org-1", WorkspaceID: "ws-1"},
 		workspace:  store.Workspace{ID: "ws-1", OrganizationID: "org-1"},
-		evaluation: store.GetPolicyEvaluationRow(evaluationRow()),
+		evaluation: store.GetPolicyEvaluationRow(softEvaluationRow()),
+		override: &store.PolicyOverride{
+			ID:            "override-1",
+			EvaluationID:  "eval-1",
+			OverriddenBy:  "ops@example.com",
+			Justification: "temporary exception",
+		},
 	}
 	a := policyTestAPI(q)
 
-	rec := servePolicy(a, http.MethodGet, "/policy-checks/eval-1", "", nil)
+	rec := servePolicy(a, http.MethodGet, "/policy-checks/eval-1?include=override", "", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
 	}
 	var doc struct {
 		Data struct {
-			ID string `json:"id"`
+			ID            string                     `json:"id"`
+			Relationships map[string]json.RawMessage `json:"relationships"`
 		} `json:"data"`
+		Included []struct {
+			Type       string         `json:"type"`
+			ID         string         `json:"id"`
+			Attributes map[string]any `json:"attributes"`
+		} `json:"included"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
 	if doc.Data.ID != "eval-1" {
 		t.Fatalf("id = %q", doc.Data.ID)
+	}
+	if _, ok := doc.Data.Relationships["override"]; !ok {
+		t.Fatal("the policy check has no override relationship")
+	}
+	if len(doc.Included) != 1 || doc.Included[0].Type != "policy-overrides" {
+		t.Fatalf("included = %+v", doc.Included)
+	}
+	if got := doc.Included[0].Attributes["overriddenBy"]; got != "ops@example.com" {
+		t.Fatalf("overriddenBy = %v", got)
 	}
 
 	q.evaluationErr = pgx.ErrNoRows
@@ -172,6 +240,129 @@ func TestPolicyCheckReadRequiresMembership(t *testing.T) {
 	member := &internalauth.Identity{Email: "member@example.com", Groups: []string{"org-team"}}
 	if rec := servePolicy(a, http.MethodGet, "/policy-checks/eval-1", "", member); rec.Code != http.StatusOK {
 		t.Fatalf("member status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestOverridePolicyCheck(t *testing.T) {
+	tests := []struct {
+		name        string
+		row         store.ListPolicyEvaluationsByJobRow
+		identity    *internalauth.Identity
+		policySets  []store.PolicySet
+		orgs        []string
+		teams       []store.Team
+		wantStatus  int
+		wantCreated bool
+		wantComply  string
+	}{
+		{
+			name:       "hard violations cannot be overridden",
+			row:        evaluationRow(),
+			identity:   &internalauth.Identity{Email: "ops@example.com"},
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "a passing check has nothing to override",
+			row:        store.ListPolicyEvaluationsByJobRow{ID: "eval-1", JobID: 1, Status: "PASSED", PassedRules: 1},
+			identity:   &internalauth.Identity{Email: "ops@example.com"},
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "a caller without a token is refused",
+			row:        softEvaluationRow(),
+			wantStatus: http.StatusUnauthorized,
+		},
+		{
+			name:       "an unrelated user is refused",
+			row:        softEvaluationRow(),
+			identity:   &internalauth.Identity{Email: "outsider@example.com", Groups: []string{"other-team"}},
+			orgs:       []string{"org-1"},
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:        "a member of the override team may override",
+			row:         softEvaluationRow(),
+			identity:    &internalauth.Identity{Email: "ops@example.com", Groups: []string{"policy-approvers"}},
+			policySets:  []store.PolicySet{{ID: "set-1", OverrideTeam: stringPtr("policy-approvers")}},
+			wantStatus:  http.StatusOK,
+			wantCreated: true,
+			wantComply:  "COMPLIANT",
+		},
+		{
+			name:        "a team that manages the workspace may override",
+			row:         softEvaluationRow(),
+			identity:    &internalauth.Identity{Email: "admin@example.com", Groups: []string{"org-admins"}},
+			orgs:        []string{"org-1"},
+			teams:       []store.Team{{Name: "org-admins", Role: stringPtr("write"), OrganizationID: "org-1"}},
+			wantStatus:  http.StatusOK,
+			wantCreated: true,
+			wantComply:  "COMPLIANT",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			q := &stubQuerier{
+				job:                 store.Job{ID: 1, OrganizationID: "org-1", WorkspaceID: "ws-1"},
+				workspace:           store.Workspace{ID: "ws-1", OrganizationID: "org-1"},
+				evaluation:          store.GetPolicyEvaluationRow(test.row),
+				evaluations:         []store.ListPolicyEvaluationsByJobRow{test.row},
+				policySets:          test.policySets,
+				memberOrganizations: test.orgs,
+				teams:               test.teams,
+			}
+			a := policyTestAPI(q)
+			rec := servePolicy(a, http.MethodPost, "/policy-checks/eval-1/actions/override",
+				`{"justification":"planned migration"}`, test.identity)
+
+			if rec.Code != test.wantStatus {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, test.wantStatus, rec.Body.String())
+			}
+			if !test.wantCreated {
+				if q.createdOverride != nil {
+					t.Fatalf("an override was recorded: %+v", q.createdOverride)
+				}
+				return
+			}
+			if q.createdOverride == nil {
+				t.Fatal("no override was recorded")
+			}
+			if q.createdOverride.OverriddenBy != test.identity.Email || q.createdOverride.Justification != "planned migration" {
+				t.Fatalf("override = %+v", q.createdOverride)
+			}
+			if q.evaluationStatus == nil || q.evaluationStatus.Status != "PASSED" {
+				t.Fatalf("evaluation status = %+v, want PASSED", q.evaluationStatus)
+			}
+			if q.compliance == nil || q.compliance.PolicyComplianceStatus != test.wantComply {
+				t.Fatalf("compliance = %+v, want %s", q.compliance, test.wantComply)
+			}
+			if q.compliance.ID != "ws-1" {
+				t.Fatalf("compliance updated workspace %q, want ws-1", q.compliance.ID)
+			}
+		})
+	}
+}
+
+func TestOverridePolicyCheckIsIdempotent(t *testing.T) {
+	q := &stubQuerier{
+		job:        store.Job{ID: 1, OrganizationID: "org-1", WorkspaceID: "ws-1"},
+		workspace:  store.Workspace{ID: "ws-1", OrganizationID: "org-1"},
+		evaluation: store.GetPolicyEvaluationRow(softEvaluationRow()),
+		policySets: []store.PolicySet{{ID: "set-1", OverrideTeam: stringPtr("policy-approvers")}},
+		override: &store.PolicyOverride{
+			ID:           "override-1",
+			EvaluationID: "eval-1",
+			OverriddenBy: "ops@example.com",
+		},
+	}
+	a := policyTestAPI(q)
+	identity := &internalauth.Identity{Email: "ops@example.com", Groups: []string{"policy-approvers"}}
+
+	rec := servePolicy(a, http.MethodPost, "/policy-checks/eval-1/actions/override", `{}`, identity)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if q.createdOverride != nil {
+		t.Fatal("a second override was recorded")
 	}
 }
 
@@ -229,5 +420,33 @@ func TestApplyRunBlockedByPolicy(t *testing.T) {
 				t.Fatalf("run was blocked without a blocking policy: %s", rec.Body.String())
 			}
 		})
+	}
+}
+
+// TestOverrideLetsTheRunBeApproved walks the whole flow the UI sends: override
+// the failed check, then approve the run.
+func TestOverrideLetsTheRunBeApproved(t *testing.T) {
+	q := &stubQuerier{
+		job:         store.Job{ID: 1, OrganizationID: "org-1", WorkspaceID: "ws-1", Status: "waitingApproval"},
+		workspace:   store.Workspace{ID: "ws-1", OrganizationID: "org-1"},
+		evaluation:  store.GetPolicyEvaluationRow(softEvaluationRow()),
+		evaluations: []store.ListPolicyEvaluationsByJobRow{softEvaluationRow()},
+		policySets:  []store.PolicySet{{ID: "set-1", OverrideTeam: stringPtr("policy-approvers")}},
+	}
+	a := policyTestAPI(q)
+	approver := &internalauth.Identity{Email: "ops@example.com", Groups: []string{"policy-approvers"}}
+
+	rec := servePolicy(a, http.MethodPost, "/policy-checks/eval-1/actions/override", `{"justification":"planned migration"}`, approver)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("override status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+
+	apply := chi.NewRouter()
+	apply.Post("/runs/{runID}/actions/apply", a.applyRun)
+	req := httptest.NewRequest(http.MethodPost, "/runs/1/actions/apply", nil)
+	rec = httptest.NewRecorder()
+	apply.ServeHTTP(rec, req)
+	if rec.Code == http.StatusConflict {
+		t.Fatalf("the run is still blocked after the override: %s", rec.Body.String())
 	}
 }
