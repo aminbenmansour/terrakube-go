@@ -293,6 +293,15 @@ func run() error {
 		Storage:             storeBackend,
 		InternalTokenSecret: cfg.InternalTokenSecret,
 	}))
+	handler.Mount("/terraform/providers/v1", api.NewProviderRegistry(api.Deps{
+		Store:       querier,
+		Logger:      logger,
+		PublicURL:   cfg.PublicURL,
+		AuthToken:   cfg.AuthToken,
+		Verifiers:   verifiers,
+		AdminGroup:  cfg.AdminGroup,
+		CORSOrigins: cfg.CORSOrigins,
+	}))
 
 	// The UI is mounted last so every API path wins over the catch-all SPA
 	// fallback. Serving it from the API keeps it on one origin, which is why no

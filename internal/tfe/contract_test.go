@@ -80,13 +80,16 @@ func TestContractDiscoveryAndPing(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode discovery: %v", err)
 	}
-	for _, key := range []string{"tfe.v2", "tfe.v2.1", "state.v2", "login.v1", "modules.v1"} {
+	for _, key := range []string{"tfe.v2", "tfe.v2.1", "state.v2", "login.v1", "modules.v1", "providers.v1"} {
 		if len(body[key]) == 0 {
 			t.Errorf("discovery missing %s: %s", key, rec.Body.String())
 		}
 	}
 	if got := string(body["modules.v1"]); got != `"/terraform/modules/v1/"` {
 		t.Errorf("modules.v1 = %s, want /terraform/modules/v1/", got)
+	}
+	if got := string(body["providers.v1"]); got != `"/terraform/providers/v1/"` {
+		t.Errorf("providers.v1 = %s, want /terraform/providers/v1/", got)
 	}
 
 	handler := newTestAPI(t, &stubQuerier{})
