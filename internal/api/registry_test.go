@@ -42,6 +42,7 @@ type registryStub struct {
 	createdModule     *store.CreateModuleParams
 	updatedModule     *store.UpdateModuleParams
 	updatedModuleVers *store.UpdateModuleVersionParams
+	incremented       []string
 	deleted           []string
 }
 
@@ -50,6 +51,40 @@ func (s *registryStub) GetOrganization(_ context.Context, id string) (store.Orga
 		return store.Organization{}, pgx.ErrNoRows
 	}
 	return s.org, nil
+}
+
+func (s *registryStub) GetOrganizationByName(_ context.Context, name string) (store.Organization, error) {
+	if name != s.org.Name {
+		return store.Organization{}, pgx.ErrNoRows
+	}
+	return s.org, nil
+}
+
+func (s *registryStub) GetModuleByOrganizationAndName(_ context.Context, arg store.GetModuleByOrganizationAndNameParams) (store.Module, error) {
+	for _, module := range s.modules {
+		if module.OrganizationID == arg.OrganizationID && module.Name == arg.Name && module.Provider == arg.Provider {
+			return module, nil
+		}
+	}
+	return store.Module{}, pgx.ErrNoRows
+}
+
+func (s *registryStub) IncrementModuleDownloadQuantity(_ context.Context, id string) error {
+	s.incremented = append(s.incremented, id)
+	return nil
+}
+
+func (s *registryStub) ListOrganizationIDsByGroupNames(_ context.Context, groups []string) ([]string, error) {
+	for _, group := range groups {
+		if group == "members" {
+			return []string{s.org.ID}, nil
+		}
+	}
+	return nil, nil
+}
+
+func (s *registryStub) ListTeamsByOrganizationAndNames(context.Context, store.ListTeamsByOrganizationAndNamesParams) ([]store.Team, error) {
+	return nil, nil
 }
 
 func (s *registryStub) ListProvidersByOrganization(context.Context, string) ([]store.Provider, error) {
