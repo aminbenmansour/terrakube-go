@@ -259,3 +259,26 @@ func TestDispatcherIncludesTheFailureSummary(t *testing.T) {
 		t.Fatalf("payload missing the failure summary: %s", body)
 	}
 }
+
+type deliveryRecorder struct{ statuses []string }
+
+func (r *deliveryRecorder) TrackNotificationDelivery(status string) {
+	r.statuses = append(r.statuses, status)
+}
+
+func TestDispatcherRecordsDeliveryOutcome(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	st, row := newDispatcherFixture()
+	recorder := &deliveryRecorder{}
+	dispatcher := dispatcherWith(st, server.URL)
+	dispatcher.Metrics = recorder
+	dispatcher.process(t.Context(), row)
+
+	if len(recorder.statuses) != 1 || recorder.statuses[0] != "SENT" {
+		t.Fatalf("recorded statuses = %v, want [SENT]", recorder.statuses)
+	}
+}

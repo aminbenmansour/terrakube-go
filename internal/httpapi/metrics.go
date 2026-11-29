@@ -18,11 +18,12 @@ import (
 // Metrics is this service's Prometheus registry: a request counter and latency
 // histogram plus the Go runtime and process collectors.
 type Metrics struct {
-	registry *prometheus.Registry
-	requests *prometheus.CounterVec
-	duration *prometheus.HistogramVec
-	jobs     *prometheus.GaugeVec
-	queue    *prometheus.GaugeVec
+	registry   *prometheus.Registry
+	requests   *prometheus.CounterVec
+	duration   *prometheus.HistogramVec
+	jobs       *prometheus.GaugeVec
+	queue      *prometheus.GaugeVec
+	deliveries *prometheus.CounterVec
 }
 
 // NewMetrics builds an isolated registry so the exposition contains only this
@@ -51,9 +52,16 @@ func NewMetrics() *Metrics {
 		Name: "terrakube_queue_depth",
 		Help: "Messages waiting on a Redis stream.",
 	}, []string{"stream"})
-	registry.MustRegister(requests, duration, jobs, queue)
+	deliveries := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "terrakube_notification_deliveries_total",
+		Help: "Notification delivery attempts by final status.",
+	}, []string{"status"})
+	registry.MustRegister(requests, duration, jobs, queue, deliveries)
 
-	return &Metrics{registry: registry, requests: requests, duration: duration, jobs: jobs, queue: queue}
+	return &Metrics{
+		registry: registry, requests: requests, duration: duration,
+		jobs: jobs, queue: queue, deliveries: deliveries,
+	}
 }
 
 // Middleware records one observation per request. The route label is chi's
@@ -91,6 +99,11 @@ func (m *Metrics) TrackJobStatuses(counts map[string]int64) {
 // TrackQueueDepth sets one stream's gauge.
 func (m *Metrics) TrackQueueDepth(stream string, depth int64) {
 	m.queue.WithLabelValues(stream).Set(float64(depth))
+}
+
+// TrackNotificationDelivery counts one delivery attempt by its final status.
+func (m *Metrics) TrackNotificationDelivery(status string) {
+	m.deliveries.WithLabelValues(status).Inc()
 }
 
 // StatsSource is what the sampler reads. The command wires it to the database
