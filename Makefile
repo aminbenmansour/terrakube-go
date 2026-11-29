@@ -14,7 +14,7 @@ LDFLAGS := -s -w \
 	-X $(MODULE)/internal/version.Commit=$(COMMIT) \
 	-X $(MODULE)/internal/version.Date=$(DATE)
 
-.PHONY: help all build api executor registry migrate backup test test-race vet fmt lint tidy clean check \
+.PHONY: help all build api executor registry migrate backup test test-race vet fmt lint tidy clean check secret-scan \
 	services-up services-down services-status services-wipe run-api run-executor run-registry \
 	db-migrate docker-build tools generate smoke state-smoke tfe-smoke executor-e2e tofu-state-conformance
 
@@ -116,6 +116,9 @@ generate-graphql: ## Regenerate the GraphQL server from internal/graphql/schema.
 
 vuln: ## Scan dependencies for known vulnerabilities
 	govulncheck ./...
+
+secret-scan: ## Scan the working tree for committed secrets
+	go run github.com/zricethezav/gitleaks/v8@v8.28.0 detect --no-git --source . --redact --exit-code 1 --config .gitleaks.toml
 
 smoke: ## Run the management API smoke test against a running server
 	./scripts/smoke.sh

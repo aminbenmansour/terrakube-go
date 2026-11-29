@@ -1,0 +1,21 @@
+# Extends the default rules; only documented test and capture fixtures are
+# exempt. See docs/threat-model.md for the accepted-risk process.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "local upstream capture helpers and their dummy credentials"
+paths = [
+  '''scripts/upstream-capture/.*''',
+  '''graphify-out/cache/.*''',
+]
+
+[[allowlists]]
+description = "captured UUID fixtures in the upstream contract test"
+paths = [
+  '''internal/api/upstream_contract_test.go''',
+]
+regexTarget = "line"
+regexes = [
+  '''captured[A-Za-z]+ *= *"[0-9a-fA-F-]{36}"''',
+]
