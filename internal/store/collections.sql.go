@@ -367,7 +367,8 @@ UPDATE collection
 SET name = $2,
     description = $3,
     priority = $4,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $5
 WHERE id = $1
 RETURNING id, name, description, priority, created_date, updated_date, created_by, updated_by, organization_id
 `
@@ -377,6 +378,7 @@ type UpdateCollectionParams struct {
 	Name        string  `json:"name"`
 	Description *string `json:"description"`
 	Priority    int32   `json:"priority"`
+	UpdatedBy   *string `json:"updated_by"`
 }
 
 func (q *Queries) UpdateCollection(ctx context.Context, arg UpdateCollectionParams) (Collection, error) {
@@ -385,6 +387,7 @@ func (q *Queries) UpdateCollection(ctx context.Context, arg UpdateCollectionPara
 		arg.Name,
 		arg.Description,
 		arg.Priority,
+		arg.UpdatedBy,
 	)
 	var i Collection
 	err := row.Scan(
@@ -409,7 +412,8 @@ SET item_description = $2,
     sensitive = $5,
     hcl = $6,
     item_category = $7,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $8
 WHERE id = $1
 RETURNING id, item_description, item_key, item_value, sensitive, hcl, item_category, created_date, updated_date, created_by, updated_by, collection_id
 `
@@ -422,6 +426,7 @@ type UpdateItemParams struct {
 	Sensitive       bool    `json:"sensitive"`
 	Hcl             bool    `json:"hcl"`
 	ItemCategory    string  `json:"item_category"`
+	UpdatedBy       *string `json:"updated_by"`
 }
 
 func (q *Queries) UpdateItem(ctx context.Context, arg UpdateItemParams) (Item, error) {
@@ -433,6 +438,7 @@ func (q *Queries) UpdateItem(ctx context.Context, arg UpdateItemParams) (Item, e
 		arg.Sensitive,
 		arg.Hcl,
 		arg.ItemCategory,
+		arg.UpdatedBy,
 	)
 	var i Item
 	err := row.Scan(

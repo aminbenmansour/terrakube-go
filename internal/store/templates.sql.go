@@ -122,7 +122,8 @@ SET name = $2,
     description = $3,
     version = $4,
     tcl = $5,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $6
 WHERE id = $1
 RETURNING id, name, description, version, tcl, organization_id, created_date, updated_date, created_by, updated_by
 `
@@ -133,6 +134,7 @@ type UpdateTemplateParams struct {
 	Description *string `json:"description"`
 	Version     *string `json:"version"`
 	Tcl         *string `json:"tcl"`
+	UpdatedBy   *string `json:"updated_by"`
 }
 
 func (q *Queries) UpdateTemplate(ctx context.Context, arg UpdateTemplateParams) (Template, error) {
@@ -142,6 +144,7 @@ func (q *Queries) UpdateTemplate(ctx context.Context, arg UpdateTemplateParams) 
 		arg.Description,
 		arg.Version,
 		arg.Tcl,
+		arg.UpdatedBy,
 	)
 	var i Template
 	err := row.Scan(

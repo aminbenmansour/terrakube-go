@@ -10,9 +10,9 @@ import (
 )
 
 const createProject = `-- name: CreateProject :one
-INSERT INTO project (id, name, description, organization_id)
-VALUES ($1, $2, $3, $4)
-RETURNING id, name, description, organization_id
+INSERT INTO project (id, name, description, organization_id, created_by)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, name, description, organization_id, created_date, created_by, updated_date, updated_by
 `
 
 type CreateProjectParams struct {
@@ -20,6 +20,7 @@ type CreateProjectParams struct {
 	Name           string  `json:"name"`
 	Description    *string `json:"description"`
 	OrganizationID string  `json:"organization_id"`
+	CreatedBy      *string `json:"created_by"`
 }
 
 func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (Project, error) {
@@ -28,6 +29,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		arg.Name,
 		arg.Description,
 		arg.OrganizationID,
+		arg.CreatedBy,
 	)
 	var i Project
 	err := row.Scan(
@@ -35,6 +37,10 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		&i.Name,
 		&i.Description,
 		&i.OrganizationID,
+		&i.CreatedDate,
+		&i.CreatedBy,
+		&i.UpdatedDate,
+		&i.UpdatedBy,
 	)
 	return i, err
 }
@@ -49,7 +55,7 @@ func (q *Queries) DeleteProject(ctx context.Context, id string) error {
 }
 
 const getProject = `-- name: GetProject :one
-SELECT id, name, description, organization_id FROM project WHERE id = $1
+SELECT id, name, description, organization_id, created_date, created_by, updated_date, updated_by FROM project WHERE id = $1
 `
 
 func (q *Queries) GetProject(ctx context.Context, id string) (Project, error) {
@@ -60,12 +66,16 @@ func (q *Queries) GetProject(ctx context.Context, id string) (Project, error) {
 		&i.Name,
 		&i.Description,
 		&i.OrganizationID,
+		&i.CreatedDate,
+		&i.CreatedBy,
+		&i.UpdatedDate,
+		&i.UpdatedBy,
 	)
 	return i, err
 }
 
 const getProjectByName = `-- name: GetProjectByName :one
-SELECT id, name, description, organization_id FROM project WHERE organization_id = $1 AND name = $2
+SELECT id, name, description, organization_id, created_date, created_by, updated_date, updated_by FROM project WHERE organization_id = $1 AND name = $2
 `
 
 type GetProjectByNameParams struct {
@@ -81,12 +91,16 @@ func (q *Queries) GetProjectByName(ctx context.Context, arg GetProjectByNamePara
 		&i.Name,
 		&i.Description,
 		&i.OrganizationID,
+		&i.CreatedDate,
+		&i.CreatedBy,
+		&i.UpdatedDate,
+		&i.UpdatedBy,
 	)
 	return i, err
 }
 
 const listProjectsByOrganization = `-- name: ListProjectsByOrganization :many
-SELECT id, name, description, organization_id FROM project WHERE organization_id = $1 ORDER BY name
+SELECT id, name, description, organization_id, created_date, created_by, updated_date, updated_by FROM project WHERE organization_id = $1 ORDER BY name
 `
 
 func (q *Queries) ListProjectsByOrganization(ctx context.Context, organizationID string) ([]Project, error) {
@@ -103,6 +117,10 @@ func (q *Queries) ListProjectsByOrganization(ctx context.Context, organizationID
 			&i.Name,
 			&i.Description,
 			&i.OrganizationID,
+			&i.CreatedDate,
+			&i.CreatedBy,
+			&i.UpdatedDate,
+			&i.UpdatedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -117,25 +135,37 @@ func (q *Queries) ListProjectsByOrganization(ctx context.Context, organizationID
 const updateProject = `-- name: UpdateProject :one
 UPDATE project
 SET name = $2,
-    description = $3
+    description = $3,
+    updated_date = now(),
+    updated_by = $4
 WHERE id = $1
-RETURNING id, name, description, organization_id
+RETURNING id, name, description, organization_id, created_date, created_by, updated_date, updated_by
 `
 
 type UpdateProjectParams struct {
 	ID          string  `json:"id"`
 	Name        string  `json:"name"`
 	Description *string `json:"description"`
+	UpdatedBy   *string `json:"updated_by"`
 }
 
 func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (Project, error) {
-	row := q.db.QueryRow(ctx, updateProject, arg.ID, arg.Name, arg.Description)
+	row := q.db.QueryRow(ctx, updateProject,
+		arg.ID,
+		arg.Name,
+		arg.Description,
+		arg.UpdatedBy,
+	)
 	var i Project
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
 		&i.Description,
 		&i.OrganizationID,
+		&i.CreatedDate,
+		&i.CreatedBy,
+		&i.UpdatedDate,
+		&i.UpdatedBy,
 	)
 	return i, err
 }

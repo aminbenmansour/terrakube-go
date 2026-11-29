@@ -273,7 +273,8 @@ UPDATE webhook
 SET remote_hook_id = $2,
     migrated_v2 = $3,
     sync_error = $4,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $5
 WHERE id = $1
 RETURNING id, workspace_id, remote_hook_id, migrated_v2, sync_error, created_date, updated_date, created_by, updated_by
 `
@@ -283,6 +284,7 @@ type UpdateWebhookParams struct {
 	RemoteHookID *string `json:"remote_hook_id"`
 	MigratedV2   bool    `json:"migrated_v2"`
 	SyncError    *string `json:"sync_error"`
+	UpdatedBy    *string `json:"updated_by"`
 }
 
 func (q *Queries) UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) (Webhook, error) {
@@ -291,6 +293,7 @@ func (q *Queries) UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) (W
 		arg.RemoteHookID,
 		arg.MigratedV2,
 		arg.SyncError,
+		arg.UpdatedBy,
 	)
 	var i Webhook
 	err := row.Scan(
@@ -317,21 +320,23 @@ SET branch = $2,
     priority = $7,
     pr_workflow_enabled = $8,
     pr_apply_enabled = $9,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $10
 WHERE id = $1
 RETURNING id, webhook_id, branch, path, path_type, event, template_id, priority, pr_workflow_enabled, pr_apply_enabled, created_date, updated_date, created_by, updated_by
 `
 
 type UpdateWebhookEventParams struct {
-	ID                string `json:"id"`
-	Branch            string `json:"branch"`
-	Path              string `json:"path"`
-	PathType          string `json:"path_type"`
-	Event             string `json:"event"`
-	TemplateID        string `json:"template_id"`
-	Priority          int32  `json:"priority"`
-	PrWorkflowEnabled bool   `json:"pr_workflow_enabled"`
-	PrApplyEnabled    bool   `json:"pr_apply_enabled"`
+	ID                string  `json:"id"`
+	Branch            string  `json:"branch"`
+	Path              string  `json:"path"`
+	PathType          string  `json:"path_type"`
+	Event             string  `json:"event"`
+	TemplateID        string  `json:"template_id"`
+	Priority          int32   `json:"priority"`
+	PrWorkflowEnabled bool    `json:"pr_workflow_enabled"`
+	PrApplyEnabled    bool    `json:"pr_apply_enabled"`
+	UpdatedBy         *string `json:"updated_by"`
 }
 
 func (q *Queries) UpdateWebhookEvent(ctx context.Context, arg UpdateWebhookEventParams) (WebhookEvent, error) {
@@ -345,6 +350,7 @@ func (q *Queries) UpdateWebhookEvent(ctx context.Context, arg UpdateWebhookEvent
 		arg.Priority,
 		arg.PrWorkflowEnabled,
 		arg.PrApplyEnabled,
+		arg.UpdatedBy,
 	)
 	var i WebhookEvent
 	err := row.Scan(

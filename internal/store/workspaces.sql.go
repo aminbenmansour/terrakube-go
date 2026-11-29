@@ -391,7 +391,8 @@ const setWorkspaceLock = `-- name: SetWorkspaceLock :one
 UPDATE workspace
 SET locked = $2,
     lock_description = $3,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $4
 WHERE id = $1 AND deleted = false
 RETURNING id, name, description, source, branch, folder, last_job_status, last_job_date, locked, deleted, allow_remote_apply, global_remote_state, shared_ids, default_template, restrict_apply_to_configured_branch, require_approve_to_apply, lock_description, iac_type, module_ssh_key, terraform_version, execution_mode, policy_compliance_status, organization_id, project_id, created_date, created_by, updated_date, updated_by, vcs_id, ssh_id, agent_id
 `
@@ -400,10 +401,16 @@ type SetWorkspaceLockParams struct {
 	ID              string  `json:"id"`
 	Locked          bool    `json:"locked"`
 	LockDescription *string `json:"lock_description"`
+	UpdatedBy       *string `json:"updated_by"`
 }
 
 func (q *Queries) SetWorkspaceLock(ctx context.Context, arg SetWorkspaceLockParams) (Workspace, error) {
-	row := q.db.QueryRow(ctx, setWorkspaceLock, arg.ID, arg.Locked, arg.LockDescription)
+	row := q.db.QueryRow(ctx, setWorkspaceLock,
+		arg.ID,
+		arg.Locked,
+		arg.LockDescription,
+		arg.UpdatedBy,
+	)
 	var i Workspace
 	err := row.Scan(
 		&i.ID,
@@ -471,7 +478,8 @@ SET name = $2,
     vcs_id = $18,
     ssh_id = $19,
     agent_id = $20,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $21
 WHERE id = $1 AND deleted = false
 RETURNING id, name, description, source, branch, folder, last_job_status, last_job_date, locked, deleted, allow_remote_apply, global_remote_state, shared_ids, default_template, restrict_apply_to_configured_branch, require_approve_to_apply, lock_description, iac_type, module_ssh_key, terraform_version, execution_mode, policy_compliance_status, organization_id, project_id, created_date, created_by, updated_date, updated_by, vcs_id, ssh_id, agent_id
 `
@@ -497,6 +505,7 @@ type UpdateWorkspaceParams struct {
 	VcsID                           *string `json:"vcs_id"`
 	SshID                           *string `json:"ssh_id"`
 	AgentID                         *string `json:"agent_id"`
+	UpdatedBy                       *string `json:"updated_by"`
 }
 
 func (q *Queries) UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams) (Workspace, error) {
@@ -521,6 +530,7 @@ func (q *Queries) UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams
 		arg.VcsID,
 		arg.SshID,
 		arg.AgentID,
+		arg.UpdatedBy,
 	)
 	var i Workspace
 	err := row.Scan(

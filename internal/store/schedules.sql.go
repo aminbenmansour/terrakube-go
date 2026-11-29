@@ -161,7 +161,8 @@ SET cron = $2,
     description = $3,
     template_reference = $4,
     enabled = $5,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $6
 WHERE id = $1
 RETURNING id, cron, description, tcl, template_reference, enabled, workspace_id, created_date, updated_date, created_by, updated_by
 `
@@ -172,6 +173,7 @@ type UpdateScheduleParams struct {
 	Description       *string `json:"description"`
 	TemplateReference *string `json:"template_reference"`
 	Enabled           bool    `json:"enabled"`
+	UpdatedBy         *string `json:"updated_by"`
 }
 
 func (q *Queries) UpdateSchedule(ctx context.Context, arg UpdateScheduleParams) (Schedule, error) {
@@ -181,6 +183,7 @@ func (q *Queries) UpdateSchedule(ctx context.Context, arg UpdateScheduleParams) 
 		arg.Description,
 		arg.TemplateReference,
 		arg.Enabled,
+		arg.UpdatedBy,
 	)
 	var i Schedule
 	err := row.Scan(
