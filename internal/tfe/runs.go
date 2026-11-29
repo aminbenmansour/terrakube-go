@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/aminbenmansour/terrakube-go/internal/jsonapi"
+	"github.com/aminbenmansour/terrakube-go/internal/policy"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
 
@@ -222,6 +223,18 @@ func (a *API) applyRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Policy results gate every way of approving a run, so a client cannot get
+	// around what the UI shows.
+	evaluations, err := a.deps.Store.ListPolicyEvaluationsByJob(r.Context(), job.ID)
+	if err != nil {
+		a.internalError(w, "load policy evaluations", err)
+		return
+	}
+	if reason := policy.BlockingReason(evaluations); reason != "" {
+		jsonapi.WriteError(w, http.StatusConflict, "Conflict", reason)
+		return
+	}
+
 	approval, err := a.deps.Store.GetStepByJobAndNumber(r.Context(), store.GetStepByJobAndNumberParams{
 		JobID:      job.ID,
 		StepNumber: approvalStepNumber,
@@ -367,17 +380,6 @@ func (a *API) validLogToken(id, token string) bool {
 
 func (a *API) logURL(kind, id string) string {
 	return a.tfeURL(fmt.Sprintf("/%s/logs/%s/%s", kind, id, a.logToken(id)))
-}
-
-func (a *API) getRunPolicyChecks(w http.ResponseWriter, r *http.Request) {
-	if _, _, ok := a.jobAndWorkspace(w, r, "runID"); !ok {
-		return
-	}
-	jsonapi.WriteCollection(w, http.StatusOK, []jsonapi.Resource{}, 0, jsonapi.Page{})
-}
-
-func (a *API) getPolicyCheck(w http.ResponseWriter, r *http.Request) {
-	jsonapi.WriteError(w, http.StatusNotFound, "Not Found", "The policy check does not exist.")
 }
 
 func (a *API) writeRunLogs(w http.ResponseWriter, r *http.Request, param string) {

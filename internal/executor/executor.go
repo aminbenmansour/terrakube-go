@@ -63,7 +63,10 @@ type Deps struct {
 	PublicURL           string
 	InternalTokenSecret string
 	Binary              string
-	WorkDir             string
+	// OPA is the Open Policy Agent binary used to evaluate policy sets. Empty
+	// means "opa" on PATH.
+	OPA     string
+	WorkDir string
 	// JobTimeout bounds a single job, including configuration acquisition and
 	// every Terraform command. Zero disables the timeout.
 	JobTimeout time.Duration
@@ -399,10 +402,19 @@ func (e *Executor) processJob(ctx context.Context, jobID int64) error {
 				return e.finishJob(ctx, job, ws, "completed")
 			}
 			if job.AutoApply {
-				if err := e.approveAutomatically(ctx, job); err != nil {
+				// Policy results gate auto-approval exactly as they gate a
+				// manual approval: a blocked job waits for a human instead.
+				blocked, err := e.policyNeedsOverride(ctx, job.ID)
+				if err != nil {
 					return err
 				}
-				continue
+				if !blocked {
+					if err := e.approveAutomatically(ctx, job); err != nil {
+						return err
+					}
+					continue
+				}
+				e.deps.Logger.Warn("job is not auto-approved: policy violations need review", "job_id", job.ID)
 			}
 			return e.waitForApproval(ctx, job, ws)
 		case approvalStepNumber:

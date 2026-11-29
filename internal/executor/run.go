@@ -79,6 +79,15 @@ func (e *Executor) runPlan(ctx context.Context, job store.Job, ws store.Workspac
 		return err
 	}
 
+	// Policy evaluation runs after the plan and before the approval step, as
+	// upstream's OPA step does. A workspace with no policy sets attached is
+	// untouched; an evaluation that cannot be recorded fails the step rather
+	// than letting the apply through unchecked.
+	if _, err := e.evaluatePolicies(ctx, job, ws, step, prepared.runDir, prepared.env, binary, sink); err != nil {
+		_ = e.completeStep(ctx, job, step, sink, "failed")
+		return err
+	}
+
 	return e.completeStep(ctx, job, step, sink, "completed")
 }
 

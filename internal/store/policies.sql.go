@@ -106,6 +106,43 @@ func (q *Queries) CreatePolicyExemption(ctx context.Context, arg CreatePolicyExe
 	return i, err
 }
 
+const createPolicyOverride = `-- name: CreatePolicyOverride :one
+INSERT INTO policy_override (id, evaluation_id, overridden_by, overridden_at,
+                             justification, created_date, updated_date,
+                             created_by, updated_by)
+VALUES ($1, $2, $3, now(), $4, now(), now(), $3, $3)
+RETURNING id, evaluation_id, overridden_by, overridden_at, justification, created_date, updated_date, created_by, updated_by
+`
+
+type CreatePolicyOverrideParams struct {
+	ID            string `json:"id"`
+	EvaluationID  string `json:"evaluation_id"`
+	OverriddenBy  string `json:"overridden_by"`
+	Justification string `json:"justification"`
+}
+
+func (q *Queries) CreatePolicyOverride(ctx context.Context, arg CreatePolicyOverrideParams) (PolicyOverride, error) {
+	row := q.db.QueryRow(ctx, createPolicyOverride,
+		arg.ID,
+		arg.EvaluationID,
+		arg.OverriddenBy,
+		arg.Justification,
+	)
+	var i PolicyOverride
+	err := row.Scan(
+		&i.ID,
+		&i.EvaluationID,
+		&i.OverriddenBy,
+		&i.OverriddenAt,
+		&i.Justification,
+		&i.CreatedDate,
+		&i.UpdatedDate,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+	)
+	return i, err
+}
+
 const createPolicySet = `-- name: CreatePolicySet :one
 INSERT INTO policy_set (id, name, description, enforcement_level,
                         shadow_enforcement_level, override_team, global,
@@ -275,6 +312,88 @@ func (q *Queries) GetPolicyAttachment(ctx context.Context, id string) (PolicyAtt
 	return i, err
 }
 
+const getPolicyEvaluation = `-- name: GetPolicyEvaluation :one
+SELECT pe.id, pe.job_id, pe.step_id, pe.status, pe.passed_rules, pe.warning_rules, pe.soft_mandatory_violations, pe.hard_mandatory_violations, pe.shadow_hard_violations, pe.shadow_soft_violations, pe.storage_uri, pe.created_date, pe.updated_date, pe.created_by, pe.updated_by, po.id AS override_id
+FROM policy_evaluation pe
+LEFT JOIN policy_override po ON po.evaluation_id = pe.id
+WHERE pe.id = $1
+`
+
+type GetPolicyEvaluationRow struct {
+	ID                      string             `json:"id"`
+	JobID                   int64              `json:"job_id"`
+	StepID                  string             `json:"step_id"`
+	Status                  string             `json:"status"`
+	PassedRules             int32              `json:"passed_rules"`
+	WarningRules            int32              `json:"warning_rules"`
+	SoftMandatoryViolations int32              `json:"soft_mandatory_violations"`
+	HardMandatoryViolations int32              `json:"hard_mandatory_violations"`
+	ShadowHardViolations    int32              `json:"shadow_hard_violations"`
+	ShadowSoftViolations    int32              `json:"shadow_soft_violations"`
+	StorageUri              *string            `json:"storage_uri"`
+	CreatedDate             pgtype.Timestamptz `json:"created_date"`
+	UpdatedDate             pgtype.Timestamptz `json:"updated_date"`
+	CreatedBy               *string            `json:"created_by"`
+	UpdatedBy               *string            `json:"updated_by"`
+	OverrideID              *string            `json:"override_id"`
+}
+
+func (q *Queries) GetPolicyEvaluation(ctx context.Context, id string) (GetPolicyEvaluationRow, error) {
+	row := q.db.QueryRow(ctx, getPolicyEvaluation, id)
+	var i GetPolicyEvaluationRow
+	err := row.Scan(
+		&i.ID,
+		&i.JobID,
+		&i.StepID,
+		&i.Status,
+		&i.PassedRules,
+		&i.WarningRules,
+		&i.SoftMandatoryViolations,
+		&i.HardMandatoryViolations,
+		&i.ShadowHardViolations,
+		&i.ShadowSoftViolations,
+		&i.StorageUri,
+		&i.CreatedDate,
+		&i.UpdatedDate,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+		&i.OverrideID,
+	)
+	return i, err
+}
+
+const getPolicyEvaluationByJobAndStep = `-- name: GetPolicyEvaluationByJobAndStep :one
+SELECT id, job_id, step_id, status, passed_rules, warning_rules, soft_mandatory_violations, hard_mandatory_violations, shadow_hard_violations, shadow_soft_violations, storage_uri, created_date, updated_date, created_by, updated_by FROM policy_evaluation WHERE job_id = $1 AND step_id = $2
+`
+
+type GetPolicyEvaluationByJobAndStepParams struct {
+	JobID  int64  `json:"job_id"`
+	StepID string `json:"step_id"`
+}
+
+func (q *Queries) GetPolicyEvaluationByJobAndStep(ctx context.Context, arg GetPolicyEvaluationByJobAndStepParams) (PolicyEvaluation, error) {
+	row := q.db.QueryRow(ctx, getPolicyEvaluationByJobAndStep, arg.JobID, arg.StepID)
+	var i PolicyEvaluation
+	err := row.Scan(
+		&i.ID,
+		&i.JobID,
+		&i.StepID,
+		&i.Status,
+		&i.PassedRules,
+		&i.WarningRules,
+		&i.SoftMandatoryViolations,
+		&i.HardMandatoryViolations,
+		&i.ShadowHardViolations,
+		&i.ShadowSoftViolations,
+		&i.StorageUri,
+		&i.CreatedDate,
+		&i.UpdatedDate,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+	)
+	return i, err
+}
+
 const getPolicyExemption = `-- name: GetPolicyExemption :one
 SELECT id, policy_set_id, rule_id, workspace_id, project_id, ticket_reference, justification, expires_at, organization_id, created_date, updated_date, created_by, updated_by FROM policy_exemption WHERE id = $1
 `
@@ -292,6 +411,27 @@ func (q *Queries) GetPolicyExemption(ctx context.Context, id string) (PolicyExem
 		&i.Justification,
 		&i.ExpiresAt,
 		&i.OrganizationID,
+		&i.CreatedDate,
+		&i.UpdatedDate,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+	)
+	return i, err
+}
+
+const getPolicyOverrideByEvaluation = `-- name: GetPolicyOverrideByEvaluation :one
+SELECT id, evaluation_id, overridden_by, overridden_at, justification, created_date, updated_date, created_by, updated_by FROM policy_override WHERE evaluation_id = $1
+`
+
+func (q *Queries) GetPolicyOverrideByEvaluation(ctx context.Context, evaluationID string) (PolicyOverride, error) {
+	row := q.db.QueryRow(ctx, getPolicyOverrideByEvaluation, evaluationID)
+	var i PolicyOverride
+	err := row.Scan(
+		&i.ID,
+		&i.EvaluationID,
+		&i.OverriddenBy,
+		&i.OverriddenAt,
+		&i.Justification,
 		&i.CreatedDate,
 		&i.UpdatedDate,
 		&i.CreatedBy,
@@ -351,6 +491,58 @@ func (q *Queries) GetPolicySetParameter(ctx context.Context, id string) (PolicyS
 	return i, err
 }
 
+const listActivePolicyExemptions = `-- name: ListActivePolicyExemptions :many
+SELECT id, policy_set_id, rule_id, workspace_id, project_id, ticket_reference, justification, expires_at, organization_id, created_date, updated_date, created_by, updated_by FROM policy_exemption
+WHERE organization_id = $1
+  AND (expires_at IS NULL OR expires_at > now())
+  AND (
+    (workspace_id = $2)
+    OR (project_id = $3)
+    OR (workspace_id IS NULL AND project_id IS NULL)
+  )
+ORDER BY rule_id, id
+`
+
+type ListActivePolicyExemptionsParams struct {
+	OrganizationID string  `json:"organization_id"`
+	WorkspaceID    *string `json:"workspace_id"`
+	ProjectID      *string `json:"project_id"`
+}
+
+func (q *Queries) ListActivePolicyExemptions(ctx context.Context, arg ListActivePolicyExemptionsParams) ([]PolicyExemption, error) {
+	rows, err := q.db.Query(ctx, listActivePolicyExemptions, arg.OrganizationID, arg.WorkspaceID, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PolicyExemption{}
+	for rows.Next() {
+		var i PolicyExemption
+		if err := rows.Scan(
+			&i.ID,
+			&i.PolicySetID,
+			&i.RuleID,
+			&i.WorkspaceID,
+			&i.ProjectID,
+			&i.TicketReference,
+			&i.Justification,
+			&i.ExpiresAt,
+			&i.OrganizationID,
+			&i.CreatedDate,
+			&i.UpdatedDate,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPolicyAttachments = `-- name: ListPolicyAttachments :many
 SELECT id, policy_set_id, workspace_id, project_id, tag_id, created_date, updated_date, created_by, updated_by FROM policy_attachment WHERE policy_set_id = $1 ORDER BY id
 `
@@ -374,6 +566,70 @@ func (q *Queries) ListPolicyAttachments(ctx context.Context, policySetID string)
 			&i.UpdatedDate,
 			&i.CreatedBy,
 			&i.UpdatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPolicyEvaluationsByJob = `-- name: ListPolicyEvaluationsByJob :many
+SELECT pe.id, pe.job_id, pe.step_id, pe.status, pe.passed_rules, pe.warning_rules, pe.soft_mandatory_violations, pe.hard_mandatory_violations, pe.shadow_hard_violations, pe.shadow_soft_violations, pe.storage_uri, pe.created_date, pe.updated_date, pe.created_by, pe.updated_by, po.id AS override_id
+FROM policy_evaluation pe
+LEFT JOIN policy_override po ON po.evaluation_id = pe.id
+WHERE pe.job_id = $1
+ORDER BY pe.created_date, pe.id
+`
+
+type ListPolicyEvaluationsByJobRow struct {
+	ID                      string             `json:"id"`
+	JobID                   int64              `json:"job_id"`
+	StepID                  string             `json:"step_id"`
+	Status                  string             `json:"status"`
+	PassedRules             int32              `json:"passed_rules"`
+	WarningRules            int32              `json:"warning_rules"`
+	SoftMandatoryViolations int32              `json:"soft_mandatory_violations"`
+	HardMandatoryViolations int32              `json:"hard_mandatory_violations"`
+	ShadowHardViolations    int32              `json:"shadow_hard_violations"`
+	ShadowSoftViolations    int32              `json:"shadow_soft_violations"`
+	StorageUri              *string            `json:"storage_uri"`
+	CreatedDate             pgtype.Timestamptz `json:"created_date"`
+	UpdatedDate             pgtype.Timestamptz `json:"updated_date"`
+	CreatedBy               *string            `json:"created_by"`
+	UpdatedBy               *string            `json:"updated_by"`
+	OverrideID              *string            `json:"override_id"`
+}
+
+func (q *Queries) ListPolicyEvaluationsByJob(ctx context.Context, jobID int64) ([]ListPolicyEvaluationsByJobRow, error) {
+	rows, err := q.db.Query(ctx, listPolicyEvaluationsByJob, jobID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPolicyEvaluationsByJobRow{}
+	for rows.Next() {
+		var i ListPolicyEvaluationsByJobRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.JobID,
+			&i.StepID,
+			&i.Status,
+			&i.PassedRules,
+			&i.WarningRules,
+			&i.SoftMandatoryViolations,
+			&i.HardMandatoryViolations,
+			&i.ShadowHardViolations,
+			&i.ShadowSoftViolations,
+			&i.StorageUri,
+			&i.CreatedDate,
+			&i.UpdatedDate,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.OverrideID,
 		); err != nil {
 			return nil, err
 		}
@@ -626,6 +882,105 @@ func (q *Queries) ListPolicySetsByOrganizations(ctx context.Context, organizatio
 	return items, nil
 }
 
+const listPolicySetsForWorkspace = `-- name: ListPolicySetsForWorkspace :many
+SELECT DISTINCT ps.id, ps.name, ps.description, ps.enforcement_level, ps.shadow_enforcement_level, ps.override_team, ps.global, ps.repository, ps.branch, ps.folder, ps.vcs_id, ps.organization_id, ps.notification_configuration_id, ps.created_date, ps.updated_date, ps.created_by, ps.updated_by, ps.opa_version
+FROM policy_set ps
+WHERE ps.organization_id = $1
+  AND (
+    ps.global = true
+    OR EXISTS (SELECT 1 FROM policy_attachment pa
+               WHERE pa.policy_set_id = ps.id AND pa.workspace_id = $2)
+    OR EXISTS (SELECT 1 FROM policy_attachment pa
+               WHERE pa.policy_set_id = ps.id AND pa.project_id = $3)
+    OR EXISTS (SELECT 1 FROM policy_attachment pa
+               JOIN workspacetag wt ON wt.tag_id = pa.tag_id
+               WHERE pa.policy_set_id = ps.id AND wt.workspace_id = $2)
+  )
+ORDER BY ps.name, ps.id
+`
+
+type ListPolicySetsForWorkspaceParams struct {
+	OrganizationID string  `json:"organization_id"`
+	WorkspaceID    *string `json:"workspace_id"`
+	ProjectID      *string `json:"project_id"`
+}
+
+// Cumulative resolution, as upstream's PolicyResolutionService: global sets
+// plus attachments on the workspace, its project and its tags.
+func (q *Queries) ListPolicySetsForWorkspace(ctx context.Context, arg ListPolicySetsForWorkspaceParams) ([]PolicySet, error) {
+	rows, err := q.db.Query(ctx, listPolicySetsForWorkspace, arg.OrganizationID, arg.WorkspaceID, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PolicySet{}
+	for rows.Next() {
+		var i PolicySet
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Description,
+			&i.EnforcementLevel,
+			&i.ShadowEnforcementLevel,
+			&i.OverrideTeam,
+			&i.Global,
+			&i.Repository,
+			&i.Branch,
+			&i.Folder,
+			&i.VcsID,
+			&i.OrganizationID,
+			&i.NotificationConfigurationID,
+			&i.CreatedDate,
+			&i.UpdatedDate,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.OpaVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setPolicyEvaluationStatus = `-- name: SetPolicyEvaluationStatus :one
+UPDATE policy_evaluation
+SET status = $2, updated_date = now()
+WHERE id = $1
+RETURNING id, job_id, step_id, status, passed_rules, warning_rules, soft_mandatory_violations, hard_mandatory_violations, shadow_hard_violations, shadow_soft_violations, storage_uri, created_date, updated_date, created_by, updated_by
+`
+
+type SetPolicyEvaluationStatusParams struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+}
+
+func (q *Queries) SetPolicyEvaluationStatus(ctx context.Context, arg SetPolicyEvaluationStatusParams) (PolicyEvaluation, error) {
+	row := q.db.QueryRow(ctx, setPolicyEvaluationStatus, arg.ID, arg.Status)
+	var i PolicyEvaluation
+	err := row.Scan(
+		&i.ID,
+		&i.JobID,
+		&i.StepID,
+		&i.Status,
+		&i.PassedRules,
+		&i.WarningRules,
+		&i.SoftMandatoryViolations,
+		&i.HardMandatoryViolations,
+		&i.ShadowHardViolations,
+		&i.ShadowSoftViolations,
+		&i.StorageUri,
+		&i.CreatedDate,
+		&i.UpdatedDate,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+	)
+	return i, err
+}
+
 const updatePolicyAttachment = `-- name: UpdatePolicyAttachment :one
 UPDATE policy_attachment
 SET workspace_id = $2,
@@ -835,6 +1190,95 @@ func (q *Queries) UpdatePolicySetParameter(ctx context.Context, arg UpdatePolicy
 		&i.ParameterKey,
 		&i.ParameterValue,
 		&i.Description,
+		&i.CreatedDate,
+		&i.UpdatedDate,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+	)
+	return i, err
+}
+
+const updateWorkspacePolicyCompliance = `-- name: UpdateWorkspacePolicyCompliance :exec
+UPDATE workspace
+SET policy_compliance_status = $2, updated_date = now()
+WHERE id = $1
+`
+
+type UpdateWorkspacePolicyComplianceParams struct {
+	ID                     string `json:"id"`
+	PolicyComplianceStatus string `json:"policy_compliance_status"`
+}
+
+func (q *Queries) UpdateWorkspacePolicyCompliance(ctx context.Context, arg UpdateWorkspacePolicyComplianceParams) error {
+	_, err := q.db.Exec(ctx, updateWorkspacePolicyCompliance, arg.ID, arg.PolicyComplianceStatus)
+	return err
+}
+
+const upsertPolicyEvaluation = `-- name: UpsertPolicyEvaluation :one
+INSERT INTO policy_evaluation (id, job_id, step_id, status, passed_rules,
+                               warning_rules, soft_mandatory_violations,
+                               hard_mandatory_violations,
+                               shadow_hard_violations, shadow_soft_violations,
+                               storage_uri, created_date, updated_date,
+                               created_by, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), now(), $12, $12)
+ON CONFLICT (job_id, step_id) DO UPDATE
+SET status = EXCLUDED.status,
+    passed_rules = EXCLUDED.passed_rules,
+    warning_rules = EXCLUDED.warning_rules,
+    soft_mandatory_violations = EXCLUDED.soft_mandatory_violations,
+    hard_mandatory_violations = EXCLUDED.hard_mandatory_violations,
+    shadow_hard_violations = EXCLUDED.shadow_hard_violations,
+    shadow_soft_violations = EXCLUDED.shadow_soft_violations,
+    storage_uri = EXCLUDED.storage_uri,
+    updated_date = now(),
+    updated_by = EXCLUDED.updated_by
+RETURNING id, job_id, step_id, status, passed_rules, warning_rules, soft_mandatory_violations, hard_mandatory_violations, shadow_hard_violations, shadow_soft_violations, storage_uri, created_date, updated_date, created_by, updated_by
+`
+
+type UpsertPolicyEvaluationParams struct {
+	ID                      string  `json:"id"`
+	JobID                   int64   `json:"job_id"`
+	StepID                  string  `json:"step_id"`
+	Status                  string  `json:"status"`
+	PassedRules             int32   `json:"passed_rules"`
+	WarningRules            int32   `json:"warning_rules"`
+	SoftMandatoryViolations int32   `json:"soft_mandatory_violations"`
+	HardMandatoryViolations int32   `json:"hard_mandatory_violations"`
+	ShadowHardViolations    int32   `json:"shadow_hard_violations"`
+	ShadowSoftViolations    int32   `json:"shadow_soft_violations"`
+	StorageUri              *string `json:"storage_uri"`
+	CreatedBy               *string `json:"created_by"`
+}
+
+func (q *Queries) UpsertPolicyEvaluation(ctx context.Context, arg UpsertPolicyEvaluationParams) (PolicyEvaluation, error) {
+	row := q.db.QueryRow(ctx, upsertPolicyEvaluation,
+		arg.ID,
+		arg.JobID,
+		arg.StepID,
+		arg.Status,
+		arg.PassedRules,
+		arg.WarningRules,
+		arg.SoftMandatoryViolations,
+		arg.HardMandatoryViolations,
+		arg.ShadowHardViolations,
+		arg.ShadowSoftViolations,
+		arg.StorageUri,
+		arg.CreatedBy,
+	)
+	var i PolicyEvaluation
+	err := row.Scan(
+		&i.ID,
+		&i.JobID,
+		&i.StepID,
+		&i.Status,
+		&i.PassedRules,
+		&i.WarningRules,
+		&i.SoftMandatoryViolations,
+		&i.HardMandatoryViolations,
+		&i.ShadowHardViolations,
+		&i.ShadowSoftViolations,
+		&i.StorageUri,
 		&i.CreatedDate,
 		&i.UpdatedDate,
 		&i.CreatedBy,

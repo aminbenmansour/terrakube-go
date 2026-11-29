@@ -303,6 +303,24 @@ type PolicyAttachment struct {
 	UpdatedBy   *string            `json:"updated_by"`
 }
 
+type PolicyEvaluation struct {
+	ID                      string             `json:"id"`
+	JobID                   int64              `json:"job_id"`
+	StepID                  string             `json:"step_id"`
+	Status                  string             `json:"status"`
+	PassedRules             int32              `json:"passed_rules"`
+	WarningRules            int32              `json:"warning_rules"`
+	SoftMandatoryViolations int32              `json:"soft_mandatory_violations"`
+	HardMandatoryViolations int32              `json:"hard_mandatory_violations"`
+	ShadowHardViolations    int32              `json:"shadow_hard_violations"`
+	ShadowSoftViolations    int32              `json:"shadow_soft_violations"`
+	StorageUri              *string            `json:"storage_uri"`
+	CreatedDate             pgtype.Timestamptz `json:"created_date"`
+	UpdatedDate             pgtype.Timestamptz `json:"updated_date"`
+	CreatedBy               *string            `json:"created_by"`
+	UpdatedBy               *string            `json:"updated_by"`
+}
+
 type PolicyExemption struct {
 	ID              string             `json:"id"`
 	PolicySetID     string             `json:"policy_set_id"`
@@ -317,6 +335,18 @@ type PolicyExemption struct {
 	UpdatedDate     pgtype.Timestamptz `json:"updated_date"`
 	CreatedBy       *string            `json:"created_by"`
 	UpdatedBy       *string            `json:"updated_by"`
+}
+
+type PolicyOverride struct {
+	ID            string             `json:"id"`
+	EvaluationID  string             `json:"evaluation_id"`
+	OverriddenBy  string             `json:"overridden_by"`
+	OverriddenAt  pgtype.Timestamptz `json:"overridden_at"`
+	Justification string             `json:"justification"`
+	CreatedDate   pgtype.Timestamptz `json:"created_date"`
+	UpdatedDate   pgtype.Timestamptz `json:"updated_date"`
+	CreatedBy     *string            `json:"created_by"`
+	UpdatedBy     *string            `json:"updated_by"`
 }
 
 type PolicySet struct {
