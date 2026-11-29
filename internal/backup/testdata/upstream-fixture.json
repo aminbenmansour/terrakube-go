@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "generated_at": "2026-01-01T00:00:00Z",
+  "secret_encoding": "redacted",
+  "tables": {
+    "organization": [
+      {
+        "id": "c0000000-0000-4000-8000-000000000001",
+        "name": "import-fixture",
+        "description": "Fixture organization",
+        "disabled": false,
+        "execution_mode": "remote"
+      }
+    ],
+    "vcs": [
+      {
+        "id": "c0000000-0000-4000-8000-000000000002",
+        "name": "github",
+        "description": "GitHub",
+        "vcs_type": "GITHUB",
+        "organization_id": "c0000000-0000-4000-8000-000000000001",
+        "connection_type": "OAUTH"
+      }
+    ],
+    "ssh": [],
+    "template": [
+      {
+        "id": "c0000000-0000-4000-8000-000000000003",
+        "name": "default",
+        "description": "Fixture template",
+        "organization_id": "c0000000-0000-4000-8000-000000000001"
+      }
+    ],
+    "project": [
+      {
+        "id": "c0000000-0000-4000-8000-000000000004",
+        "name": "fixture-project",
+        "description": "Fixture project",
+        "organization_id": "c0000000-0000-4000-8000-000000000001"
+      }
+    ],
+    "team": [
+      {
+        "id": "c0000000-0000-4000-8000-000000000005",
+        "name": "fixture-team",
+        "organization_id": "c0000000-0000-4000-8000-000000000001"
+      }
+    ],
+    "workspace": [
+      {
+        "id": "c0000000-0000-4000-8000-000000000006",
+        "name": "fixture-workspace",
+        "organization_id": "c0000000-0000-4000-8000-000000000001",
+        "project_id": "c0000000-0000-4000-8000-000000000004"
+      }
+    ],
+    "tag": [
+      {
+        "id": "c0000000-0000-4000-8000-000000000007",
+        "name": "fixture",
+        "organization_id": "c0000000-0000-4000-8000-000000000001"
+      }
+    ],
+    "workspacetag": [
+      {
+        "id": "c0000000-0000-4000-8000-000000000008",
+        "tag_id": "c0000000-0000-4000-8000-000000000007",
+        "tag_value": "fixture",
+        "workspace_id": "c0000000-0000-4000-8000-000000000006"
+      }
+    ],
+    "access": [
+      {
+        "id": "c0000000-0000-4000-8000-000000000009",
+        "name": "fixture-team",
+        "workspace_id": "c0000000-0000-4000-8000-000000000006"
+      }
+    ],
+    "project_access": [
+      {
+        "id": "c0000000-0000-4000-8000-00000000000a",
+        "name": "fixture-team",
+        "project_id": "c0000000-0000-4000-8000-000000000004"
+      }
+    ],
+    "globalvar": [],
+    "variable": [
+      {
+        "id": "c0000000-0000-4000-8000-00000000000b",
+        "variable_key": "region",
+        "variable_value": "",
+        "variable_category": "TERRAFORM",
+        "workspace_id": "c0000000-0000-4000-8000-000000000006"
+      }
+    ],
+    "notification_configuration": [
+      {
+        "id": "c0000000-0000-4000-8000-00000000000c",
+        "name": "fixture-webhook",
+        "organization_id": "c0000000-0000-4000-8000-000000000001",
+        "channel_type": "WEBHOOK",
+        "destination_url": "https://example.test/hook"
+      }
+    ],
+    "notification_trigger": [],
+    "notification_configuration_template": []
+  }
+}
