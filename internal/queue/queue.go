@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+
+	"github.com/aminbenmansour/terrakube-go/internal/telemetry"
 )
 
 // JobsStream is the Redis Stream the API publishes run IDs to and the executor
@@ -104,12 +106,13 @@ func (q *Queue) ClaimStale(ctx context.Context, stream, group, consumer string, 
 	return messages, nil
 }
 
-// EnqueueJob publishes a run to the executor queue. The message carries only
-// the job ID; the executor reads the rest of the job from Postgres.
+// EnqueueJob publishes a run to the executor queue. The message carries the
+// job ID and the producer's trace context; the executor reads the rest of the
+// job from Postgres.
 func (q *Queue) EnqueueJob(ctx context.Context, jobID int64) (string, error) {
-	return q.Publish(ctx, JobsStream, map[string]any{
-		"job_id": strconv.FormatInt(jobID, 10),
-	})
+	values := map[string]any{"job_id": strconv.FormatInt(jobID, 10)}
+	telemetry.Inject(ctx, values)
+	return q.Publish(ctx, JobsStream, values)
 }
 
 // EnsureGroup creates a consumer group if it does not exist yet.

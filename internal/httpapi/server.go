@@ -11,8 +11,10 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	"github.com/aminbenmansour/terrakube-go/internal/storage"
+	"github.com/aminbenmansour/terrakube-go/internal/telemetry"
 	"github.com/aminbenmansour/terrakube-go/internal/version"
 )
 
@@ -52,6 +54,7 @@ func New(deps Deps) *chi.Mux {
 	r.Use(SecurityHeaders())
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
+	r.Use(otelhttp.NewMiddleware("http.server"))
 	if deps.Metrics != nil {
 		r.Use(deps.Metrics.Middleware())
 	}
@@ -141,14 +144,18 @@ func requestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
 			start := time.Now()
 			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 			next.ServeHTTP(ww, r)
-			logger.Info("http request",
+			attrs := []any{
 				"method", r.Method,
 				"path", r.URL.Path,
 				"status", ww.Status(),
 				"bytes", ww.BytesWritten(),
 				"duration", time.Since(start).String(),
 				"request_id", middleware.GetReqID(r.Context()),
-			)
+			}
+			if traceID := telemetry.TraceID(r.Context()); traceID != "" {
+				attrs = append(attrs, "trace_id", traceID)
+			}
+			logger.Info("http request", attrs...)
 		})
 	}
 }

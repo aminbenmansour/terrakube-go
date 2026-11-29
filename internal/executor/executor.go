@@ -16,10 +16,14 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/aminbenmansour/terrakube-go/internal/queue"
 	"github.com/aminbenmansour/terrakube-go/internal/storage"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
+	"github.com/aminbenmansour/terrakube-go/internal/telemetry"
 	"github.com/aminbenmansour/terrakube-go/internal/tfstate"
 )
 
@@ -185,6 +189,13 @@ func (e *Executor) handle(ctx context.Context, message queue.Message) {
 	}
 	attempt := parseAttempt(message.Values["attempt"])
 
+	// Continue the producer's trace, so one run is one trace from the API
+	// request through the queue to this executor.
+	ctx = telemetry.Extract(ctx, message.Values)
+	ctx, span := otel.Tracer("terrakube-go/executor").Start(ctx, "job.execute",
+		trace.WithAttributes(attribute.Int64("job.id", jobID)))
+	defer span.End()
+
 	release, ok, lockErr := e.lockJob(ctx, jobID)
 	if lockErr == nil && !ok {
 		// Another executor owns this job; it will finish it. Acknowledging the
@@ -263,10 +274,12 @@ func (e *Executor) retry(ctx context.Context, message queue.Message, jobID int64
 			return
 		}
 	}
-	_, err := e.deps.Queue.Publish(ctx, queue.JobsStream, map[string]any{
+	values := map[string]any{
 		"job_id":  strconv.FormatInt(jobID, 10),
 		"attempt": attempt + 1,
-	})
+	}
+	telemetry.Inject(ctx, values)
+	_, err := e.deps.Queue.Publish(ctx, queue.JobsStream, values)
 	if err != nil {
 		e.deps.Logger.Error("could not republish failed job; leaving message pending",
 			"job_id", jobID, "attempt", attempt+1, "error", err, "cause", cause)

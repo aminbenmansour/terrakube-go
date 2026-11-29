@@ -6,6 +6,10 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/aminbenmansour/terrakube-go/internal/telemetry"
 )
 
 func testQueue(t *testing.T) *Queue {
@@ -86,4 +90,42 @@ func TestDeleteRemovesAMessage(t *testing.T) {
 	if len(messages) != 0 {
 		t.Fatalf("messages = %d, want 0 after delete", len(messages))
 	}
+}
+
+func TestEnqueueJobCarriesTheActiveTrace(t *testing.T) {
+	q := testQueue(t)
+	ctx := context.Background()
+	shutdown, err := telemetry.Setup(ctx, telemetry.Config{})
+	if err != nil {
+		t.Fatalf("setup telemetry: %v", err)
+	}
+	defer shutdown(ctx)
+
+	parent := trace.NewSpanContext(trace.SpanContextConfig{
+		TraceID:    trace.TraceID{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16},
+		SpanID:     trace.SpanID{1, 2, 3, 4, 5, 6, 7, 8},
+		TraceFlags: trace.FlagsSampled,
+	})
+	id, err := q.EnqueueJob(trace.ContextWithSpanContext(ctx, parent), 7)
+	if err != nil {
+		t.Fatalf("enqueue: %v", err)
+	}
+	defer func() { _ = q.Delete(ctx, JobsStream, id) }()
+
+	messages, err := q.ReadStream(ctx, JobsStream, "0-0", 100, time.Second)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	for _, message := range messages {
+		if message.ID != id {
+			continue
+		}
+		got, _ := message.Values[telemetry.TraceparentKey].(string)
+		want := "00-" + parent.TraceID().String() + "-" + parent.SpanID().String() + "-01"
+		if got != want {
+			t.Fatalf("traceparent = %q, want %q", got, want)
+		}
+		return
+	}
+	t.Fatalf("queued message %s was not found", id)
 }
