@@ -360,7 +360,7 @@ func (a *API) createWorkspaceFromData(w http.ResponseWriter, r *http.Request, or
 		DefaultTemplate:                 attrs.DefaultTemplate,
 		RestrictApplyToConfiguredBranch: boolValue(attrs.RestrictApplyToConfiguredBranch, false),
 		RequireApproveToApply:           boolValue(attrs.RequireApproveToApply, false),
-		CreatedBy:                       nil,
+		CreatedBy:                       callerEmail(r),
 		ModuleSshKey:                    attrs.ModuleSshKey,
 		SharedIds:                       attrs.SharedIds,
 		VcsID:                           links["vcs"],
@@ -421,7 +421,7 @@ func (a *API) applyWorkspaceUpdate(w http.ResponseWriter, r *http.Request, ws st
 		name = *attrs.Name
 	}
 
-	params := workspaceUpdateParams(ws)
+	params := workspaceUpdateParams(ws, r)
 	params.Name = name
 	params.Description = pickString(data, "description", attrs.Description, ws.Description)
 	params.Source = pickString(data, "source", attrs.Source, ws.Source)
@@ -474,7 +474,7 @@ func (a *API) applyWorkspaceUpdate(w http.ResponseWriter, r *http.Request, ws st
 
 // workspaceUpdateParams seeds an update with the stored row so an attribute the
 // request did not send keeps its value.
-func workspaceUpdateParams(ws store.Workspace) store.UpdateWorkspaceParams {
+func workspaceUpdateParams(ws store.Workspace, r *http.Request) store.UpdateWorkspaceParams {
 	return store.UpdateWorkspaceParams{
 		ID:                              ws.ID,
 		Name:                            ws.Name,
@@ -496,6 +496,7 @@ func workspaceUpdateParams(ws store.Workspace) store.UpdateWorkspaceParams {
 		VcsID:                           ws.VcsID,
 		SshID:                           ws.SshID,
 		AgentID:                         ws.AgentID,
+		UpdatedBy:                       callerEmail(r),
 	}
 }
 
@@ -558,7 +559,7 @@ func (a *API) updateWorkspaceRelationship(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	params := workspaceUpdateParams(ws)
+	params := workspaceUpdateParams(ws, r)
 	switch relation {
 	case "project":
 		if id == "" {

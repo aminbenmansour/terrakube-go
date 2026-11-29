@@ -223,6 +223,7 @@ func (a *API) createWorkspace(w http.ResponseWriter, r *http.Request) {
 		OrganizationID:    org.ID,
 		ProjectID:         projectID,
 		GlobalRemoteState: true,
+		CreatedBy:         stringPointer("tfe-api"),
 	})
 	if err != nil {
 		if !a.writeStoreError(w, "create workspace", err) {
@@ -318,6 +319,7 @@ func (a *API) lockWorkspace(w http.ResponseWriter, r *http.Request) {
 		ID:              ws.ID,
 		Locked:          true,
 		LockDescription: ws.LockDescription,
+		UpdatedBy:       stringPointer("tfe-api"),
 	})
 	if err != nil {
 		if !a.writeStoreError(w, "lock workspace", err) {
@@ -342,6 +344,7 @@ func (a *API) unlockWorkspace(w http.ResponseWriter, r *http.Request) {
 		ID:              ws.ID,
 		Locked:          false,
 		LockDescription: nil,
+		UpdatedBy:       stringPointer("tfe-api"),
 	})
 	if err != nil {
 		if !a.writeStoreError(w, "unlock workspace", err) {

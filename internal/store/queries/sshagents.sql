@@ -18,7 +18,8 @@ SET name = $2,
     description = $3,
     private_key = $4,
     ssh_type = $5,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $6
 WHERE id = $1
 RETURNING *;
 

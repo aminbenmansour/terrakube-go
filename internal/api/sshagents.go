@@ -153,6 +153,7 @@ func (a *API) updateSSHKey(w http.ResponseWriter, r *http.Request) {
 		Description: pickString(data, "description", attrs.Description, key.Description),
 		PrivateKey:  pickString(data, "privateKey", attrs.PrivateKey, key.PrivateKey),
 		SshType:     pickString(data, "sshType", attrs.SSHType, key.SshType),
+		UpdatedBy:   callerEmail(r),
 	}); err != nil {
 		if !a.writeStoreError(w, "update ssh key", err) {
 			a.internalError(w, "update ssh key", err)

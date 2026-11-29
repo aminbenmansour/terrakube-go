@@ -623,7 +623,8 @@ SET name = $2,
     signing_secret = $6,
     active = $7,
     message_style = $8,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $9
 WHERE id = $1
 RETURNING id, name, description, organization_id, workspace_id, channel_type, destination_url, signing_secret, active, message_style, created_date, created_by, updated_date, updated_by
 `
@@ -637,6 +638,7 @@ type UpdateNotificationConfigurationParams struct {
 	SigningSecret  *string `json:"signing_secret"`
 	Active         bool    `json:"active"`
 	MessageStyle   string  `json:"message_style"`
+	UpdatedBy      *string `json:"updated_by"`
 }
 
 func (q *Queries) UpdateNotificationConfiguration(ctx context.Context, arg UpdateNotificationConfigurationParams) (NotificationConfiguration, error) {
@@ -649,6 +651,7 @@ func (q *Queries) UpdateNotificationConfiguration(ctx context.Context, arg Updat
 		arg.SigningSecret,
 		arg.Active,
 		arg.MessageStyle,
+		arg.UpdatedBy,
 	)
 	var i NotificationConfiguration
 	err := row.Scan(

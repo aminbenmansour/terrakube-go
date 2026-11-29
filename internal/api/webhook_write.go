@@ -181,6 +181,7 @@ func (a *API) applyWebhookData(w http.ResponseWriter, r *http.Request, webhook s
 		RemoteHookID: webhook.RemoteHookID,
 		MigratedV2:   *attrs.MigratedV2,
 		SyncError:    webhook.SyncError,
+		UpdatedBy:    callerEmail(r),
 	})
 	if err != nil {
 		if !a.writeStoreError(w, "update webhook", err) {
@@ -323,6 +324,7 @@ func (a *API) applyWebhookEventData(w http.ResponseWriter, r *http.Request, ws s
 		Priority:          values.Priority,
 		PrWorkflowEnabled: values.PrWorkflowEnabled,
 		PrApplyEnabled:    values.PrApplyEnabled,
+		UpdatedBy:         callerEmail(r),
 	})
 	if err != nil {
 		if !a.writeStoreError(w, "update webhook event", err) {

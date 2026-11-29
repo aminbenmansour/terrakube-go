@@ -338,7 +338,8 @@ SET name = $2,
     api_url = $12,
     connection_type = $13,
     private_key = $14,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $15
 WHERE id = $1
 RETURNING id, name, description, vcs_type, client_id, client_secret, access_token, refresh_token, token_expiration, status, created_date, updated_date, created_by, updated_by, callback, redirect_url, endpoint, api_url, connection_type, private_key, organization_id
 `
@@ -358,6 +359,7 @@ type UpdateVCSParams struct {
 	ApiUrl         *string `json:"api_url"`
 	ConnectionType *string `json:"connection_type"`
 	PrivateKey     *string `json:"private_key"`
+	UpdatedBy      *string `json:"updated_by"`
 }
 
 func (q *Queries) UpdateVCS(ctx context.Context, arg UpdateVCSParams) (Vc, error) {
@@ -376,6 +378,7 @@ func (q *Queries) UpdateVCS(ctx context.Context, arg UpdateVCSParams) (Vc, error
 		arg.ApiUrl,
 		arg.ConnectionType,
 		arg.PrivateKey,
+		arg.UpdatedBy,
 	)
 	var i Vc
 	err := row.Scan(

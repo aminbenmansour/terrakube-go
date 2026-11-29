@@ -149,7 +149,8 @@ SET name = $2,
     display_criteria = $8,
     version = $9,
     active = $10,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $11
 WHERE id = $1
 RETURNING id, name, label, category, description, type, action, display_criteria, version, active, created_date, updated_date, created_by, updated_by
 `
@@ -165,6 +166,7 @@ type UpdateActionParams struct {
 	DisplayCriteria string  `json:"display_criteria"`
 	Version         string  `json:"version"`
 	Active          bool    `json:"active"`
+	UpdatedBy       *string `json:"updated_by"`
 }
 
 func (q *Queries) UpdateAction(ctx context.Context, arg UpdateActionParams) (Action, error) {
@@ -179,6 +181,7 @@ func (q *Queries) UpdateAction(ctx context.Context, arg UpdateActionParams) (Act
 		arg.DisplayCriteria,
 		arg.Version,
 		arg.Active,
+		arg.UpdatedBy,
 	)
 	var i Action
 	err := row.Scan(

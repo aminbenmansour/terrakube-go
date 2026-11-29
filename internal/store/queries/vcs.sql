@@ -27,7 +27,8 @@ SET name = $2,
     api_url = $12,
     connection_type = $13,
     private_key = $14,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $15
 WHERE id = $1
 RETURNING *;
 

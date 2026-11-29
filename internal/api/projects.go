@@ -99,6 +99,7 @@ func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
 		Name:           *attrs.Name,
 		Description:    attrs.Description,
 		OrganizationID: orgID,
+		CreatedBy:      callerEmail(r),
 	})
 	if err != nil {
 		if !a.writeStoreError(w, "create project", err) {
@@ -151,6 +152,7 @@ func (a *API) updateProject(w http.ResponseWriter, r *http.Request) {
 		ID:          project.ID,
 		Name:        name,
 		Description: description,
+		UpdatedBy:   callerEmail(r),
 	})
 	if err != nil {
 		if !a.writeStoreError(w, "update project", err) {
@@ -186,6 +188,10 @@ func projectResource(p store.Project) jsonapi.Resource {
 		Attributes: map[string]any{
 			"name":        p.Name,
 			"description": p.Description,
+			"createdBy":   p.CreatedBy,
+			"createdDate": timestamp(p.CreatedDate),
+			"updatedBy":   p.UpdatedBy,
+			"updatedDate": timestamp(p.UpdatedDate),
 		},
 		Relationships: map[string]jsonapi.Relationship{
 			"organization": jsonapi.Link("organization", p.OrganizationID),

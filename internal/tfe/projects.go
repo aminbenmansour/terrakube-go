@@ -62,6 +62,7 @@ func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
 		ID:             uuid.NewString(),
 		Name:           strings.TrimSpace(*attrs.Name),
 		OrganizationID: org.ID,
+		CreatedBy:      stringPointer("tfe-api"),
 	})
 	if err != nil {
 		if !a.writeStoreError(w, "create project", err) {

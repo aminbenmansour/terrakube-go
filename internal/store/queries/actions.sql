@@ -23,7 +23,8 @@ SET name = $2,
     display_criteria = $8,
     version = $9,
     active = $10,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $11
 WHERE id = $1
 RETURNING *;
 

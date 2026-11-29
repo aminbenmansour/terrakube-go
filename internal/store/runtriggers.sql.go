@@ -287,7 +287,8 @@ SET source_workspace_id = $2,
     template_id = $4,
     organization_id = $5,
     enabled = $6,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $7
 WHERE id = $1
 RETURNING id, source_workspace_id, destination_workspace_id, template_id, organization_id, enabled, created_date, created_by, updated_date, updated_by
 `
@@ -299,6 +300,7 @@ type UpdateRunTriggerParams struct {
 	TemplateID             *string `json:"template_id"`
 	OrganizationID         string  `json:"organization_id"`
 	Enabled                bool    `json:"enabled"`
+	UpdatedBy              *string `json:"updated_by"`
 }
 
 func (q *Queries) UpdateRunTrigger(ctx context.Context, arg UpdateRunTriggerParams) (WorkspaceRunTrigger, error) {
@@ -309,6 +311,7 @@ func (q *Queries) UpdateRunTrigger(ctx context.Context, arg UpdateRunTriggerPara
 		arg.TemplateID,
 		arg.OrganizationID,
 		arg.Enabled,
+		arg.UpdatedBy,
 	)
 	var i WorkspaceRunTrigger
 	err := row.Scan(

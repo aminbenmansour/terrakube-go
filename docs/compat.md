@@ -719,6 +719,11 @@ Captured from `azbuilder/api-server:2.34.3`; the responses are in
 | globalvar | `GET/POST /organization/{id}/globalvar`, `GET/PATCH/DELETE /organization/{id}/globalvar/{id}` |
 | operations | `POST /operations` — JSON:API atomic `add`/`update` for workspace |
 
+`project` carries upstream's audit attributes (`createdDate`, `createdBy`,
+`updatedDate`, `updatedBy`); creates and updates record the authenticated
+caller's email, and rows created through the TFE API record `tfe-api`, like the
+run history.
+
 The organization-scoped workspace and variable routes exist because the React UI
 uses them; a resource reached through the wrong organization answers 404, and a
 variable from a sibling workspace is not reachable through another workspace's

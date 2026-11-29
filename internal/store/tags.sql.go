@@ -152,16 +152,17 @@ func (q *Queries) GetWorkspaceTag(ctx context.Context, id string) (Workspacetag,
 }
 
 const updateTag = `-- name: UpdateTag :one
-UPDATE tag SET name = $2, updated_date = now() WHERE id = $1 RETURNING id, name, organization_id, created_date, created_by, updated_date, updated_by
+UPDATE tag SET name = $2, updated_date = now(), updated_by = $3 WHERE id = $1 RETURNING id, name, organization_id, created_date, created_by, updated_date, updated_by
 `
 
 type UpdateTagParams struct {
-	ID   string  `json:"id"`
-	Name *string `json:"name"`
+	ID        string  `json:"id"`
+	Name      *string `json:"name"`
+	UpdatedBy *string `json:"updated_by"`
 }
 
 func (q *Queries) UpdateTag(ctx context.Context, arg UpdateTagParams) (Tag, error) {
-	row := q.db.QueryRow(ctx, updateTag, arg.ID, arg.Name)
+	row := q.db.QueryRow(ctx, updateTag, arg.ID, arg.Name, arg.UpdatedBy)
 	var i Tag
 	err := row.Scan(
 		&i.ID,
@@ -178,18 +179,20 @@ func (q *Queries) UpdateTag(ctx context.Context, arg UpdateTagParams) (Tag, erro
 const updateWorkspaceTagValue = `-- name: UpdateWorkspaceTagValue :one
 UPDATE workspacetag
 SET tag_value = $2,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $3
 WHERE id = $1
 RETURNING id, tag_id, tag_value, workspace_id, created_date, created_by, updated_date, updated_by
 `
 
 type UpdateWorkspaceTagValueParams struct {
-	ID       string  `json:"id"`
-	TagValue *string `json:"tag_value"`
+	ID        string  `json:"id"`
+	TagValue  *string `json:"tag_value"`
+	UpdatedBy *string `json:"updated_by"`
 }
 
 func (q *Queries) UpdateWorkspaceTagValue(ctx context.Context, arg UpdateWorkspaceTagValueParams) (Workspacetag, error) {
-	row := q.db.QueryRow(ctx, updateWorkspaceTagValue, arg.ID, arg.TagValue)
+	row := q.db.QueryRow(ctx, updateWorkspaceTagValue, arg.ID, arg.TagValue, arg.UpdatedBy)
 	var i Workspacetag
 	err := row.Scan(
 		&i.ID,

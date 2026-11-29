@@ -191,6 +191,7 @@ func (a *API) updateCollection(w http.ResponseWriter, r *http.Request) {
 		Name:        stringOr(attrs.Name, collection.Name),
 		Description: pickString(data, "description", attrs.Description, collection.Description),
 		Priority:    int32(intValue(attrs.Priority, int(collection.Priority))),
+		UpdatedBy:   callerEmail(r),
 	}); err != nil {
 		if !a.writeStoreError(w, "update collection", err) {
 			a.internalError(w, "update collection", err)
@@ -308,6 +309,7 @@ func (a *API) updateCollectionItem(w http.ResponseWriter, r *http.Request) {
 		Sensitive:       boolValue(attrs.Sensitive, item.Sensitive),
 		Hcl:             boolValue(attrs.Hcl, item.Hcl),
 		ItemCategory:    category,
+		UpdatedBy:       callerEmail(r),
 	}); err != nil {
 		if !a.writeStoreError(w, "update collection item", err) {
 			a.internalError(w, "update collection item", err)

@@ -19,7 +19,8 @@ SET cron = $2,
     description = $3,
     template_reference = $4,
     enabled = $5,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $6
 WHERE id = $1
 RETURNING *;
 

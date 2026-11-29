@@ -313,7 +313,8 @@ SET name = $2,
     description = $3,
     private_key = $4,
     ssh_type = $5,
-    updated_date = now()
+    updated_date = now(),
+    updated_by = $6
 WHERE id = $1
 RETURNING id, name, description, private_key, ssh_type, created_date, updated_date, created_by, updated_by, organization_id
 `
@@ -324,6 +325,7 @@ type UpdateSSHKeyParams struct {
 	Description *string `json:"description"`
 	PrivateKey  *string `json:"private_key"`
 	SshType     *string `json:"ssh_type"`
+	UpdatedBy   *string `json:"updated_by"`
 }
 
 func (q *Queries) UpdateSSHKey(ctx context.Context, arg UpdateSSHKeyParams) (Ssh, error) {
@@ -333,6 +335,7 @@ func (q *Queries) UpdateSSHKey(ctx context.Context, arg UpdateSSHKeyParams) (Ssh
 		arg.Description,
 		arg.PrivateKey,
 		arg.SshType,
+		arg.UpdatedBy,
 	)
 	var i Ssh
 	err := row.Scan(

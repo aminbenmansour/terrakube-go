@@ -191,8 +191,9 @@ func (a *API) applyTagBindings(r *http.Request, ws store.Workspace, bindings []t
 				continue
 			}
 			updated, err := a.deps.Store.UpdateWorkspaceTagValue(r.Context(), store.UpdateWorkspaceTagValueParams{
-				ID:       existing.ID,
-				TagValue: normalized,
+				ID:        existing.ID,
+				TagValue:  normalized,
+				UpdatedBy: stringPointer("tfe-api"),
 			})
 			if err != nil {
 				return err

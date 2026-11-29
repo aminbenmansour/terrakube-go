@@ -110,6 +110,7 @@ func (a *API) updateTemplate(w http.ResponseWriter, r *http.Request) {
 		Description: pickString(data, "description", attrs.Description, template.Description),
 		Version:     pickString(data, "version", attrs.Version, template.Version),
 		Tcl:         pickString(data, "tcl", attrs.Tcl, template.Tcl),
+		UpdatedBy:   callerEmail(r),
 	}); err != nil {
 		if !a.writeStoreError(w, "update template", err) {
 			a.internalError(w, "update template", err)

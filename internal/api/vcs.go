@@ -221,6 +221,7 @@ func (a *API) updateVCS(w http.ResponseWriter, r *http.Request) {
 		ApiUrl:         pickString(data, "apiUrl", attrs.APIURL, provider.ApiUrl),
 		ConnectionType: strPtr(connectionType),
 		PrivateKey:     pickString(data, "privateKey", attrs.PrivateKey, provider.PrivateKey),
+		UpdatedBy:      callerEmail(r),
 	}); err != nil {
 		if !a.writeStoreError(w, "update vcs provider", err) {
 			a.internalError(w, "update vcs provider", err)
