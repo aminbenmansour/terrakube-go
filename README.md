@@ -142,6 +142,7 @@ cmd/api         API server: JSON:API, TFE-compatible endpoints, state backend
 cmd/executor    Runs Terraform/OpenTofu jobs
 cmd/registry    Private module/provider registry
 cmd/migrate     Applies SQL migrations and exits
+cmd/backup      Exports and imports management resources
 
 internal/config     Environment configuration
 internal/db         pgx pool and migration runner
@@ -156,10 +157,12 @@ internal/tfoutput   /tfoutput/v1 step logs and SSE streaming
 internal/executor   Job consumer: configuration, plan/apply, logs, history
 internal/auth       Internal executor JWTs
 internal/store      sqlc-generated queries (regenerate with `make generate`)
+internal/backup     Versioned import/export archive
 
 migrations/         Embedded SQL migrations
 deploy/             Compose stack and container image
 docs/compat.md      Compatibility contract and endpoint inventory
+docs/backup.md      Import/export archive and procedure
 test/conformance    Tests that drive the real Terraform CLI (M3+)
 ```
 

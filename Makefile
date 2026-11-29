@@ -14,7 +14,7 @@ LDFLAGS := -s -w \
 	-X $(MODULE)/internal/version.Commit=$(COMMIT) \
 	-X $(MODULE)/internal/version.Date=$(DATE)
 
-.PHONY: help all build api executor registry migrate test test-race vet fmt lint tidy clean check \
+.PHONY: help all build api executor registry migrate backup test test-race vet fmt lint tidy clean check \
 	services-up services-down services-status services-wipe run-api run-executor run-registry \
 	db-migrate docker-build tools generate smoke state-smoke tfe-smoke executor-e2e tofu-state-conformance
 
@@ -23,7 +23,7 @@ help: ## Show this help
 
 all: build ## Build every binary
 
-build: api executor registry migrate rotatekeys ## Build every binary
+build: api executor registry migrate backup rotatekeys ## Build every binary
 
 api: ## Build the API server
 	@mkdir -p $(BIN_DIR)
@@ -40,6 +40,10 @@ registry: ## Build the registry
 migrate: ## Build the migration command
 	@mkdir -p $(BIN_DIR)
 	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/terrakube-migrate ./cmd/migrate
+
+backup: ## Build the import/export command
+	@mkdir -p $(BIN_DIR)
+	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/terrakube-backup ./cmd/backup
 
 rotatekeys: ## Build the secret key rotation command
 	@mkdir -p $(BIN_DIR)
