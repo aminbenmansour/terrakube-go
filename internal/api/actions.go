@@ -195,6 +195,7 @@ func (a *API) updateAction(w http.ResponseWriter, r *http.Request) {
 		DisplayCriteria: stringOr(attrs.DisplayCriteria, existing.DisplayCriteria),
 		Version:         stringOr(attrs.Version, existing.Version),
 		Active:          boolValue(attrs.Active, existing.Active),
+		UpdatedBy:       callerEmail(r),
 	}); err != nil {
 		if !a.writeStoreError(w, "update action", err) {
 			a.internalError(w, "update action", err)

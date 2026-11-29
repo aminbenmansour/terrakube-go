@@ -252,6 +252,7 @@ func (a *API) updateNotificationConfiguration(w http.ResponseWriter, r *http.Req
 		SigningSecret:  pickString(data, "signingSecret", attrs.SigningSecret, config.SigningSecret),
 		Active:         pickBool(data, "active", attrs.Active, config.Active),
 		MessageStyle:   *style,
+		UpdatedBy:      callerEmail(r),
 	}); err != nil {
 		if !a.writeStoreError(w, "update notification configuration", err) {
 			a.internalError(w, "update notification configuration", err)

@@ -288,6 +288,7 @@ func (a *API) updateRunTrigger(w http.ResponseWriter, r *http.Request) {
 		TemplateID:             templateID,
 		OrganizationID:         destination.OrganizationID,
 		Enabled:                enabled,
+		UpdatedBy:              callerEmail(r),
 	}); err != nil {
 		if !a.writeStoreError(w, "update run trigger", err) {
 			a.internalError(w, "update run trigger", err)

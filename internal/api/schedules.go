@@ -168,6 +168,7 @@ func (a *API) updateSchedule(w http.ResponseWriter, r *http.Request) {
 		Description:       pickString(data, "description", attrs.Description, schedule.Description),
 		TemplateReference: templateReference,
 		Enabled:           enabled,
+		UpdatedBy:         callerEmail(r),
 	})
 	if err != nil {
 		if !a.writeStoreError(w, "update schedule", err) {

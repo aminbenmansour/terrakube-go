@@ -157,8 +157,9 @@ func (a *API) updateTag(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := a.deps.Store.UpdateTag(r.Context(), store.UpdateTagParams{
-		ID:   tag.ID,
-		Name: pickString(data, "name", attrs.Name, tag.Name),
+		ID:        tag.ID,
+		Name:      pickString(data, "name", attrs.Name, tag.Name),
+		UpdatedBy: callerEmail(r),
 	}); err != nil {
 		if !a.writeStoreError(w, "update tag", err) {
 			a.internalError(w, "update tag", err)
@@ -261,8 +262,9 @@ func (a *API) updateWorkspaceTag(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := a.deps.Store.UpdateWorkspaceTagValue(r.Context(), store.UpdateWorkspaceTagValueParams{
-		ID:       tag.ID,
-		TagValue: pickString(data, "value", attrs.Value, tag.TagValue),
+		ID:        tag.ID,
+		TagValue:  pickString(data, "value", attrs.Value, tag.TagValue),
+		UpdatedBy: callerEmail(r),
 	}); err != nil {
 		if !a.writeStoreError(w, "update workspace tag", err) {
 			a.internalError(w, "update workspace tag", err)
