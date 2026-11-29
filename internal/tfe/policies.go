@@ -2,12 +2,15 @@ package tfe
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	internalauth "github.com/aminbenmansour/terrakube-go/internal/auth"
 	"github.com/aminbenmansour/terrakube-go/internal/jsonapi"
+	"github.com/aminbenmansour/terrakube-go/internal/rbac"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
 
@@ -78,8 +81,11 @@ func policyCheckResource(row store.ListPolicyEvaluationsByJobRow) jsonapi.Resour
 }
 
 func (a *API) getRunPolicyChecks(w http.ResponseWriter, r *http.Request) {
-	job, _, ok := a.jobAndWorkspace(w, r, "runID")
+	job, ws, ok := a.jobAndWorkspace(w, r, "runID")
 	if !ok {
+		return
+	}
+	if !a.authorizePolicyRead(w, r, job, ws) {
 		return
 	}
 	rows, err := a.deps.Store.ListPolicyEvaluationsByJob(r.Context(), job.ID)
@@ -109,8 +115,47 @@ func (a *API) getPolicyCheck(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if !a.authorizeScope(w, r, job.OrganizationID, job.WorkspaceID) {
+	ws, err := a.deps.Store.GetWorkspace(r.Context(), job.WorkspaceID)
+	if err != nil {
+		if !a.writeStoreError(w, "get policy evaluation workspace", err) {
+			a.internalError(w, "get policy evaluation workspace", err)
+		}
+		return
+	}
+	if !a.authorizePolicyRead(w, r, job, ws) {
 		return
 	}
 	jsonapi.WriteResource(w, http.StatusOK, policyCheckResource(store.ListPolicyEvaluationsByJobRow(row)))
+}
+
+// authorizePolicyRead requires an organization member, a workspace grant or a
+// project grant for a user token, as upstream's validateUserViewWorkspace does.
+// Internal and development tokens are trusted the way the rest of the TFE API
+// treats them.
+func (a *API) authorizePolicyRead(w http.ResponseWriter, r *http.Request, job store.Job, ws store.Workspace) bool {
+	identity, ok := internalauth.IdentityFromContext(r.Context())
+	if !ok || a.isInstanceOwner(identity) {
+		return true
+	}
+	access, err := rbac.ResolveWorkspace(r.Context(), a.deps.Store, job.OrganizationID, ws.ID, identity.Groups)
+	if err != nil {
+		a.internalError(w, "resolve policy check access", err)
+		return false
+	}
+	if !access.Member {
+		jsonapi.WriteError(w, http.StatusForbidden, "Forbidden", "User does not have permission to view policy checks for this run.")
+		return false
+	}
+	return true
+}
+
+func (a *API) isInstanceOwner(identity *internalauth.Identity) bool {
+	if identity == nil || identity.Issuer == internalauth.DevIssuer {
+		return true
+	}
+	group := a.deps.AdminGroup
+	if group == "" {
+		group = "TERRAKUBE_ADMIN"
+	}
+	return slices.Contains(identity.Groups, group)
 }

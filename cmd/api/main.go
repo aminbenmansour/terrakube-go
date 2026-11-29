@@ -255,6 +255,8 @@ func run() error {
 		AuthToken:          cfg.AuthToken,
 		UploadTicketSecret: cfg.UploadTicketSecret,
 		InternalAuth:       internalAuth,
+		Verifiers:          verifiers,
+		AdminGroup:         cfg.AdminGroup,
 		DexClientID:        cfg.DexClientID,
 		DexIssuerURL:       cfg.DexIssuerURL,
 		TerraformLogin:     cfg.TerraformLogin,
