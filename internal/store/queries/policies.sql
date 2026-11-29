@@ -128,3 +128,90 @@ RETURNING *;
 
 -- name: DeletePolicyExemption :exec
 DELETE FROM policy_exemption WHERE id = $1;
+
+-- name: ListPolicySetsForWorkspace :many
+-- Cumulative resolution, as upstream's PolicyResolutionService: global sets
+-- plus attachments on the workspace, its project and its tags.
+SELECT DISTINCT ps.*
+FROM policy_set ps
+WHERE ps.organization_id = $1
+  AND (
+    ps.global = true
+    OR EXISTS (SELECT 1 FROM policy_attachment pa
+               WHERE pa.policy_set_id = ps.id AND pa.workspace_id = $2)
+    OR EXISTS (SELECT 1 FROM policy_attachment pa
+               WHERE pa.policy_set_id = ps.id AND pa.project_id = $3)
+    OR EXISTS (SELECT 1 FROM policy_attachment pa
+               JOIN workspacetag wt ON wt.tag_id = pa.tag_id
+               WHERE pa.policy_set_id = ps.id AND wt.workspace_id = $2)
+  )
+ORDER BY ps.name, ps.id;
+
+-- name: ListActivePolicyExemptions :many
+SELECT * FROM policy_exemption
+WHERE organization_id = $1
+  AND (expires_at IS NULL OR expires_at > now())
+  AND (
+    (workspace_id = $2)
+    OR (project_id = $3)
+    OR (workspace_id IS NULL AND project_id IS NULL)
+  )
+ORDER BY rule_id, id;
+
+-- name: GetPolicyEvaluationByJobAndStep :one
+SELECT * FROM policy_evaluation WHERE job_id = $1 AND step_id = $2;
+
+-- name: UpsertPolicyEvaluation :one
+INSERT INTO policy_evaluation (id, job_id, step_id, status, passed_rules,
+                               warning_rules, soft_mandatory_violations,
+                               hard_mandatory_violations,
+                               shadow_hard_violations, shadow_soft_violations,
+                               storage_uri, created_date, updated_date,
+                               created_by, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), now(), $12, $12)
+ON CONFLICT (job_id, step_id) DO UPDATE
+SET status = EXCLUDED.status,
+    passed_rules = EXCLUDED.passed_rules,
+    warning_rules = EXCLUDED.warning_rules,
+    soft_mandatory_violations = EXCLUDED.soft_mandatory_violations,
+    hard_mandatory_violations = EXCLUDED.hard_mandatory_violations,
+    shadow_hard_violations = EXCLUDED.shadow_hard_violations,
+    shadow_soft_violations = EXCLUDED.shadow_soft_violations,
+    storage_uri = EXCLUDED.storage_uri,
+    updated_date = now(),
+    updated_by = EXCLUDED.updated_by
+RETURNING *;
+
+-- name: ListPolicyEvaluationsByJob :many
+SELECT pe.*, po.id AS override_id
+FROM policy_evaluation pe
+LEFT JOIN policy_override po ON po.evaluation_id = pe.id
+WHERE pe.job_id = $1
+ORDER BY pe.created_date, pe.id;
+
+-- name: GetPolicyEvaluation :one
+SELECT pe.*, po.id AS override_id
+FROM policy_evaluation pe
+LEFT JOIN policy_override po ON po.evaluation_id = pe.id
+WHERE pe.id = $1;
+
+-- name: SetPolicyEvaluationStatus :one
+UPDATE policy_evaluation
+SET status = $2, updated_date = now()
+WHERE id = $1
+RETURNING *;
+
+-- name: CreatePolicyOverride :one
+INSERT INTO policy_override (id, evaluation_id, overridden_by, overridden_at,
+                             justification, created_date, updated_date,
+                             created_by, updated_by)
+VALUES ($1, $2, $3, now(), $4, now(), now(), $3, $3)
+RETURNING *;
+
+-- name: GetPolicyOverrideByEvaluation :one
+SELECT * FROM policy_override WHERE evaluation_id = $1;
+
+-- name: UpdateWorkspacePolicyCompliance :exec
+UPDATE workspace
+SET policy_compliance_status = $2, updated_date = now()
+WHERE id = $1;
