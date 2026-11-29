@@ -91,3 +91,9 @@ RETURNING *;
 
 -- name: DeleteImplementation :exec
 DELETE FROM implementation WHERE id = $1;
+
+-- name: GetProviderByOrganizationAndName :one
+SELECT * FROM provider WHERE organization_id = $1 AND name = $2;
+
+-- name: GetProviderVersionByNumber :one
+SELECT * FROM version WHERE provider_id = $1 AND version_number = $2;
