@@ -896,6 +896,22 @@ a team's `manageModule` permission, as upstream. Divergence: upstream's
 no GitHub App credentials table; nothing in the UI or the registry service reads
 it.
 
+The refresh poller runs inside the API process every
+`TERRAKUBE_MODULE_REFRESH_INTERVAL` (default `15m`; `0` disables it). It runs
+`git ls-remote --tags <source>`, so the host needs the `git` binary, and records
+one `module_version` per tag that normalizes to a SemVer version: the configured
+`tagPrefix` is stripped, then a leading `v`, then the remainder must be a full
+SemVer (`1.2.3`, `1.2.3-rc.1`, `1.2.3+build`). An annotated tag's peeled commit
+is stored in `commit`; two tags that normalize to the same version are a
+collision and are skipped, as upstream's `ModuleRefreshWorker` does. Existing
+versions are never rewritten, so a `removed` or `deprecated` status survives a
+refresh. `latestVersion` is recalculated after each successful refresh as the
+highest non-removed SemVer version, or `Version pending` when none exists.
+Failures are logged per module and do not stop the other modules. Divergence:
+upstream reads tags through JGit and supplies VCS/SSH credentials; this poller
+uses the local `git` client with no credentials, so private repositories need a
+credential helper until VCS provider support lands.
+
 `policy_set` is the Settings > Policies list and editor: list, get, create,
 patch and delete at `/policy_set` (root-level, as the UI calls it), with
 attachments at `.../policy_set/:id/attachments[/:attachmentID]` and parameters

@@ -85,6 +85,9 @@ type Config struct {
 	ExecutorWorkDir string
 	// ExecutorJobTimeout bounds a single job. Zero disables the timeout.
 	ExecutorJobTimeout time.Duration
+	// ModuleRefreshInterval is how often the API re-reads module git tags.
+	// Zero disables the poller.
+	ModuleRefreshInterval time.Duration
 
 	Storage Storage
 }
@@ -150,6 +153,7 @@ func Load() (Config, error) {
 		ExecutorBinary:            env("TERRAKUBE_EXECUTOR_BINARY", ""),
 		ExecutorWorkDir:           env("TERRAKUBE_EXECUTOR_WORK_DIR", ""),
 		ExecutorJobTimeout:        envDuration("TERRAKUBE_EXECUTOR_JOB_TIMEOUT", 2*time.Hour),
+		ModuleRefreshInterval:     envDuration("TERRAKUBE_MODULE_REFRESH_INTERVAL", 15*time.Minute),
 		Storage: Storage{
 			Type:      strings.ToLower(env("TERRAKUBE_STORAGE_TYPE", StorageTypeLocal)),
 			LocalPath: env("TERRAKUBE_STORAGE_LOCAL_PATH", ".data"),

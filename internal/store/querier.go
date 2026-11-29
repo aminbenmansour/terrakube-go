@@ -194,6 +194,7 @@ type Querier interface {
 	ListJobsByOrganization(ctx context.Context, organizationID string) ([]Job, error)
 	ListJobsByWorkspace(ctx context.Context, workspaceID string) ([]Job, error)
 	ListModuleVersions(ctx context.Context, moduleID string) ([]ModuleVersion, error)
+	ListModules(ctx context.Context) ([]Module, error)
 	ListModulesByOrganization(ctx context.Context, organizationID string) ([]Module, error)
 	ListNotificationConfigurationTemplateIDs(ctx context.Context, configurationID string) ([]string, error)
 	ListNotificationConfigurationsByOrganization(ctx context.Context, organizationID string) ([]NotificationConfiguration, error)

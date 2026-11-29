@@ -27,6 +27,7 @@ var allKeys = []string{
 	"TERRAKUBE_HTTP_ADDR",
 	"TERRAKUBE_EXECUTOR_HTTP_ADDR",
 	"TERRAKUBE_REGISTRY_HTTP_ADDR",
+	"TERRAKUBE_MODULE_REFRESH_INTERVAL",
 	"TERRAKUBE_STORAGE_TYPE",
 	"TERRAKUBE_STORAGE_LOCAL_PATH",
 	"TERRAKUBE_STORAGE_S3_BUCKET",
@@ -81,6 +82,9 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.ExecutorJobTimeout != 2*time.Hour {
 		t.Errorf("ExecutorJobTimeout = %v, want 2h", cfg.ExecutorJobTimeout)
 	}
+	if cfg.ModuleRefreshInterval != 15*time.Minute {
+		t.Errorf("ModuleRefreshInterval = %v, want 15m", cfg.ModuleRefreshInterval)
+	}
 	if cfg.DexEnabled || cfg.DexAudienceValidation || len(cfg.DexExtraAudiences) != 0 {
 		t.Errorf("Dex settings = %v/%v/%v, want disabled with no audience checks",
 			cfg.DexEnabled, cfg.DexAudienceValidation, cfg.DexExtraAudiences)
@@ -107,6 +111,7 @@ func TestLoadOverrides(t *testing.T) {
 	t.Setenv("TERRAKUBE_STORAGE_S3_BUCKET", "state")
 	t.Setenv("TERRAKUBE_PUBLIC_URL", "https://terrakube.example.com/")
 	t.Setenv("TERRAKUBE_EXECUTOR_JOB_TIMEOUT", "45m")
+	t.Setenv("TERRAKUBE_MODULE_REFRESH_INTERVAL", "90s")
 	t.Setenv("TERRAKUBE_DEX_ENABLED", "true")
 	t.Setenv("TERRAKUBE_DEX_AUDIENCE_VALIDATION", "true")
 	t.Setenv("TERRAKUBE_DEX_EXTRA_AUDIENCES", "terrakube, second-client")
@@ -135,6 +140,9 @@ func TestLoadOverrides(t *testing.T) {
 	}
 	if cfg.ExecutorJobTimeout != 45*time.Minute {
 		t.Errorf("ExecutorJobTimeout = %v, want 45m", cfg.ExecutorJobTimeout)
+	}
+	if cfg.ModuleRefreshInterval != 90*time.Second {
+		t.Errorf("ModuleRefreshInterval = %v, want 90s", cfg.ModuleRefreshInterval)
 	}
 	if !cfg.DexEnabled || !cfg.DexAudienceValidation {
 		t.Errorf("Dex enabled/audience = %v/%v, want true/true", cfg.DexEnabled, cfg.DexAudienceValidation)
