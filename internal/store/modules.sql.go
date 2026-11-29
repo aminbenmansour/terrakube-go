@@ -202,6 +202,47 @@ func (q *Queries) ListModuleVersions(ctx context.Context, moduleID string) ([]Mo
 	return items, nil
 }
 
+const listModules = `-- name: ListModules :many
+SELECT id, name, description, provider, source, organization_id, vcs_id, ssh_id, download_quantity, created_date, updated_date, created_by, updated_by, tag_prefix, folder, latest_version FROM module ORDER BY id
+`
+
+func (q *Queries) ListModules(ctx context.Context) ([]Module, error) {
+	rows, err := q.db.Query(ctx, listModules)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Module{}
+	for rows.Next() {
+		var i Module
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Description,
+			&i.Provider,
+			&i.Source,
+			&i.OrganizationID,
+			&i.VcsID,
+			&i.SshID,
+			&i.DownloadQuantity,
+			&i.CreatedDate,
+			&i.UpdatedDate,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.TagPrefix,
+			&i.Folder,
+			&i.LatestVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listModulesByOrganization = `-- name: ListModulesByOrganization :many
 SELECT id, name, description, provider, source, organization_id, vcs_id, ssh_id, download_quantity, created_date, updated_date, created_by, updated_by, tag_prefix, folder, latest_version FROM module WHERE organization_id = $1 ORDER BY name, provider, id
 `
