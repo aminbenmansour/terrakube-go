@@ -161,7 +161,8 @@ unauthenticated and returns `404` with
 `TFP-API-Version: 2.5` and `TFP-AppName: Terrakube`, matching upstream.
 
 `/.well-known/terraform.json` is served with `login.v1`, `state.v2`,
-`tfe.v2` and `tfe.v2.1`. The `login.v1` block points at Dex by default
+`tfe.v2`, `tfe.v2.1` and `modules.v1` (`/terraform/modules/v1/`, the private
+module registry). The `login.v1` block points at Dex by default
 (`TERRAKUBE_DEX_CLIENT_ID`, `TERRAKUBE_DEX_ISSUER_URL`); setting
 `TERRAKUBE_TERRAFORM_LOGIN_ENABLED=true` switches it to the optional OAuth
 broker URLs under `TERRAKUBE_PUBLIC_URL`, with client `terraform-cli` and the
