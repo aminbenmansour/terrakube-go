@@ -77,9 +77,9 @@ Implemented in M3: `ping`, organization lookup, entitlement-set, capacity,
 workspace list/get/create/update, workspace lock/unlock, project list/create,
 workspace tag bindings, state versions, configuration versions, the run
 lifecycle (including step creation, apply/discard and plan/apply log
-capabilities) and executor-driven plan/apply. Policy-check details and the
-policy override flow remain M6 work; `run-events` stays an empty list as
-upstream does, and live logs are served by `/tfoutput/v1`.
+capabilities), executor-driven plan/apply and policy-check reads. The policy
+override flow remains M6 work; `run-events` stays an empty list as upstream
+does, and live logs are served by `/tfoutput/v1`.
 
 Tag bindings use `GET`/`PATCH /workspaces/{id}/tag-bindings` for key/value tags
 and `POST /workspaces/{id}/relationships/tags` for legacy key-only tags. Keys
@@ -1004,6 +1004,52 @@ relationships are `organization`, `policySet`, `workspace` and `project`.
 (`409` when missing); the workspace and project must belong to the exemption's
 organization (`403` otherwise).
 
+Policy evaluation runs in the executor after a successful plan. The attached
+sets are resolved cumulatively, as upstream's `PolicyResolutionService` does:
+every set of the workspace's organization that is `global` or attached to the
+workspace, its project or one of its tags. Each set is evaluated with
+`opa eval --data <bundle> --data <lib> --data <inputs.json> --input <plan.json>
+--format json data.terraform.analysis` (120 s timeout); `repository`/`branch`/
+`folder` select the bundle, a set without `repository` reads the workspace
+folder, and the VCS token authenticates an `https` clone. `policy_set_parameter`
+rows become the `terrakube.inputs` data document. Active exemptions (`expires_at`
+null or in the future) match on policy set and `rule_id`; an exempted violation
+is removed from the blocking set and kept in the result with its ticket,
+justification and expiry.
+
+The aggregate is one `policy_evaluation` row per job and plan step, with
+`status` (`PASSED`, `FAILED` for hard violations, `WAITING_APPROVAL` for soft
+ones, `WARNING` for advisory-only), `passed_rules` (one per set that produced no
+violation), `warning_rules`, the soft/hard and shadow violation counts, and
+`storage_uri` pointing at the per-set JSON archived under
+`policy-evaluations/<jobID>/violations.json`. The workspace's
+`policy_compliance_status` becomes `COMPLIANT` or `NON_COMPLIANT`. The
+`policy_evaluation` and `policy_override` tables mirror upstream's
+`changelog-2.34.0-opa-policy.xml`; the `policy_override` columns and the
+`policy_evaluation` row join are in place, but the override endpoint is not
+wired yet.
+
+Approval is gated by the stored evaluations on every path: `POST
+/runs/{id}/actions/apply`, the REST `PATCH /job/{id}` with `status=approved`, and
+the executor's auto-apply. A hard violation can never be approved; an
+evaluation that is `FAILED` with no counted violation means the policy engine
+never ran and blocks; a soft violation blocks until an override row exists;
+shadow and advisory results never block. A workspace with no attached set is
+never evaluated and its compliance status stays `UNKNOWN`.
+
+`GET /runs/{id}/policy-checks` lists the evaluations with upstream's attributes
+(`scope`, `status` as `passed|soft_failed|hard_failed|overridden|errored`,
+`actions.is-overridable`, `permissions.can-override`, `result` counts and
+`status-timestamps`), and `GET /policy-checks/{id}` returns one. `can-override`
+is always `false` until the override flow lands.
+
+Deliberate differences from upstream: the executor writes the evaluation
+directly to the database instead of posting it to `/context/v1`, so that endpoint
+(and the UI's `policyEvaluation` context) is still missing; the OPA binary is not
+downloaded or cached per `opa_version` (operators provide `opa` on `PATH` or via
+`TERRAKUBE_EXECUTOR_OPA`); and the drift-evaluation and retention schedulers and
+policy notifications are not implemented.
+
 `federated` is the Settings > Federated credentials screen: list and create at
 `/federated`, get, patch and delete at `/federated/:id`, and the claim
 conditions at `/federated/:id/claims[/:claimID]`. A credential carries `name`,
@@ -1305,8 +1351,10 @@ Divergences to keep in mind:
   URL there. The executor also archives the text under the upstream
   `tfoutput/...` object key, which `/tfoutput/v1` prefers; the column remains
   for the TFE log endpoints and rows written before archiving.
-- The executor has no policy check, cost estimation or remote (agent)
-  execution yet; those are M6.
+- The executor has no cost estimation or remote (agent) execution yet; those
+  are M6. Policy evaluation is implemented (see the policy section); only the
+  OPA binary download/cache, drift evaluation and policy notifications are
+  missing.
 
 ## Database
 

@@ -50,7 +50,9 @@ TERRAKUBE_AUTH_TOKEN=dev-token ./scripts/executor-e2e.sh
 
 `scripts/executor-e2e.sh` uploads a small OpenTofu configuration and waits for
 the executor to plan, apply and destroy it. It needs `tofu` (or a
-`TERRAKUBE_EXECUTOR_BINARY` override) on `PATH`.
+`TERRAKUBE_EXECUTOR_BINARY` override) on `PATH`. Policy evaluation needs the
+`opa` binary (or a `TERRAKUBE_EXECUTOR_OPA` override); workspaces without an
+attached policy set never invoke it.
 
 The management API lives at `/api/v1` and is exercised by `scripts/smoke.sh`
 (organizations, projects, workspaces and variables). The API accepts a static
