@@ -21,6 +21,7 @@ import (
 	"github.com/aminbenmansour/terrakube-go/internal/secretstore"
 	"github.com/aminbenmansour/terrakube-go/internal/storage"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
+	"github.com/aminbenmansour/terrakube-go/internal/telemetry"
 	"github.com/aminbenmansour/terrakube-go/internal/tfstate"
 )
 
@@ -39,6 +40,22 @@ func run() error {
 
 	logger := logging.New(cfg.LogLevel, cfg.Env)
 	slog.SetDefault(logger)
+
+	shutdownTelemetry, err := telemetry.Setup(context.Background(), telemetry.Config{
+		Endpoint: cfg.OTLPEndpoint,
+		Service:  "terrakube-executor",
+		Env:      cfg.Env,
+	})
+	if err != nil {
+		return err
+	}
+	defer func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := shutdownTelemetry(shutdownCtx); err != nil {
+			logger.Warn("flush traces", "error", err)
+		}
+	}()
 
 	cipher, err := secretstore.NewCipher(cfg.EncryptionKeys, cfg.EncryptionActiveKey)
 	if err != nil {

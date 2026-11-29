@@ -131,3 +131,23 @@ func TestSampleRefreshesGauges(t *testing.T) {
 		t.Error("stale status series kept")
 	}
 }
+
+func TestMetricsRecordsNotificationDeliveries(t *testing.T) {
+	m := NewMetrics()
+	m.TrackNotificationDelivery("SENT")
+	m.TrackNotificationDelivery("SENT")
+	m.TrackNotificationDelivery("FAILED")
+
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+
+	for _, want := range []string{
+		`terrakube_notification_deliveries_total{status="SENT"} 2`,
+		`terrakube_notification_deliveries_total{status="FAILED"} 1`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("exposition lacks %q", want)
+		}
+	}
+}

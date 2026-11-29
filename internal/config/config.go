@@ -73,6 +73,9 @@ type Config struct {
 	VCSAllowLocal bool
 	// MetricsToken guards /metrics. Empty leaves the endpoint disabled.
 	MetricsToken string
+	// OTLPEndpoint is the OTLP/HTTP collector URL for traces. Empty disables
+	// tracing; OTEL_EXPORTER_OTLP_ENDPOINT is accepted as an alias.
+	OTLPEndpoint string
 
 	HTTPAddr         string
 	ExecutorHTTPAddr string
@@ -147,6 +150,7 @@ func Load() (Config, error) {
 		RateBurst:                 int(envInt64([]string{"TERRAKUBE_RATE_BURST"}, 0)),
 		VCSAllowLocal:             envBool("TERRAKUBE_VCS_ALLOW_LOCAL", false),
 		MetricsToken:              env("TERRAKUBE_METRICS_TOKEN", ""),
+		OTLPEndpoint:              envFirst([]string{"TERRAKUBE_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_ENDPOINT"}, ""),
 		HTTPAddr:                  env("TERRAKUBE_HTTP_ADDR", ":8080"),
 		ExecutorHTTPAddr:          env("TERRAKUBE_EXECUTOR_HTTP_ADDR", ":8081"),
 		RegistryHTTPAddr:          env("TERRAKUBE_REGISTRY_HTTP_ADDR", ":8082"),

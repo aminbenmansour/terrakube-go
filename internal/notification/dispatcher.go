@@ -33,12 +33,19 @@ const (
 	failureSummaryLength = 500
 )
 
+// DeliveryMetrics counts delivery outcomes. It is optional so tests and
+// callers without a metrics registry keep working.
+type DeliveryMetrics interface {
+	TrackNotificationDelivery(status string)
+}
+
 // Dispatcher delivers the rows UpdateJobStatus enqueues.
 type Dispatcher struct {
 	Store     store.Querier
 	Deliverer *Deliverer
 	PublicURL string
 	Logger    *slog.Logger
+	Metrics   DeliveryMetrics
 	Now       func() time.Time
 	Interval  time.Duration
 }
@@ -121,6 +128,9 @@ func (d *Dispatcher) sweep(ctx context.Context, now time.Time) {
 // SENDING and its attempt counted, so every path records a result.
 func (d *Dispatcher) process(ctx context.Context, row store.NotificationOutbox) {
 	status, lastError, next := d.deliver(ctx, row)
+	if d.Metrics != nil {
+		d.Metrics.TrackNotificationDelivery(status)
+	}
 
 	rows, err := d.Store.RecordNotificationOutbox(ctx, store.RecordNotificationOutboxParams{
 		ID:            row.ID,
