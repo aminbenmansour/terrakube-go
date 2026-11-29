@@ -45,6 +45,7 @@ type Querier interface {
 	CreatePat(ctx context.Context, arg CreatePatParams) (Pat, error)
 	CreatePolicyAttachment(ctx context.Context, arg CreatePolicyAttachmentParams) (PolicyAttachment, error)
 	CreatePolicyExemption(ctx context.Context, arg CreatePolicyExemptionParams) (PolicyExemption, error)
+	CreatePolicyOverride(ctx context.Context, arg CreatePolicyOverrideParams) (PolicyOverride, error)
 	CreatePolicySet(ctx context.Context, arg CreatePolicySetParams) (PolicySet, error)
 	CreatePolicySetParameter(ctx context.Context, arg CreatePolicySetParameterParams) (PolicySetParameter, error)
 	CreateProject(ctx context.Context, arg CreateProjectParams) (Project, error)
@@ -143,7 +144,10 @@ type Querier interface {
 	// interrupted step instead of treating the job as finished.
 	GetPendingStepByJob(ctx context.Context, jobID int64) (Step, error)
 	GetPolicyAttachment(ctx context.Context, id string) (PolicyAttachment, error)
+	GetPolicyEvaluation(ctx context.Context, id string) (GetPolicyEvaluationRow, error)
+	GetPolicyEvaluationByJobAndStep(ctx context.Context, arg GetPolicyEvaluationByJobAndStepParams) (PolicyEvaluation, error)
 	GetPolicyExemption(ctx context.Context, id string) (PolicyExemption, error)
+	GetPolicyOverrideByEvaluation(ctx context.Context, evaluationID string) (PolicyOverride, error)
 	GetPolicySet(ctx context.Context, id string) (PolicySet, error)
 	GetPolicySetParameter(ctx context.Context, id string) (PolicySetParameter, error)
 	GetProject(ctx context.Context, id string) (Project, error)
@@ -181,6 +185,7 @@ type Querier interface {
 	ListActions(ctx context.Context) ([]Action, error)
 	ListActiveJobsByOrganization(ctx context.Context, name string) ([]Job, error)
 	ListActiveJobsByWorkspace(ctx context.Context, workspaceID string) ([]Job, error)
+	ListActivePolicyExemptions(ctx context.Context, arg ListActivePolicyExemptionsParams) ([]PolicyExemption, error)
 	ListAgentsByOrganization(ctx context.Context, organizationID string) ([]Agent, error)
 	ListAllFederatedClaims(ctx context.Context) ([]FederatedClaim, error)
 	ListArchivesByHistory(ctx context.Context, historyID string) ([]TempArchive, error)
@@ -210,12 +215,16 @@ type Querier interface {
 	ListOrganizationIDsByGroupNames(ctx context.Context, names []string) ([]string, error)
 	ListPatsByCreator(ctx context.Context, createdBy *string) ([]Pat, error)
 	ListPolicyAttachments(ctx context.Context, policySetID string) ([]PolicyAttachment, error)
+	ListPolicyEvaluationsByJob(ctx context.Context, jobID int64) ([]ListPolicyEvaluationsByJobRow, error)
 	ListPolicyExemptionsByOrganization(ctx context.Context, organizationID string) ([]PolicyExemption, error)
 	ListPolicyExemptionsByPolicySet(ctx context.Context, policySetID string) ([]PolicyExemption, error)
 	ListPolicySetParameters(ctx context.Context, policySetID string) ([]PolicySetParameter, error)
 	ListPolicySets(ctx context.Context) ([]PolicySet, error)
 	ListPolicySetsByOrganization(ctx context.Context, organizationID string) ([]PolicySet, error)
 	ListPolicySetsByOrganizations(ctx context.Context, organizationIds []string) ([]PolicySet, error)
+	// Cumulative resolution, as upstream's PolicyResolutionService: global sets
+	// plus attachments on the workspace, its project and its tags.
+	ListPolicySetsForWorkspace(ctx context.Context, arg ListPolicySetsForWorkspaceParams) ([]PolicySet, error)
 	ListProjectAccessByProject(ctx context.Context, projectID string) ([]ProjectAccess, error)
 	ListProjectAccessByProjectAndNames(ctx context.Context, arg ListProjectAccessByProjectAndNamesParams) ([]ProjectAccess, error)
 	ListProjectsByOrganization(ctx context.Context, organizationID string) ([]Project, error)
@@ -262,6 +271,7 @@ type Querier interface {
 	SetGlobalVariableSecret(ctx context.Context, arg SetGlobalVariableSecretParams) error
 	SetJobOverrideSource(ctx context.Context, arg SetJobOverrideSourceParams) (Job, error)
 	SetNotificationSecret(ctx context.Context, arg SetNotificationSecretParams) error
+	SetPolicyEvaluationStatus(ctx context.Context, arg SetPolicyEvaluationStatusParams) (PolicyEvaluation, error)
 	SetSSHKeySecret(ctx context.Context, arg SetSSHKeySecretParams) error
 	SetVCSSecrets(ctx context.Context, arg SetVCSSecretsParams) error
 	SetVariableSecret(ctx context.Context, arg SetVariableSecretParams) error
@@ -322,7 +332,9 @@ type Querier interface {
 	UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) (Webhook, error)
 	UpdateWebhookEvent(ctx context.Context, arg UpdateWebhookEventParams) (WebhookEvent, error)
 	UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams) (Workspace, error)
+	UpdateWorkspacePolicyCompliance(ctx context.Context, arg UpdateWorkspacePolicyComplianceParams) error
 	UpdateWorkspaceTagValue(ctx context.Context, arg UpdateWorkspaceTagValueParams) (Workspacetag, error)
+	UpsertPolicyEvaluation(ctx context.Context, arg UpsertPolicyEvaluationParams) (PolicyEvaluation, error)
 }
 
 var _ Querier = (*Queries)(nil)
