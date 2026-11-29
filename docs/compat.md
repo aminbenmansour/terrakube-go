@@ -947,6 +947,26 @@ registry service, and the module `/details` inspector is not implemented yet.
 An invalid version path answers `404` here; upstream's unchecked
 `IllegalArgumentException` answers `500`.
 
+The provider registry protocol is served by the API at
+`/terraform/providers/v1`, matching upstream's `ProviderWebServiceImpl`:
+
+- `GET /{organization}/{provider}/versions` answers
+  `{"versions":[{"version":"1.0.0","protocols":["5.0"],"platforms":[{"os":"linux","arch":"amd64"}]}]}`
+  with `Cache-Control: no-cache, private` and `Vary: Authorization`. Removed
+  versions are omitted. Deprecated versions are listed and summarized in a
+  top-level `warnings` array using upstream's one-line text, capped at five
+  listed versions. An unknown provider answers an empty list; an unknown or
+  unauthorized organization answers `403`.
+- `GET /{organization}/{provider}/{version}/download/{os}/{arch}` answers the
+  platform descriptor Terraform needs: `protocols`, `os`, `arch`, `filename`,
+  `download_url`, `shasums_url`, `shasums_signature_url`, `shasum` and
+  `signing_keys.gpg_public_keys` (`key_id`, `ascii_armor`, `trust_signature`,
+  `source`, `source_url`) taken from the `implementation` row. A missing
+  provider, version or platform, and a removed version, answer `404`.
+- The archive, `SHA256SUMS` and its detached signature are fetched from the
+  URLs stored on the implementation row; the API does not proxy or verify
+  them. Terraform checks `shasum` and the signature itself.
+
 `policy_set` is the Settings > Policies list and editor: list, get, create,
 patch and delete at `/policy_set` (root-level, as the UI calls it), with
 attachments at `.../policy_set/:id/attachments[/:attachmentID]` and parameters

@@ -91,6 +91,24 @@ func (s *registryStub) ListProvidersByOrganization(context.Context, string) ([]s
 	return s.providers, nil
 }
 
+func (s *registryStub) GetProviderByOrganizationAndName(_ context.Context, arg store.GetProviderByOrganizationAndNameParams) (store.Provider, error) {
+	for _, provider := range s.providers {
+		if provider.OrganizationID == arg.OrganizationID && provider.Name == arg.Name {
+			return provider, nil
+		}
+	}
+	return store.Provider{}, pgx.ErrNoRows
+}
+
+func (s *registryStub) GetProviderVersionByNumber(_ context.Context, arg store.GetProviderVersionByNumberParams) (store.Version, error) {
+	for _, version := range s.versions {
+		if version.ProviderID == arg.ProviderID && version.VersionNumber == arg.VersionNumber {
+			return version, nil
+		}
+	}
+	return store.Version{}, pgx.ErrNoRows
+}
+
 func (s *registryStub) GetProvider(_ context.Context, id string) (store.Provider, error) {
 	for _, provider := range s.providers {
 		if provider.ID == id {
@@ -153,8 +171,14 @@ func (s *registryStub) DeleteProviderVersion(_ context.Context, id string) error
 	return nil
 }
 
-func (s *registryStub) ListImplementations(context.Context, string) ([]store.Implementation, error) {
-	return s.implementations, nil
+func (s *registryStub) ListImplementations(_ context.Context, versionID string) ([]store.Implementation, error) {
+	filtered := make([]store.Implementation, 0, len(s.implementations))
+	for _, implementation := range s.implementations {
+		if implementation.VersionID == versionID {
+			filtered = append(filtered, implementation)
+		}
+	}
+	return filtered, nil
 }
 
 func (s *registryStub) ListImplementationsByOrganization(context.Context, string) ([]store.Implementation, error) {
