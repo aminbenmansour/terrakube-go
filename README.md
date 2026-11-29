@@ -120,9 +120,15 @@ dependencies with `make vuln` (`govulncheck`; CI runs it too).
 `TERRAKUBE_METRICS_TOKEN` exposes `/metrics` in Prometheus format to bearers of
 that token; without it the endpoint does not exist. It reports request counts
 and latency by method, route pattern and status, live `terrakube_jobs{status}`
-counts and `terrakube_queue_depth{stream="jobs"}`, plus the Go runtime and
+counts, `terrakube_queue_depth{stream="jobs"}` and
+`terrakube_notification_deliveries_total{status}`, plus the Go runtime and
 process collectors. The job and queue gauges are refreshed every 30 seconds by a
 sampler rather than computed per scrape.
+
+`TERRAKUBE_OTLP_ENDPOINT` (or `OTEL_EXPORTER_OTLP_ENDPOINT`) sends OpenTelemetry
+traces to an OTLP/HTTP collector; without it tracing is a no-op. A queued run is
+one trace from the API request through Redis to the executor's `job.execute`
+span. See [docs/observability.md](docs/observability.md).
 
 Security: see [SECURITY.md](SECURITY.md) to report a problem, and
 [docs/threat-model.md](docs/threat-model.md) for the assets, trust boundaries,
@@ -163,6 +169,7 @@ migrations/         Embedded SQL migrations
 deploy/             Compose stack and container image
 docs/compat.md      Compatibility contract and endpoint inventory
 docs/backup.md      Import/export archive and procedure
+docs/observability.md  Metrics, traces and log correlation
 test/conformance    Tests that drive the real Terraform CLI (M3+)
 ```
 
