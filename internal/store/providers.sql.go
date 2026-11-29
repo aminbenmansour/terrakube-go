@@ -216,12 +216,58 @@ func (q *Queries) GetProvider(ctx context.Context, id string) (Provider, error) 
 	return i, err
 }
 
+const getProviderByOrganizationAndName = `-- name: GetProviderByOrganizationAndName :one
+SELECT id, name, description, organization_id, imported, registry_namespace FROM provider WHERE organization_id = $1 AND name = $2
+`
+
+type GetProviderByOrganizationAndNameParams struct {
+	OrganizationID string `json:"organization_id"`
+	Name           string `json:"name"`
+}
+
+func (q *Queries) GetProviderByOrganizationAndName(ctx context.Context, arg GetProviderByOrganizationAndNameParams) (Provider, error) {
+	row := q.db.QueryRow(ctx, getProviderByOrganizationAndName, arg.OrganizationID, arg.Name)
+	var i Provider
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.OrganizationID,
+		&i.Imported,
+		&i.RegistryNamespace,
+	)
+	return i, err
+}
+
 const getProviderVersion = `-- name: GetProviderVersion :one
 SELECT id, version_number, protocols, provider_id, status, deprecation_message FROM version WHERE id = $1
 `
 
 func (q *Queries) GetProviderVersion(ctx context.Context, id string) (Version, error) {
 	row := q.db.QueryRow(ctx, getProviderVersion, id)
+	var i Version
+	err := row.Scan(
+		&i.ID,
+		&i.VersionNumber,
+		&i.Protocols,
+		&i.ProviderID,
+		&i.Status,
+		&i.DeprecationMessage,
+	)
+	return i, err
+}
+
+const getProviderVersionByNumber = `-- name: GetProviderVersionByNumber :one
+SELECT id, version_number, protocols, provider_id, status, deprecation_message FROM version WHERE provider_id = $1 AND version_number = $2
+`
+
+type GetProviderVersionByNumberParams struct {
+	ProviderID    string `json:"provider_id"`
+	VersionNumber string `json:"version_number"`
+}
+
+func (q *Queries) GetProviderVersionByNumber(ctx context.Context, arg GetProviderVersionByNumberParams) (Version, error) {
+	row := q.db.QueryRow(ctx, getProviderVersionByNumber, arg.ProviderID, arg.VersionNumber)
 	var i Version
 	err := row.Scan(
 		&i.ID,
