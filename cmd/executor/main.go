@@ -108,6 +108,7 @@ func run() error {
 		PublicURL:           cfg.PublicURL,
 		InternalTokenSecret: cfg.InternalTokenSecret,
 		Binary:              cfg.ExecutorBinary,
+		OPA:                 cfg.ExecutorOPA,
 		WorkDir:             cfg.ExecutorWorkDir,
 		JobTimeout:          cfg.ExecutorJobTimeout,
 	})

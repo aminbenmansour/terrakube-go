@@ -86,6 +86,9 @@ type Config struct {
 	ExecutorBinary string
 	// ExecutorWorkDir is the parent directory for job workspaces.
 	ExecutorWorkDir string
+	// ExecutorOPA overrides the Open Policy Agent binary used for policy
+	// evaluation. Empty means "opa" on PATH.
+	ExecutorOPA string
 	// ExecutorJobTimeout bounds a single job. Zero disables the timeout.
 	ExecutorJobTimeout time.Duration
 	// ModuleRefreshInterval is how often the API re-reads module git tags.
@@ -156,6 +159,7 @@ func Load() (Config, error) {
 		RegistryHTTPAddr:          env("TERRAKUBE_REGISTRY_HTTP_ADDR", ":8082"),
 		ExecutorBinary:            env("TERRAKUBE_EXECUTOR_BINARY", ""),
 		ExecutorWorkDir:           env("TERRAKUBE_EXECUTOR_WORK_DIR", ""),
+		ExecutorOPA:               env("TERRAKUBE_EXECUTOR_OPA", ""),
 		ExecutorJobTimeout:        envDuration("TERRAKUBE_EXECUTOR_JOB_TIMEOUT", 2*time.Hour),
 		ModuleRefreshInterval:     envDuration("TERRAKUBE_MODULE_REFRESH_INTERVAL", 15*time.Minute),
 		Storage: Storage{
