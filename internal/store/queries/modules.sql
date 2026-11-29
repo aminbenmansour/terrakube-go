@@ -1,6 +1,9 @@
 -- name: ListModulesByOrganization :many
 SELECT * FROM module WHERE organization_id = $1 ORDER BY name, provider, id;
 
+-- name: ListModules :many
+SELECT * FROM module ORDER BY id;
+
 -- name: GetModule :one
 SELECT * FROM module WHERE id = $1;
 
