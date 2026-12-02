@@ -284,6 +284,8 @@ func run() error {
 		Logger:       logger,
 		AuthToken:    cfg.AuthToken,
 		InternalAuth: internalAuth,
+		Verifiers:    verifiers,
+		AdminGroup:   cfg.AdminGroup,
 	}))
 	handler.Mount("/tfstate/v1", tfstate.New(tfstate.Deps{
 		Store:             querier,

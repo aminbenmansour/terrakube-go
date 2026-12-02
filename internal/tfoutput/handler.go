@@ -8,12 +8,14 @@
 package tfoutput
 
 import (
+	"context"
 	"crypto/subtle"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +25,7 @@ import (
 
 	internalauth "github.com/aminbenmansour/terrakube-go/internal/auth"
 	"github.com/aminbenmansour/terrakube-go/internal/queue"
+	"github.com/aminbenmansour/terrakube-go/internal/rbac"
 	"github.com/aminbenmansour/terrakube-go/internal/storage"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 	"github.com/aminbenmansour/terrakube-go/internal/tfstate"
@@ -45,6 +48,11 @@ type Deps struct {
 	Logger       *slog.Logger
 	AuthToken    string
 	InternalAuth *internalauth.Validator
+	// Verifiers accept the signed-in user's token, which is what the UI sends
+	// when it reads a step's log. Without them only the shared and internal
+	// tokens are accepted.
+	Verifiers  []internalauth.Verifier
+	AdminGroup string
 }
 
 // Handler serves the /tfoutput/v1 routes.
@@ -67,7 +75,7 @@ func New(deps Deps) http.Handler {
 }
 
 func (h *Handler) authenticate(next http.Handler) http.Handler {
-	if h.deps.AuthToken == "" && h.deps.InternalAuth == nil {
+	if h.deps.AuthToken == "" && h.deps.InternalAuth == nil && len(h.deps.Verifiers) == 0 {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -91,6 +99,12 @@ func (h *Handler) authenticate(next http.Handler) http.Handler {
 					return
 				}
 				next.ServeHTTP(w, r.WithContext(internalauth.WithClaims(r.Context(), claims)))
+				return
+			}
+		}
+		if len(h.deps.Verifiers) > 0 {
+			if identity, ok := internalauth.Authenticate(r.Context(), r.Header.Get("Authorization"), "", h.deps.Verifiers...); ok {
+				next.ServeHTTP(w, r.WithContext(internalauth.WithIdentity(r.Context(), identity)))
 				return
 			}
 		}
@@ -270,7 +284,43 @@ func (h *Handler) resolve(w http.ResponseWriter, r *http.Request) (store.Job, st
 		http.Error(w, "not found", http.StatusNotFound)
 		return store.Job{}, store.Step{}, false
 	}
+	// A user token may read the log of a job in their organization, mirroring
+	// upstream's JobLogAccessService. Shared and internal tokens were already
+	// trusted by the middleware and carry no identity here.
+	if identity, ok := internalauth.IdentityFromContext(r.Context()); ok {
+		allowed, err := h.userMayRead(r.Context(), identity, job)
+		if err != nil {
+			h.deps.Logger.Error("resolve log access", "job_id", job.ID, "error", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return store.Job{}, store.Step{}, false
+		}
+		if !allowed {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return store.Job{}, store.Step{}, false
+		}
+	}
 	return job, step, true
+}
+
+// userMayRead answers upstream's authorization for a job's log: an instance
+// owner, an organization member, or a caller holding a workspace or project
+// grant on the job's workspace.
+func (h *Handler) userMayRead(ctx context.Context, identity *internalauth.Identity, job store.Job) (bool, error) {
+	if identity.Issuer == internalauth.DevIssuer || slices.Contains(identity.Groups, h.adminGroup()) {
+		return true, nil
+	}
+	access, err := rbac.ResolveWorkspace(ctx, h.deps.Store, job.OrganizationID, job.WorkspaceID, identity.Groups)
+	if err != nil {
+		return false, err
+	}
+	return access.Member, nil
+}
+
+func (h *Handler) adminGroup() string {
+	if h.deps.AdminGroup == "" {
+		return "TERRAKUBE_ADMIN"
+	}
+	return h.deps.AdminGroup
 }
 
 func writeEvent(w http.ResponseWriter, event, data string) {

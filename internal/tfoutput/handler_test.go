@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -20,8 +21,54 @@ import (
 
 type stubQuerier struct {
 	store.Querier
-	job  store.Job
-	step store.Step
+	job             store.Job
+	step            store.Step
+	organizationIDs []string
+	workspace       store.Workspace
+	teams           []store.Team
+}
+
+func (s *stubQuerier) ListOrganizationIDsByGroupNames(context.Context, []string) ([]string, error) {
+	return s.organizationIDs, nil
+}
+
+func (s *stubQuerier) ListTeamsByOrganizationAndNames(context.Context, store.ListTeamsByOrganizationAndNamesParams) ([]store.Team, error) {
+	return s.teams, nil
+}
+
+func (s *stubQuerier) GetWorkspace(context.Context, string) (store.Workspace, error) {
+	return s.workspace, nil
+}
+
+func (s *stubQuerier) GetProject(context.Context, string) (store.Project, error) {
+	return store.Project{}, pgx.ErrNoRows
+}
+
+func (s *stubQuerier) ListAccessByWorkspaceAndNames(context.Context, store.ListAccessByWorkspaceAndNamesParams) ([]store.Access, error) {
+	return nil, nil
+}
+
+func (s *stubQuerier) ListProjectAccessByProjectAndNames(context.Context, store.ListProjectAccessByProjectAndNamesParams) ([]store.ProjectAccess, error) {
+	return nil, nil
+}
+
+type userVerifier struct {
+	identity *internalauth.Identity
+}
+
+func (v userVerifier) Verify(context.Context, string) (*internalauth.Identity, error) {
+	if v.identity == nil {
+		return nil, errors.New("unknown token")
+	}
+	return v.identity, nil
+}
+
+func userHandler(q store.Querier, identity *internalauth.Identity) http.Handler {
+	return New(Deps{
+		Store:     q,
+		AuthToken: "dev-token",
+		Verifiers: []internalauth.Verifier{userVerifier{identity: identity}},
+	})
 }
 
 func (s *stubQuerier) GetJob(_ context.Context, id int64) (store.Job, error) {
@@ -136,6 +183,79 @@ func TestStreamWithoutQueueIsUnavailable(t *testing.T) {
 	newHandler(q, "").ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/organization/org-1/job/7/step/step-1/stream", nil))
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503", rec.Code)
+	}
+}
+
+func TestUserTokenReadsALogInTheirOrganization(t *testing.T) {
+	output := "plan output"
+	q := &stubQuerier{
+		job:             store.Job{ID: 7, OrganizationID: "org-1", WorkspaceID: "ws-1"},
+		step:            store.Step{ID: "step-1", JobID: 7, Output: &output, Status: stringPtr("completed")},
+		organizationIDs: []string{"org-1"},
+		workspace:       store.Workspace{ID: "ws-1", OrganizationID: "org-1"},
+	}
+	handler := userHandler(q, &internalauth.Identity{Issuer: "dex", Email: "user@example.com", Groups: []string{"team-a"}})
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/organization/org-1/job/7/step/step-1", nil)
+	req.Header.Set("Authorization", "Bearer user-token")
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if rec.Body.String() != output {
+		t.Fatalf("body = %q, want %q", rec.Body.String(), output)
+	}
+}
+
+func TestUserTokenCannotReadALogOutsideTheirOrganization(t *testing.T) {
+	output := "plan output"
+	q := &stubQuerier{
+		job:  store.Job{ID: 7, OrganizationID: "org-1", WorkspaceID: "ws-1"},
+		step: store.Step{ID: "step-1", JobID: 7, Output: &output, Status: stringPtr("completed")},
+	}
+	handler := userHandler(q, &internalauth.Identity{Issuer: "dex", Groups: []string{"team-b"}})
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/organization/org-1/job/7/step/step-1", nil)
+	req.Header.Set("Authorization", "Bearer user-token")
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+}
+
+func TestInstanceOwnerReadsAnyLog(t *testing.T) {
+	output := "plan output"
+	q := &stubQuerier{
+		job:  store.Job{ID: 7, OrganizationID: "org-1", WorkspaceID: "ws-1"},
+		step: store.Step{ID: "step-1", JobID: 7, Output: &output, Status: stringPtr("completed")},
+	}
+	handler := userHandler(q, &internalauth.Identity{Issuer: "dex", Groups: []string{"TERRAKUBE_ADMIN"}})
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/organization/org-1/job/7/step/step-1", nil)
+	req.Header.Set("Authorization", "Bearer user-token")
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+}
+
+func TestUnknownUserTokenIsRejected(t *testing.T) {
+	output := "plan output"
+	q := &stubQuerier{
+		job:  store.Job{ID: 7, OrganizationID: "org-1", WorkspaceID: "ws-1"},
+		step: store.Step{ID: "step-1", JobID: 7, Output: &output, Status: stringPtr("completed")},
+	}
+	handler := userHandler(q, nil)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/organization/org-1/job/7/step/step-1", nil)
+	req.Header.Set("Authorization", "Bearer other-token")
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", rec.Code)
 	}
 }
 

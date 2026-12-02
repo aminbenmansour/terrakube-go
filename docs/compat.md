@@ -248,11 +248,14 @@ live Redis stream for running steps. The stream resumes from `Last-Event-ID`,
 emits `id:`/`data:` frames with the Redis stream ID, a `gap` event when the
 requested ID was trimmed (`recovery: "step-log"`), `: heartbeat` comments after
 idle reads, and an `end` event (`{"reason":"complete"}`) once the job is
-terminal. Requests are authorized with the user token or an internal executor
-JWT; both endpoints verify that the job belongs to the organization in the path
-and that the step belongs to the job. A workspace-scoped JWT must also match the
-job's organization and workspace and is refused with `403` otherwise; it is only
-accepted while its step is active.
+terminal. Requests are authorized with the signed-in user's token or an
+internal executor JWT; both endpoints verify that the job belongs to the
+organization in the path and that the step belongs to the job. A user may read
+a job's log when they are the instance owner, an organization member, or a
+holder of a workspace or project grant on the job's workspace, as upstream's
+`JobLogAccessService` decides; anyone else gets `403`. A workspace-scoped JWT
+must also match the job's organization and workspace and is refused with `403`
+otherwise; it is only accepted while its step is active.
 
 `internal/tfoutput/stream_integration_test.go` covers the live path end to
 end against Redis: a record reaches an open SSE client, a record for another
