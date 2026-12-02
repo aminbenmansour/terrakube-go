@@ -19,7 +19,7 @@ LDFLAGS := -s -w \
 
 .PHONY: help all build api executor registry migrate backup test test-race vet fmt lint tidy clean check secret-scan \
 	services-up services-down services-status services-wipe run-api run-executor run-registry \
-	db-migrate docker-build tools generate smoke state-smoke tfe-smoke executor-e2e tofu-state-conformance
+	db-migrate docker-build tools generate smoke state-smoke tfe-smoke executor-e2e ui-e2e tofu-state-conformance
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -134,6 +134,9 @@ tfe-smoke: ## Run the TFE v2 API smoke test against a running server
 
 executor-e2e: ## Run a real OpenTofu plan/apply through the executor
 	./scripts/executor-e2e.sh
+
+ui-e2e: ## Run the browser journey against an upstream UI build (TERRAKUBE_E2E_UI_DIR)
+	./scripts/ui-e2e.sh
 
 tofu-state-conformance: ## Run the OpenTofu HTTP backend conformance test
 	./scripts/tofu-state-conformance.sh
