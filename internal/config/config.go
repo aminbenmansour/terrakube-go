@@ -60,6 +60,12 @@ type Config struct {
 	TerraformLoginMaxDays     int
 	// UIDir is the built upstream React UI to serve at /. Empty disables it.
 	UIDir string
+	// TerraformReleasesURL and TofuReleasesURL are the version indexes the UI
+	// reads when it creates a workspace.
+	TerraformReleasesURL string
+	TofuReleasesURL      string
+	// ReleasesCacheTTL is how long a fetched release index is reused.
+	ReleasesCacheTTL time.Duration
 	// CORSOrigins restricts browser access to the management API. Empty allows
 	// any origin, matching the behaviour before this was configurable.
 	CORSOrigins []string
@@ -148,6 +154,9 @@ func Load() (Config, error) {
 		TerraformLoginDefaultDays: int(envInt64([]string{"TERRAKUBE_TERRAFORM_LOGIN_DEFAULT_DAYS"}, 30)),
 		TerraformLoginMaxDays:     int(envInt64([]string{"TERRAKUBE_TERRAFORM_LOGIN_MAX_DAYS"}, 365)),
 		UIDir:                     env("TERRAKUBE_UI_DIR", ""),
+		TerraformReleasesURL:      env("TERRAKUBE_TERRAFORM_RELEASES_URL", "https://releases.hashicorp.com/terraform/index.json"),
+		TofuReleasesURL:           env("TERRAKUBE_TOFU_RELEASES_URL", "https://api.github.com/repos/opentofu/opentofu/releases"),
+		ReleasesCacheTTL:          envDuration("TERRAKUBE_RELEASES_CACHE_TTL", 30*time.Minute),
 		CORSOrigins:               envList("TERRAKUBE_CORS_ORIGINS"),
 		RateLimit:                 int(envInt64([]string{"TERRAKUBE_RATE_LIMIT"}, 0)),
 		RateBurst:                 int(envInt64([]string{"TERRAKUBE_RATE_BURST"}, 0)),

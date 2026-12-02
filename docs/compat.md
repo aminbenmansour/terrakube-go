@@ -1485,6 +1485,17 @@ Implemented so far (`internal/graphql`, backed by gqlgen):
   access for a split-origin deployment. Verified against a real 2.34.3 build:
   single-origin serving passes `scripts/ui-smoke.sh`, and the split-origin
   container answers GraphQL queries with the UI's origin echoed.
+- **Release indexes.** `GET /terraform/index.json` and `GET /tofu/index.json`
+  answer the version lists the workspace form offers, as upstream's
+  `TerraformJsonController` and `TofuJsonController` do. They are unauthenticated
+  (upstream `permitAll`), reuse a fetched index for
+  `TERRAKUBE_RELEASES_CACHE_TTL` (30 minutes, upstream's Redis cache), and serve
+  the last good copy if the upstream fails; with no copy they answer `503`
+  `{"error":"release index temporarily unavailable"}`. The upstreams are
+  `TERRAKUBE_TERRAFORM_RELEASES_URL` (default
+  `https://releases.hashicorp.com/terraform/index.json`) and
+  `TERRAKUBE_TOFU_RELEASES_URL` (default the OpenTofu GitHub releases API).
+  The cache is per process rather than in Redis, so each replica fetches once.
 - **Dex authentication.** With `TERRAKUBE_DEX_ENABLED=true` the API accepts the
   Dex JWT the UI stores and sends as `Authorization: Bearer …`, mirroring
   upstream's `DexAuthenticationManagerResolver`. The token is verified against
