@@ -1492,8 +1492,10 @@ Implemented so far (`internal/graphql`, backed by gqlgen):
   `DexAudienceValidation`. Discovery is cached, signing keys are cached, and an
   unknown `kid` refetches the JWKS (at most once a minute) so Dex key rotation
   works. The same credential is accepted on `/api/v1`, `/graphql/api/v1` and
-  the `/subscriptions` connection parameter. Tokens are never logged. This is
-  authentication only: group/role authorization is still pending.
+  the `/subscriptions` connection parameter. Tokens are never logged. The
+  token's `groups` claim drives the team and access resolution, so a Dex user
+  sees and changes exactly what their teams allow on `/api/v1`, the GraphQL
+  queries and the policy-check routes.
 
 - **Contract tests.** `internal/graphql/contract_test.go` validates every
   captured UI operation against the SDL and then executes it against Postgres,
