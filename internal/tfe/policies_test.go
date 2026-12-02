@@ -129,6 +129,7 @@ func servePolicy(a *API, method, path, body string, identity *internalauth.Ident
 	r := chi.NewRouter()
 	r.Get("/runs/{runID}/policy-checks", a.getRunPolicyChecks)
 	r.Get("/policy-checks/{checkID}", a.getPolicyCheck)
+	r.Get("/policy-checks/{checkID}/output", a.getPolicyCheckOutput)
 	r.Post("/policy-checks/{checkID}/actions/override", a.overridePolicyCheck)
 
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -448,5 +449,74 @@ func TestOverrideLetsTheRunBeApproved(t *testing.T) {
 	apply.ServeHTTP(rec, req)
 	if rec.Code == http.StatusConflict {
 		t.Fatalf("the run is still blocked after the override: %s", rec.Body.String())
+	}
+}
+
+func TestPolicyCheckOutput(t *testing.T) {
+	tests := []struct {
+		name     string
+		row      store.ListPolicyEvaluationsByJobRow
+		override *store.PolicyOverride
+		want     []string
+	}{
+		{
+			name: "a soft violation asks for an override",
+			row:  softEvaluationRow(),
+			want: []string{"[WARNING]  1 soft mandatory violation", "Overall Status: REQUIRES OVERRIDE APPROVAL"},
+		},
+		{
+			name:     "an overridden check shows the actor and reason",
+			row:      softEvaluationRow(),
+			override: &store.PolicyOverride{ID: "override-1", EvaluationID: "eval-1", OverriddenBy: "ops@example.com", Justification: "planned migration"},
+			want:     []string{"[OVERRIDDEN] 1 soft mandatory violation(s) overridden by ops@example.com", "Justification: planned migration", "Overall Status: OVERRIDDEN (Approved)"},
+		},
+		{
+			name: "a hard violation halts",
+			row:  evaluationRow(),
+			want: []string{"[FAILED]   1 hard mandatory violation", "Overall Status: FAILED (Execution Halted)"},
+		},
+		{
+			name: "a passing check passes",
+			row:  store.ListPolicyEvaluationsByJobRow{ID: "eval-1", JobID: 1, Status: "PASSED", PassedRules: 4},
+			want: []string{"[PASSED]   4 policy rule(s) passed", "Overall Status: PASSED"},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			q := &stubQuerier{
+				job:        store.Job{ID: 1, OrganizationID: "org-1", WorkspaceID: "ws-1"},
+				workspace:  store.Workspace{ID: "ws-1", OrganizationID: "org-1"},
+				evaluation: store.GetPolicyEvaluationRow(test.row),
+				override:   test.override,
+			}
+			rec := servePolicy(policyTestAPI(q), http.MethodGet, "/policy-checks/eval-1/output", "", nil)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+			}
+			if got := rec.Header().Get("Content-Type"); got != "text/plain" {
+				t.Fatalf("content type = %q, want text/plain", got)
+			}
+			for _, want := range test.want {
+				if !strings.Contains(rec.Body.String(), want) {
+					t.Fatalf("output %q does not contain %q", rec.Body.String(), want)
+				}
+			}
+		})
+	}
+
+	q := &stubQuerier{evaluationErr: pgx.ErrNoRows}
+	rec := servePolicy(policyTestAPI(q), http.MethodGet, "/policy-checks/missing/output", "", nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Policy evaluation not found.") {
+		t.Fatalf("missing check = %d %q, want 200 with the not-found message", rec.Code, rec.Body.String())
+	}
+
+	q = &stubQuerier{
+		job:        store.Job{ID: 1, OrganizationID: "org-1", WorkspaceID: "ws-1"},
+		workspace:  store.Workspace{ID: "ws-1", OrganizationID: "org-1"},
+		evaluation: store.GetPolicyEvaluationRow(softEvaluationRow()),
+	}
+	outsider := &internalauth.Identity{Email: "outsider@example.com", Groups: []string{"other-team"}}
+	if rec := servePolicy(policyTestAPI(q), http.MethodGet, "/policy-checks/eval-1/output", "", outsider); rec.Code != http.StatusForbidden {
+		t.Fatalf("outsider status = %d, want 403", rec.Code)
 	}
 }

@@ -3,6 +3,8 @@ package tfe
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	internalauth "github.com/aminbenmansour/terrakube-go/internal/auth"
 	"github.com/aminbenmansour/terrakube-go/internal/jsonapi"
@@ -141,6 +144,92 @@ func (a *API) getPolicyCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.writePolicyCheck(r.Context(), w, http.StatusOK, row, r.URL.Query().Get("include"), a.policyCanOverride(r.Context(), job, ws))
+}
+
+// getPolicyCheckOutput renders the human-readable summary the CLI and the UI
+// show for one check, in upstream's text/plain format. Upstream answers a
+// missing evaluation with a 200 and a message rather than a 404.
+func (a *API) getPolicyCheckOutput(w http.ResponseWriter, r *http.Request) {
+	row, err := a.deps.Store.GetPolicyEvaluation(r.Context(), strings.TrimPrefix(chi.URLParam(r, "checkID"), "polchk-"))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			w.Header().Set("Content-Type", "text/plain")
+			_, _ = io.WriteString(w, "Policy evaluation not found.\n")
+			return
+		}
+		a.internalError(w, "get policy evaluation", err)
+		return
+	}
+	job, err := a.deps.Store.GetJob(r.Context(), row.JobID)
+	if err != nil {
+		if !a.writeStoreError(w, "get policy evaluation run", err) {
+			a.internalError(w, "get policy evaluation run", err)
+		}
+		return
+	}
+	ws, err := a.deps.Store.GetWorkspace(r.Context(), job.WorkspaceID)
+	if err != nil {
+		if !a.writeStoreError(w, "get policy evaluation workspace", err) {
+			a.internalError(w, "get policy evaluation workspace", err)
+		}
+		return
+	}
+	if !a.authorizePolicyRead(w, r, job, ws) {
+		return
+	}
+
+	var override *store.PolicyOverride
+	if row.OverrideID != nil {
+		recorded, err := a.deps.Store.GetPolicyOverrideByEvaluation(r.Context(), row.ID)
+		if err == nil {
+			override = &recorded
+		}
+	}
+
+	w.Header().Set("Content-Type", "text/plain")
+	_, _ = io.WriteString(w, policyCheckOutput(row, override))
+}
+
+// policyCheckOutput is upstream's getPolicyCheckOutput text, line for line.
+func policyCheckOutput(row store.GetPolicyEvaluationRow, override *store.PolicyOverride) string {
+	var b strings.Builder
+	b.WriteString("\n------------------------------------------------------------------------\n")
+	b.WriteString("\U0001F6E1\uFE0F  TERRAKUBE POLICY GUARDRAILS (OPA)\n")
+	b.WriteString("------------------------------------------------------------------------\n")
+	if row.PassedRules > 0 {
+		fmt.Fprintf(&b, "[PASSED]   %d policy rule(s) passed\n", row.PassedRules)
+	}
+	if row.WarningRules > 0 {
+		fmt.Fprintf(&b, "[ADVISORY] %d advisory warning(s) detected\n", row.WarningRules)
+	}
+	if row.SoftMandatoryViolations > 0 {
+		if override != nil {
+			fmt.Fprintf(&b, "[OVERRIDDEN] %d soft mandatory violation(s) overridden by %s\n",
+				row.SoftMandatoryViolations, override.OverriddenBy)
+			fmt.Fprintf(&b, "             Justification: %s\n", override.Justification)
+		} else {
+			fmt.Fprintf(&b, "[WARNING]  %d soft mandatory violation(s) requiring override approval\n",
+				row.SoftMandatoryViolations)
+		}
+	}
+	if row.HardMandatoryViolations > 0 {
+		fmt.Fprintf(&b, "[FAILED]   %d hard mandatory violation(s) blocking execution\n", row.HardMandatoryViolations)
+	}
+	b.WriteString("------------------------------------------------------------------------\n")
+	fmt.Fprintf(&b, "Policy Check Summary: %d Passed, %d Advisory, %d Soft-Mandatory, %d Hard-Mandatory\n",
+		row.PassedRules, row.WarningRules, row.SoftMandatoryViolations, row.HardMandatoryViolations)
+	switch {
+	case row.HardMandatoryViolations > 0:
+		b.WriteString("Overall Status: FAILED (Execution Halted)\n")
+	case row.SoftMandatoryViolations > 0 && override == nil:
+		b.WriteString("Overall Status: REQUIRES OVERRIDE APPROVAL\n")
+	case override != nil:
+		b.WriteString("Overall Status: OVERRIDDEN (Approved)\n")
+	default:
+		b.WriteString("Overall Status: PASSED\n")
+	}
+	b.WriteString("------------------------------------------------------------------------\n\n")
+	return b.String()
 }
 
 // policyCheckAndJob loads the evaluation named in the path plus its run and
