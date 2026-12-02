@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -27,6 +28,7 @@ import (
 	"github.com/aminbenmansour/terrakube-go/internal/pat"
 	"github.com/aminbenmansour/terrakube-go/internal/queue"
 	"github.com/aminbenmansour/terrakube-go/internal/registry"
+	"github.com/aminbenmansour/terrakube-go/internal/releases"
 	"github.com/aminbenmansour/terrakube-go/internal/runtrigger"
 	"github.com/aminbenmansour/terrakube-go/internal/schedule"
 	"github.com/aminbenmansour/terrakube-go/internal/secretstore"
@@ -284,6 +286,8 @@ func run() error {
 		Logger:       logger,
 		AuthToken:    cfg.AuthToken,
 		InternalAuth: internalAuth,
+		Verifiers:    verifiers,
+		AdminGroup:   cfg.AdminGroup,
 	}))
 	handler.Mount("/tfstate/v1", tfstate.New(tfstate.Deps{
 		Store:             querier,
@@ -315,6 +319,15 @@ func run() error {
 		AdminGroup:  cfg.AdminGroup,
 		CORSOrigins: cfg.CORSOrigins,
 	}))
+
+	// The workspace form offers the released Terraform/OpenTofu versions, as
+	// upstream's TerraformJsonController and TofuJsonController do. The routes
+	// are exact so they cannot shadow the provider and module registries.
+	releasesDeps := releases.Deps{Client: &http.Client{Timeout: 30 * time.Second}, TTL: cfg.ReleasesCacheTTL, Logger: logger}
+	releasesDeps.URL = cfg.TerraformReleasesURL
+	handler.Get("/terraform/index.json", releases.Handler(releasesDeps))
+	releasesDeps.URL = cfg.TofuReleasesURL
+	handler.Get("/tofu/index.json", releases.Handler(releasesDeps))
 
 	// The UI is mounted last so every API path wins over the catch-all SPA
 	// fallback. Serving it from the API keeps it on one origin, which is why no

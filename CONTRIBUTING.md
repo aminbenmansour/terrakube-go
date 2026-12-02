@@ -24,6 +24,25 @@ make build        # all binaries
 make smoke        # requires a running API and jq
 ```
 
+## Browser end-to-end test
+
+`scripts/ui-e2e.sh` (or `make ui-e2e`) drives the real upstream React build
+through Dex login: organization, project, CLI-driven workspace, variable, a run
+with live and archived logs, and a duplicate-name failure. It starts Dex, a
+fixture release index, the API serving the UI, and the executor with a fake
+Terraform, so Postgres/Redis/MinIO must be free to start and ports 8080, 8081,
+5556 and 8099 must be unused. Point it at a build of
+[terrakube/ui](https://github.com/terrakube-io/terrakube):
+
+```bash
+(cd ../terrakube/ui && yarn install && yarn build)
+TERRAKUBE_E2E_UI_DIR=$PWD/../terrakube/ui/build make ui-e2e
+```
+
+`npx playwright install chromium` is needed on a machine without Google Chrome;
+the config uses the bundled Chromium in CI and the installed Chrome elsewhere
+(`PLAYWRIGHT_CHANNEL` overrides).
+
 ## Executor integration test
 
 `internal/executor/e2e_test.go` runs a complete job against Postgres and Redis

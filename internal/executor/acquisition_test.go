@@ -156,6 +156,11 @@ func TestGitSourceDetection(t *testing.T) {
 			job:  store.Job{},
 			ws:   store.Workspace{},
 		},
+		{
+			name: "empty placeholder is not a git source",
+			job:  store.Job{OverrideSource: ptr("https://host/remote/tfe/v2/configuration-versions/cv-1/terraformContent.tar.gz")},
+			ws:   store.Workspace{Source: ptr("empty"), Branch: ptr("remote-content")},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

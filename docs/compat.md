@@ -248,11 +248,14 @@ live Redis stream for running steps. The stream resumes from `Last-Event-ID`,
 emits `id:`/`data:` frames with the Redis stream ID, a `gap` event when the
 requested ID was trimmed (`recovery: "step-log"`), `: heartbeat` comments after
 idle reads, and an `end` event (`{"reason":"complete"}`) once the job is
-terminal. Requests are authorized with the user token or an internal executor
-JWT; both endpoints verify that the job belongs to the organization in the path
-and that the step belongs to the job. A workspace-scoped JWT must also match the
-job's organization and workspace and is refused with `403` otherwise; it is only
-accepted while its step is active.
+terminal. Requests are authorized with the signed-in user's token or an
+internal executor JWT; both endpoints verify that the job belongs to the
+organization in the path and that the step belongs to the job. A user may read
+a job's log when they are the instance owner, an organization member, or a
+holder of a workspace or project grant on the job's workspace, as upstream's
+`JobLogAccessService` decides; anyone else gets `403`. A workspace-scoped JWT
+must also match the job's organization and workspace and is refused with `403`
+otherwise; it is only accepted while its step is active.
 
 `internal/tfoutput/stream_integration_test.go` covers the live path end to
 end against Redis: a record reaches an open SSE client, a record for another
@@ -1373,9 +1376,13 @@ running.
 Divergences to keep in mind:
 
 - `step.output` stores log text inline; upstream stores a `/tfoutput/v1/...`
-  URL there. The executor also archives the text under the upstream
-  `tfoutput/...` object key, which `/tfoutput/v1` prefers; the column remains
-  for the TFE log endpoints and rows written before archiving.
+  URL there. The JSON:API step resource presents the upstream URL so the UI
+  can fetch the archived log, while the TFE log endpoints keep reading the
+  inline text. The executor also archives the text under the upstream
+  `tfoutput/...` object key, which `/tfoutput/v1` prefers.
+- A workspace may carry the literal source `empty`, which upstream treats as
+  "no Git source" — the run uses the uploaded configuration tarball. The same
+  rule applies here.
 - The executor has no cost estimation or remote (agent) execution yet; those
   are M6. Policy evaluation is implemented (see the policy section); only the
   OPA binary download/cache, drift evaluation and policy notifications are
@@ -1482,6 +1489,17 @@ Implemented so far (`internal/graphql`, backed by gqlgen):
   access for a split-origin deployment. Verified against a real 2.34.3 build:
   single-origin serving passes `scripts/ui-smoke.sh`, and the split-origin
   container answers GraphQL queries with the UI's origin echoed.
+- **Release indexes.** `GET /terraform/index.json` and `GET /tofu/index.json`
+  answer the version lists the workspace form offers, as upstream's
+  `TerraformJsonController` and `TofuJsonController` do. They are unauthenticated
+  (upstream `permitAll`), reuse a fetched index for
+  `TERRAKUBE_RELEASES_CACHE_TTL` (30 minutes, upstream's Redis cache), and serve
+  the last good copy if the upstream fails; with no copy they answer `503`
+  `{"error":"release index temporarily unavailable"}`. The upstreams are
+  `TERRAKUBE_TERRAFORM_RELEASES_URL` (default
+  `https://releases.hashicorp.com/terraform/index.json`) and
+  `TERRAKUBE_TOFU_RELEASES_URL` (default the OpenTofu GitHub releases API).
+  The cache is per process rather than in Redis, so each replica fetches once.
 - **Dex authentication.** With `TERRAKUBE_DEX_ENABLED=true` the API accepts the
   Dex JWT the UI stores and sends as `Authorization: Bearer …`, mirroring
   upstream's `DexAuthenticationManagerResolver`. The token is verified against

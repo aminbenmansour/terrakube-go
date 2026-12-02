@@ -673,8 +673,14 @@ func (a *API) workspaceInOrganization(next http.Handler) http.Handler {
 }
 
 func workspaceResource(ws store.Workspace) jsonapi.Resource {
+	// Elide emits every optional to-one relationship, as null when unset; the
+	// UI dereferences relationships.vcs without a guard when it opens a run.
 	relationships := map[string]jsonapi.Relationship{
 		"organization": jsonapi.Link("organization", ws.OrganizationID),
+		"project":      jsonapi.NullLink(),
+		"vcs":          jsonapi.NullLink(),
+		"ssh":          jsonapi.NullLink(),
+		"agent":        jsonapi.NullLink(),
 	}
 	if ws.ProjectID != nil && *ws.ProjectID != "" {
 		relationships["project"] = jsonapi.Link("project", *ws.ProjectID)

@@ -118,6 +118,11 @@ func TestEnvConfigIsNeverCached(t *testing.T) {
 	if values["REACT_APP_CLIENT_ID"] != "terrakube-ui" || values["REACT_APP_AUTHORITY"] != "https://auth.example.com/dex" {
 		t.Fatalf("login settings = %#v", values)
 	}
+	// The API resolves teams from the token's groups claim, which Dex only
+	// emits for the groups scope.
+	if !strings.Contains(values["REACT_APP_SCOPE"], "groups") {
+		t.Fatalf("scope = %q, want the groups scope", values["REACT_APP_SCOPE"])
+	}
 }
 
 func TestNoDirectoryMeansNoHandler(t *testing.T) {

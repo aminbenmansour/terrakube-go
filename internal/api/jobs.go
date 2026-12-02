@@ -1,8 +1,10 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -61,7 +63,7 @@ func (a *API) getJob(w http.ResponseWriter, r *http.Request) {
 		ids := make([]string, 0, len(steps))
 		for _, step := range steps {
 			ids = append(ids, step.ID)
-			included = append(included, stepResource(step))
+			included = append(included, stepResource(step, job.OrganizationID, a.deps.PublicURL))
 		}
 		resource.Relationships["step"] = jsonapi.LinkList("step", ids...)
 	}
@@ -224,7 +226,15 @@ func jobResource(job store.Job) jsonapi.Resource {
 // stepResource is the shape upstream returns inside include=step. Our step rows
 // carry a single log status rather than the delivery bookkeeping, so the
 // delivery fields are the durable default upstream uses.
-func stepResource(step store.Step) jsonapi.Resource {
+// stepResource serializes a step. Upstream keeps a /tfoutput/v1 URL in
+// output, not the log text, and the UI fetches whatever it finds there; a
+// relative URL is resolved against the API origin when PublicURL is unset.
+func stepResource(step store.Step, organizationID, publicURL string) jsonapi.Resource {
+	var output any
+	if step.Output != nil && *step.Output != "" {
+		output = fmt.Sprintf("%s/tfoutput/v1/organization/%s/job/%d/step/%s",
+			strings.TrimRight(publicURL, "/"), organizationID, step.JobID, step.ID)
+	}
 	return jsonapi.Resource{
 		Type: "step",
 		ID:   step.ID,
@@ -233,7 +243,7 @@ func stepResource(step store.Step) jsonapi.Resource {
 			"deliveryState":     "NOT_DURABLE",
 			"deliveryTimestamp": nil,
 			"name":              step.Name,
-			"output":            step.Output,
+			"output":            output,
 			"status":            step.Status,
 			"stepNumber":        step.StepNumber,
 		},

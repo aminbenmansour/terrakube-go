@@ -376,3 +376,19 @@ func TestPatchWorkspaceRelationshipRejectsUnknownAndMismatched(t *testing.T) {
 		t.Fatalf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
 	}
 }
+
+// The UI dereferences relationships.vcs without a guard when it opens a run,
+// so an unset link must still be present as null rather than omitted.
+func TestWorkspaceResourceKeepsUnsetLinksAsNull(t *testing.T) {
+	resource := workspaceResource(store.Workspace{ID: relWorkspace, OrganizationID: relOrgID})
+	for _, name := range []string{"project", "vcs", "ssh", "agent"} {
+		rel, ok := resource.Relationships[name]
+		if !ok {
+			t.Errorf("relationship %q missing", name)
+			continue
+		}
+		if !rel.Null {
+			t.Errorf("relationship %q is not null", name)
+		}
+	}
+}
