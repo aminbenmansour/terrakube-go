@@ -77,9 +77,9 @@ Implemented in M3: `ping`, organization lookup, entitlement-set, capacity,
 workspace list/get/create/update, workspace lock/unlock, project list/create,
 workspace tag bindings, state versions, configuration versions, the run
 lifecycle (including step creation, apply/discard and plan/apply log
-capabilities), executor-driven plan/apply and policy-check reads. The policy
-override flow remains M6 work; `run-events` stays an empty list as upstream
-does, and live logs are served by `/tfoutput/v1`.
+capabilities), executor-driven plan/apply, policy-check reads and output, and
+the policy override action; `run-events` stays an empty list as upstream does,
+and live logs are served by `/tfoutput/v1`.
 
 Tag bindings use `GET`/`PATCH /workspaces/{id}/tag-bindings` for key/value tags
 and `POST /workspaces/{id}/relationships/tags` for legacy key-only tags. Keys
@@ -1040,15 +1040,40 @@ never evaluated and its compliance status stays `UNKNOWN`.
 `GET /runs/{id}/policy-checks` lists the evaluations with upstream's attributes
 (`scope`, `status` as `passed|soft_failed|hard_failed|overridden|errored`,
 `actions.is-overridable`, `permissions.can-override`, `result` counts and
-`status-timestamps`), and `GET /policy-checks/{id}` returns one. `can-override`
-is always `false` until the override flow lands.
+`status-timestamps`), and `GET /policy-checks/{id}` returns one.
+`GET /policy-checks/{id}/output` returns upstream's text/plain summary (passed,
+advisory, soft and hard counts, the override actor and justification, and the
+overall status), answering `200` with "Policy evaluation not found." for an
+unknown id as upstream does. These routes, and the override action, also accept
+the signed-in user's token (Dex, personal or team token), because that is what
+the UI sends; every other TFE route keeps the shared token or an internal
+token. A user token may read a check when it is
+a member of the run's organization or holds a workspace or project grant, as
+upstream's `validateUserViewWorkspace` requires.
+
+`POST /policy-checks/{id}/actions/override` records the override. The caller
+needs a user token (`401` for the shared token, as upstream refuses a principal
+that is not a JWT), must be a member of an `overrideTeam` configured on any
+policy set of the organization or of a team that may manage the workspace
+(`403` otherwise; the instance owner is always allowed), and the check must have
+soft-mandatory violations and no hard ones (`400` otherwise, with upstream's
+text). The body's `justification` defaults to `Overridden via CLI`; the actor is
+the token's email, falling back to its name. The override is stored in
+`policy_override`, the evaluation becomes `PASSED`, and the workspace
+compliance is recomputed from the run's evaluations — upstream leaves the
+workspace `NON_COMPLIANT` until the next evaluation, so this is a deliberate
+extension. Repeating the call returns the recorded override instead of failing
+on the unique `evaluation_id`. The check resource carries an `override`
+relationship, and `include=override` adds the `policy-overrides` resource with
+`overriddenBy`, `overriddenAt` and `justification`.
 
 Deliberate differences from upstream: the executor writes the evaluation
 directly to the database instead of posting it to `/context/v1`, so that endpoint
-(and the UI's `policyEvaluation` context) is still missing; the OPA binary is not
-downloaded or cached per `opa_version` (operators provide `opa` on `PATH` or via
-`TERRAKUBE_EXECUTOR_OPA`); and the drift-evaluation and retention schedulers and
-policy notifications are not implemented.
+(and the UI's `policyEvaluation` context, which the approval dialog reads) is
+still missing; the OPA binary is not downloaded or cached per `opa_version`
+(operators provide `opa` on `PATH` or via `TERRAKUBE_EXECUTOR_OPA`); compliance
+is recomputed when a check is overridden; and the drift-evaluation and retention
+schedulers and policy notifications are not implemented.
 
 `federated` is the Settings > Federated credentials screen: list and create at
 `/federated`, get, patch and delete at `/federated/:id`, and the claim
