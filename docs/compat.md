@@ -1470,7 +1470,12 @@ Implemented so far (`internal/graphql`, backed by gqlgen):
   links work), `/assets/*` immutable, a missing asset a real 404, and
   `/env-config.js` generated from `TERRAKUBE_PUBLIC_URL`,
   `TERRAKUBE_DEX_CLIENT_ID`, `TERRAKUBE_DEX_ISSUER_URL` and the build version
-  with `Cache-Control: no-store`. UI and API share an origin, so no CORS
+  with `Cache-Control: no-store`. `REACT_APP_TERRAKUBE_API_URL` is
+  `<public URL>/api/v1/`, the base the UI's axios clients append resource paths
+  to; the registry stays at the origin (`REACT_APP_REGISTRY_URI`), and
+  `REACT_APP_TERRAKUBE_PUBLIC_URL` is left unset so legacy paths (`/tfstate/v1`,
+  `/remote/tfe/v2`, `/graphql/api/v1`, `/subscriptions`) resolve on the origin
+  the UI is served from. UI and API share an origin, so no CORS
   exception is required. `/api/v1`, `/graphql/api/v1` and `/subscriptions` send
   `Access-Control-Allow-Origin: *` by default, as they always have; set
   `TERRAKUBE_CORS_ORIGINS` to a comma-separated allowlist to restrict browser

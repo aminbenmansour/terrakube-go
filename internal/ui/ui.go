@@ -94,8 +94,10 @@ func exists(name string) bool {
 // envConfig renders the window._env_ object the UI reads at startup. The keys
 // are the upstream ones, so an upstream build works unchanged.
 func envConfig(deps Deps) []byte {
+	// The UI appends resource paths to the API URL, so it is the JSON:API root,
+	// not the origin. The registry is mounted at the origin.
 	values := map[string]string{
-		"REACT_APP_TERRAKUBE_API_URL": deps.PublicURL,
+		"REACT_APP_TERRAKUBE_API_URL": strings.TrimRight(deps.PublicURL, "/") + "/api/v1/",
 		"REACT_APP_CLIENT_ID":         deps.DexClientID,
 		"REACT_APP_AUTHORITY":         deps.DexAuthority,
 		"REACT_APP_REDIRECT_URI":      deps.PublicURL,
