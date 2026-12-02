@@ -91,7 +91,9 @@ func gitSource(job store.Job, ws store.Workspace) (gitConfig, bool) {
 	if job.OverrideSource != nil && *job.OverrideSource != "" && !isConfigurationTarball(*job.OverrideSource) {
 		source = job.OverrideSource
 	}
-	if source == nil || strings.TrimSpace(*source) == "" {
+	// "empty" is the placeholder a CLI-driven workspace is created with; it
+	// means the run's configuration comes from the uploaded tarball.
+	if source == nil || strings.TrimSpace(*source) == "" || strings.TrimSpace(*source) == "empty" {
 		return gitConfig{}, false
 	}
 
