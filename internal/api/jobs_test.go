@@ -178,7 +178,9 @@ func TestJobIncludeReturnsStepsAndWorkspace(t *testing.T) {
 	for _, inc := range doc.Included {
 		switch inc.Type {
 		case "step":
-			step = inc.Attributes["name"] == "Plan" && inc.Attributes["stepNumber"] == float64(1)
+			wantOutput := "/tfoutput/v1/organization/" + jobOrg + "/job/7/step/" + inc.ID
+			step = inc.Attributes["name"] == "Plan" && inc.Attributes["stepNumber"] == float64(1) &&
+				inc.Attributes["output"] == wantOutput
 		case "workspace":
 			workspace = inc.ID == jobWSID
 		}

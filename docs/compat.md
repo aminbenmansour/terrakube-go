@@ -1376,9 +1376,13 @@ running.
 Divergences to keep in mind:
 
 - `step.output` stores log text inline; upstream stores a `/tfoutput/v1/...`
-  URL there. The executor also archives the text under the upstream
-  `tfoutput/...` object key, which `/tfoutput/v1` prefers; the column remains
-  for the TFE log endpoints and rows written before archiving.
+  URL there. The JSON:API step resource presents the upstream URL so the UI
+  can fetch the archived log, while the TFE log endpoints keep reading the
+  inline text. The executor also archives the text under the upstream
+  `tfoutput/...` object key, which `/tfoutput/v1` prefers.
+- A workspace may carry the literal source `empty`, which upstream treats as
+  "no Git source" — the run uses the uploaded configuration tarball. The same
+  rule applies here.
 - The executor has no cost estimation or remote (agent) execution yet; those
   are M6. Policy evaluation is implemented (see the policy section); only the
   OPA binary download/cache, drift evaluation and policy notifications are
