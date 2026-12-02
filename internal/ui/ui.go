@@ -101,7 +101,9 @@ func envConfig(deps Deps) []byte {
 		"REACT_APP_CLIENT_ID":         deps.DexClientID,
 		"REACT_APP_AUTHORITY":         deps.DexAuthority,
 		"REACT_APP_REDIRECT_URI":      deps.PublicURL,
-		"REACT_APP_SCOPE":             "openid profile email",
+		// groups is what the API resolves teams from; without it the user is
+		// authenticated but belongs to nothing.
+		"REACT_APP_SCOPE":             "openid profile email offline_access groups",
 		"REACT_APP_BASE_PATH":         "/",
 		"REACT_APP_REGISTRY_URI":      deps.PublicURL,
 		"REACT_APP_TERRAKUBE_VERSION": version.Get().Version,
