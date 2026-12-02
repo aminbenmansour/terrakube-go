@@ -1,7 +1,7 @@
 # Graph Report - terrakube-go  (2026-12-02)
 
 ## Corpus Check
-- 692 files · ~347,537 words
+- 692 files · ~347,668 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 22 file(s) not represented in the graph (top: .graphql 10, (none) 5, .example 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `db03e831`
+- Built from commit: `b129eb7c`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -913,17 +913,17 @@ Nodes (6): registry, affinity, nodeSelector, replicaCount, resources, toleration
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `API` connect `API` to `writePermissionDenied`, `WriteError`, `registryStub`, `IdentityFromContext`, `net/http.Request`, `Deps`, `api/main.go`, `Link`?**
-  _High betweenness centrality (0.044) - this node is a cross-community bridge._
+- **Why does `Querier` connect `Queries` to `Review Focus`, `Dispatcher`, `Handler`, `time.Time`, `New`, `encryptedStore`, `Variable`, `context.Context`, `newTestAPI`, `Team`, `.EnqueueJob`, `.Query`, `github.com/jackc/pgx/v5/pgtype.Timestamptz`, `WebhookEvent`, `api/main.go`, `stubQuerier`, `registryStub`, `policyStub`, `notificationSendAPI`, `Workspace`, `github.com/jackc/pgx/v5/pgtype.Timestamptz`, `newRegistryStub`, `store.Step`, `github.com/jackc/pgx/v5/pgtype.Timestamptz`, `.QueryRow`, `testing.T`, `Pat`, `federatedStub`, `NewCipher`, `servePolicy`, `Tag`, `NewLayout`, `log/slog.Logger`, `Workspace`, `github.com/aminbenmansour/terrakube-go/internal/rsql.Node`, `.Encrypt`, `TeamToken`, `Deps`, `.CreateProject`, `Backend`, `Action`?**
+  _High betweenness centrality (0.039) - this node is a cross-community bridge._
 - **What connects `TF_HTTP_PASSWORD`, `TF_HTTP_USERNAME`, `TF_IN_AUTOMATION` to the rest of the system?**
   _11 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `net/http.ResponseWriter` be split into smaller, more focused modules?**
   _Cohesion score 0.06388657214345288 - nodes in this community are weakly interconnected._
-- **Why does `Querier` connect `Queries` to `Review Focus`, `Dispatcher`, `Handler`, `time.Time`, `New`, `encryptedStore`, `Variable`, `context.Context`, `newTestAPI`, `Team`, `.EnqueueJob`, `.Query`, `github.com/jackc/pgx/v5/pgtype.Timestamptz`, `WebhookEvent`, `api/main.go`, `stubQuerier`, `registryStub`, `policyStub`, `notificationSendAPI`, `Workspace`, `github.com/jackc/pgx/v5/pgtype.Timestamptz`, `newRegistryStub`, `store.Step`, `github.com/jackc/pgx/v5/pgtype.Timestamptz`, `.QueryRow`, `testing.T`, `Pat`, `federatedStub`, `NewCipher`, `servePolicy`, `Tag`, `NewLayout`, `log/slog.Logger`, `Workspace`, `github.com/aminbenmansour/terrakube-go/internal/rsql.Node`, `.Encrypt`, `TeamToken`, `Deps`, `.CreateProject`, `Backend`, `Action`?**
-  _High betweenness centrality (0.033) - this node is a cross-community bridge._
+- **Why does `API` connect `API` to `writePermissionDenied`, `WriteError`, `registryStub`, `IdentityFromContext`, `net/http.Request`, `Deps`, `api/main.go`, `Link`?**
+  _High betweenness centrality (0.019) - this node is a cross-community bridge._
 - **Should `WriteError` be split into smaller, more focused modules?**
   _Cohesion score 0.057862281603288795 - nodes in this community are weakly interconnected._
-- **Why does `New()` connect `API` to `writePermissionDenied`, `WriteError`, `runTriggerAPI`, `NewLayout`, `Dispatcher`, `IdentityFromContext`, `notificationSendAPI`, `newFixture`, `.server`, `net/http/httptest.ResponseRecorder`, `newTestAPI`, `testing.T`, `Backend`, `net/http.Request`, `upstreamCapture`, `Deps`, `api/main.go`, `Link`?**
-  _High betweenness centrality (0.016) - this node is a cross-community bridge._
+- **Why does `seedPolicyJob()` connect `Backend` to `NewLayout`, `io.Reader`, `context.Context`, `Job`, `testing.T`, `NewCipher`, `Queries`, `api/main.go`?**
+  _High betweenness centrality (0.014) - this node is a cross-community bridge._
 - **Should `Agent Workflows and Compatibility Docs` be split into smaller, more focused modules?**
   _Cohesion score 0.05989110707803993 - nodes in this community are weakly interconnected._

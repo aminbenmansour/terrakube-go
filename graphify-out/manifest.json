@@ -540,9 +540,9 @@
     "semantic_hash": ""
   },
   "docs/compat.md": {
-    "mtime": 1795963738.0956037,
-    "seen": 1796248935.2278023,
-    "ast_hash": "d6c25678077fbc9c0374cbacfa9acc1c",
+    "mtime": 1796249356.0230443,
+    "seen": 1796249376.8987079,
+    "ast_hash": "fc03581a1c488a099464f1091752358b",
     "semantic_hash": ""
   },
   "internal/executor/executor.go": {
@@ -852,15 +852,15 @@
     "semantic_hash": ""
   },
   "internal/ui/ui.go": {
-    "mtime": 1795913248.7100246,
-    "seen": 1795913515.6584818,
-    "ast_hash": "7a62fae4c0c34dcd90d35a31aed8c5df",
+    "mtime": 1796249319.4196985,
+    "seen": 1796249376.896439,
+    "ast_hash": "dafd52448066723325e320aad1679114",
     "semantic_hash": ""
   },
   "internal/ui/ui_test.go": {
-    "mtime": 1795168558.911706,
-    "seen": 1795204353.0446987,
-    "ast_hash": "017a870c02ab7cff06df0efb99464bae",
+    "mtime": 1796249315.866731,
+    "seen": 1796249376.8964424,
+    "ast_hash": "0e880a414b331219fca41c45b2bc0a41",
     "semantic_hash": ""
   },
   "internal/tfoutput/stream_integration_test.go": {
