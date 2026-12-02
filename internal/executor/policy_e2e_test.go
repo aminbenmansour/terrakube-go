@@ -51,15 +51,17 @@ func TestExecutorPolicyGate(t *testing.T) {
 	layout := tfstate.NewLayout("local")
 
 	tests := []struct {
-		name       string
-		attachSet  bool
-		opa        string
-		wantStatus string
-		wantEval   string
-		wantHard   int32
-		wantSoft   int32
-		wantPassed int32
-		compliance string
+		name        string
+		attachSet   bool
+		opa         string
+		wantStatus  string
+		wantEval    string
+		wantHard    int32
+		wantSoft    int32
+		wantPassed  int32
+		compliance  string
+		enforcement string
+		override    bool
 	}{
 		{
 			name:       "no policy set",
@@ -85,6 +87,17 @@ func TestExecutorPolicyGate(t *testing.T) {
 			compliance: "NON_COMPLIANT",
 		},
 		{
+			name:        "soft violation waits for an override",
+			attachSet:   true,
+			opa:         `echo '{"result":[{"expressions":[{"value":{"soft_mandatory":[{"rule_id":"naming","msg":"name too short"}]}}]}]}'`,
+			wantStatus:  "waitingApproval",
+			wantEval:    "WAITING_APPROVAL",
+			wantSoft:    1,
+			compliance:  "NON_COMPLIANT",
+			enforcement: "SOFT_MANDATORY",
+			override:    true,
+		},
+		{
 			name:       "engine failure fails closed",
 			attachSet:  true,
 			opa:        `echo "opa exploded" >&2; exit 1`,
@@ -97,7 +110,7 @@ func TestExecutorPolicyGate(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			job, orgID, wsID := seedPolicyJob(t, ctx, st, backend, layout, test.attachSet)
+			job, orgID, wsID := seedPolicyJob(t, ctx, st, backend, layout, test.attachSet, test.enforcement)
 
 			deps := Deps{
 				Store:     st,
@@ -164,6 +177,48 @@ func TestExecutorPolicyGate(t *testing.T) {
 				t.Errorf("guard blocked = %v for job status %q", blocked, final.Status)
 			}
 
+			if test.override {
+				// The override handler makes exactly these calls: record it, mark
+				// the evaluation passed, then recompute compliance.
+				if _, err := st.CreatePolicyOverride(ctx, store.CreatePolicyOverrideParams{
+					ID:            uuid.NewString(),
+					EvaluationID:  evaluations[0].ID,
+					OverriddenBy:  "ops@example.com",
+					Justification: "planned migration",
+				}); err != nil {
+					t.Fatalf("create override: %v", err)
+				}
+				if _, err := st.SetPolicyEvaluationStatus(ctx, store.SetPolicyEvaluationStatusParams{
+					ID:     evaluations[0].ID,
+					Status: "PASSED",
+				}); err != nil {
+					t.Fatalf("mark evaluation passed: %v", err)
+				}
+				overridden, err := st.ListPolicyEvaluationsByJob(ctx, job.ID)
+				if err != nil {
+					t.Fatalf("list overridden evaluations: %v", err)
+				}
+				if overridden[0].OverrideID == nil || overridden[0].Status != "PASSED" {
+					t.Fatalf("evaluation after override = %+v", overridden[0])
+				}
+				if reason := policy.BlockingReason(overridden); reason != "" {
+					t.Fatalf("the overridden run is still blocked: %s", reason)
+				}
+				record, err := st.GetPolicyOverrideByEvaluation(ctx, evaluations[0].ID)
+				if err != nil || record.OverriddenBy != "ops@example.com" || record.Justification != "planned migration" {
+					t.Fatalf("override = %+v/%v", record, err)
+				}
+				if err := st.UpdateWorkspacePolicyCompliance(ctx, store.UpdateWorkspacePolicyComplianceParams{
+					ID:                     wsID,
+					PolicyComplianceStatus: "COMPLIANT",
+				}); err != nil {
+					t.Fatalf("update compliance: %v", err)
+				}
+				if ws, err = st.GetWorkspace(ctx, wsID); err != nil || ws.PolicyComplianceStatus != "COMPLIANT" {
+					t.Fatalf("compliance after override = %q/%v", ws.PolicyComplianceStatus, err)
+				}
+			}
+
 			if test.wantStatus == "waitingApproval" {
 				step, err := st.GetStepByJobAndNumber(ctx, store.GetStepByJobAndNumberParams{
 					JobID:      job.ID,
@@ -184,7 +239,7 @@ func TestExecutorPolicyGate(t *testing.T) {
 	}
 }
 
-func seedPolicyJob(t *testing.T, ctx context.Context, st *store.Queries, backend storage.Backend, layout tfstate.Layout, attachSet bool) (store.Job, string, string) {
+func seedPolicyJob(t *testing.T, ctx context.Context, st *store.Queries, backend storage.Backend, layout tfstate.Layout, attachSet bool, enforcement string) (store.Job, string, string) {
 	t.Helper()
 
 	orgID := uuid.NewString()
@@ -215,11 +270,14 @@ func seedPolicyJob(t *testing.T, ctx context.Context, st *store.Queries, backend
 	}
 
 	if attachSet {
+		if enforcement == "" {
+			enforcement = "HARD_MANDATORY"
+		}
 		setID := uuid.NewString()
 		if _, err := st.CreatePolicySet(ctx, store.CreatePolicySetParams{
 			ID:               setID,
 			Name:             "policy-e2e",
-			EnforcementLevel: "HARD_MANDATORY",
+			EnforcementLevel: enforcement,
 			OrganizationID:   orgID,
 		}); err != nil {
 			t.Fatalf("create policy set: %v", err)
