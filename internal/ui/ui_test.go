@@ -107,8 +107,13 @@ func TestEnvConfigIsNeverCached(t *testing.T) {
 	if err := json.Unmarshal([]byte(strings.TrimSuffix(strings.TrimPrefix(body, prefix), suffix)), &values); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if values["REACT_APP_TERRAKUBE_API_URL"] != "https://terrakube.example.com" {
+	// The UI's axios clients append resource paths to this value, so it must be
+	// the JSON:API root; the registry is mounted at the origin.
+	if values["REACT_APP_TERRAKUBE_API_URL"] != "https://terrakube.example.com/api/v1/" {
 		t.Fatalf("API URL = %q", values["REACT_APP_TERRAKUBE_API_URL"])
+	}
+	if values["REACT_APP_REGISTRY_URI"] != "https://terrakube.example.com" {
+		t.Fatalf("registry URI = %q", values["REACT_APP_REGISTRY_URI"])
 	}
 	if values["REACT_APP_CLIENT_ID"] != "terrakube-ui" || values["REACT_APP_AUTHORITY"] != "https://auth.example.com/dex" {
 		t.Fatalf("login settings = %#v", values)
