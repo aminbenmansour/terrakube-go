@@ -39,9 +39,13 @@ type Deps struct {
 	UploadTicketSecret string
 	LogTokenSecret     string
 	InternalAuth       *internalauth.Validator
-	DexClientID        string
-	DexIssuerURL       string
-	TerraformLogin     bool
+	// Verifiers authenticate user tokens (Dex, personal and team tokens) for
+	// the policy-check routes, which the UI calls with the caller's own token.
+	Verifiers      []internalauth.Verifier
+	AdminGroup     string
+	DexClientID    string
+	DexIssuerURL   string
+	TerraformLogin bool
 }
 
 // API holds the TFE handlers.
@@ -110,17 +114,26 @@ func New(deps Deps) http.Handler {
 		r.Post("/runs", a.createRun)
 		r.Get("/runs/{runID}", a.getRun)
 		r.Get("/runs/{runID}/run-events", a.getRunEvents)
-		r.Get("/runs/{runID}/policy-checks", a.getRunPolicyChecks)
 		r.Post("/runs/{runID}/actions/apply", a.applyRun)
 		r.Post("/runs/{runID}/actions/discard", a.discardRun)
 		r.Get("/workspaces/{workspaceID}/runs", a.listWorkspaceRuns)
 		r.Get("/organizations/{organizationName}/runs/queue", a.getRunQueue)
 		r.Get("/plans/{planID}", a.getPlan)
 		r.Get("/applies/{applyID}", a.getApply)
-		r.Get("/policy-checks/{checkID}", a.getPolicyCheck)
 
 		r.Get("/organizations/{organizationName}/projects", a.listProjects)
 		r.Post("/organizations/{organizationName}/projects", a.createProject)
+	})
+
+	// The UI reads and overrides policy checks with the signed-in user's token,
+	// as upstream's RemoteTfeController does, so these routes accept user
+	// tokens and do their own workspace authorization.
+	r.Group(func(r chi.Router) {
+		r.Use(a.authenticatePolicy)
+		r.Get("/runs/{runID}/policy-checks", a.getRunPolicyChecks)
+		r.Get("/policy-checks/{checkID}", a.getPolicyCheck)
+		r.Get("/policy-checks/{checkID}/output", a.getPolicyCheckOutput)
+		r.Post("/policy-checks/{checkID}/actions/override", a.overridePolicyCheck)
 	})
 
 	return r
@@ -141,7 +154,17 @@ func capabilitySecret(configured, authToken string) (string, bool) {
 }
 
 func (a *API) authenticate(next http.Handler) http.Handler {
-	if a.deps.AuthToken == "" && a.deps.InternalAuth == nil {
+	return a.authenticateWith(next, false)
+}
+
+// authenticatePolicy additionally accepts the caller's own token, which is
+// what the UI sends to the policy-check routes.
+func (a *API) authenticatePolicy(next http.Handler) http.Handler {
+	return a.authenticateWith(next, true)
+}
+
+func (a *API) authenticateWith(next http.Handler, allowUsers bool) http.Handler {
+	if a.deps.AuthToken == "" && a.deps.InternalAuth == nil && !(allowUsers && len(a.deps.Verifiers) > 0) {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -166,6 +189,13 @@ func (a *API) authenticate(next http.Handler) http.Handler {
 					return
 				}
 				next.ServeHTTP(w, r.WithContext(internalauth.WithClaims(r.Context(), claims)))
+				return
+			}
+		}
+
+		if allowUsers && len(a.deps.Verifiers) > 0 {
+			if identity, ok := internalauth.Authenticate(r.Context(), r.Header.Get("Authorization"), "", a.deps.Verifiers...); ok {
+				next.ServeHTTP(w, r.WithContext(internalauth.WithIdentity(r.Context(), identity)))
 				return
 			}
 		}
