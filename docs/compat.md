@@ -1071,12 +1071,18 @@ relationship, and `include=override` adds the `policy-overrides` resource with
 `overriddenBy`, `overriddenAt` and `justification`.
 
 Deliberate differences from upstream: the executor writes the evaluation
-directly to the database instead of posting it to `/context/v1`, so that endpoint
-(and the UI's `policyEvaluation` context, which the approval dialog reads) is
-still missing; the OPA binary is not downloaded or cached per `opa_version`
-(operators provide `opa` on `PATH` or via `TERRAKUBE_EXECUTOR_OPA`); compliance
-is recomputed when a check is overridden; and the drift-evaluation and retention
-schedulers and policy notifications are not implemented.
+directly to the database instead of posting it to `/context/v1`, and
+`GET /context/v1/{jobId}` derives the `policyEvaluation` document (the approval
+dialog and the run page read it) from those rows. A job with no stored
+evaluation answers upstream's PENDING body; the run's latest evaluation is the
+one returned. Reads use the same organization or workspace access as job logs
+and accept the signed-in user's token, the shared token and the executor's
+internal token. The context write endpoints, the structured-output fields
+(plan/apply output, `terraformOutputs`, `terrakubeUI`) and the context SSE
+stream are not served. The OPA binary is not downloaded or cached per
+`opa_version` (operators provide `opa` on `PATH` or via `TERRAKUBE_EXECUTOR_OPA`);
+compliance is recomputed when a check is overridden; and the drift-evaluation
+and retention schedulers and policy notifications are not implemented.
 
 `federated` is the Settings > Federated credentials screen: list and create at
 `/federated`, get, patch and delete at `/federated/:id`, and the claim
@@ -1258,7 +1264,8 @@ never returned or logged.
 - `internal/executor/*_test.go` cover tarball extraction and traversal safety,
   variable/source parsing, log line splitting and state history archiving.
 - `internal/tfoutput/handler_test.go` covers archived logs, scoping, auth,
-  resume IDs and SSE framing.
+  resume IDs and SSE framing; `context_test.go` covers the policy evaluation
+  read, the pending body and access checks.
 - `scripts/tfe-smoke.sh` exercises the real API for discovery, workspaces, tags,
   state, configuration versions, runs, locking and projects.
 - `scripts/executor-e2e.sh` (also `make executor-e2e`) drives a real OpenTofu

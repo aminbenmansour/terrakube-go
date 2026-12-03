@@ -26,6 +26,11 @@ type stubQuerier struct {
 	organizationIDs []string
 	workspace       store.Workspace
 	teams           []store.Team
+	evaluations     []store.ListPolicyEvaluationsByJobRow
+}
+
+func (s *stubQuerier) ListPolicyEvaluationsByJob(context.Context, int64) ([]store.ListPolicyEvaluationsByJobRow, error) {
+	return s.evaluations, nil
 }
 
 func (s *stubQuerier) ListOrganizationIDsByGroupNames(context.Context, []string) ([]string, error) {
