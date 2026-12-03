@@ -278,7 +278,7 @@ func run() error {
 	handler.Mount("/subscriptions", cors(graphqlapi.NewSubscriptions(graphqlDeps)))
 	handler.Get("/.well-known/terraform.json", tfe.Discovery(tfeDeps))
 	handler.Mount("/remote/tfe/v2", tfe.New(tfeDeps))
-	handler.Mount("/tfoutput/v1", tfoutput.New(tfoutput.Deps{
+	jobOutputDeps := tfoutput.Deps{
 		Store:        querier,
 		Queue:        q,
 		Storage:      storeBackend,
@@ -288,7 +288,9 @@ func run() error {
 		InternalAuth: internalAuth,
 		Verifiers:    verifiers,
 		AdminGroup:   cfg.AdminGroup,
-	}))
+	}
+	handler.Mount("/tfoutput/v1", tfoutput.New(jobOutputDeps))
+	handler.Mount("/context/v1", tfoutput.NewContext(jobOutputDeps))
 	handler.Mount("/tfstate/v1", tfstate.New(tfstate.Deps{
 		Store:             querier,
 		Storage:           storeBackend,
