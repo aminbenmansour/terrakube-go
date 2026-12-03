@@ -540,9 +540,9 @@
     "semantic_hash": ""
   },
   "docs/compat.md": {
-    "mtime": 1796339326.5752637,
-    "seen": 1796339439.6699684,
-    "ast_hash": "7e81b508dbbaff8a386ceda457d317db",
+    "mtime": 1796339710.1344678,
+    "seen": 1796339813.8960295,
+    "ast_hash": "c6143d5c462ad34a81446291db104a50",
     "semantic_hash": ""
   },
   "internal/executor/executor.go": {
@@ -2970,27 +2970,27 @@
     "semantic_hash": ""
   },
   "internal/api/vcs_discovery.go": {
-    "mtime": 1795797692.8710961,
-    "seen": 1795799944.4519882,
-    "ast_hash": "73236a66dc11f4df2472fc82cd768485",
+    "mtime": 1796339700.220585,
+    "seen": 1796339813.8837948,
+    "ast_hash": "cde6e02ac698bab1d7f111ffc45121b3",
     "semantic_hash": ""
   },
   "internal/api/vcs_discovery_test.go": {
-    "mtime": 1795797692.8711464,
-    "seen": 1795799944.4519901,
-    "ast_hash": "8c2e27334f3f0e12be95dfbf981cfde9",
+    "mtime": 1796339777.5620236,
+    "seen": 1796339813.8837976,
+    "ast_hash": "8ca6375f983010dfe8b93c3fc8cbdc63",
     "semantic_hash": ""
   },
   "internal/vcs/github.go": {
-    "mtime": 1795793744.4936316,
-    "seen": 1795794399.9809444,
-    "ast_hash": "c37ede369959c9deebc345c03fde4a36",
+    "mtime": 1796339700.2210577,
+    "seen": 1796339813.8930762,
+    "ast_hash": "7d5044a18281151e6892846809fce85b",
     "semantic_hash": ""
   },
   "internal/vcs/github_test.go": {
-    "mtime": 1795797692.8714728,
-    "seen": 1795799944.4543653,
-    "ast_hash": "de4e3df6e2da724f51533ffae09a2766",
+    "mtime": 1796339700.2212067,
+    "seen": 1796339813.8930876,
+    "ast_hash": "4eeb37ebcfe50e2f981bd8ebf9bcbe2f",
     "semantic_hash": ""
   },
   "internal/vcs/gitlab.go": {
@@ -3006,9 +3006,9 @@
     "semantic_hash": ""
   },
   "internal/vcs/vcs.go": {
-    "mtime": 1795797692.871616,
-    "seen": 1795799944.454383,
-    "ast_hash": "72629c9f4d0cd63586baba56e8fb88ea",
+    "mtime": 1796339700.2214653,
+    "seen": 1796339813.8932438,
+    "ast_hash": "ed1b86eecd4f7e13149982be63415a49",
     "semantic_hash": ""
   },
   "internal/vcs/vcs_test.go": {
@@ -3048,9 +3048,9 @@
     "semantic_hash": ""
   },
   "internal/api/webhook_write.go": {
-    "mtime": 1795959101.8158422,
-    "seen": 1795963006.3538814,
-    "ast_hash": "92dc5d1bfb96f7f29b02d4b6e6c54b07",
+    "mtime": 1796339700.2208505,
+    "seen": 1796339813.8838718,
+    "ast_hash": "5b0a54b26c7ef1b0f530de43a579af78",
     "semantic_hash": ""
   },
   "internal/api/webhook_write_test.go": {
@@ -3720,8 +3720,8 @@
     "semantic_hash": ""
   },
   "internal/api/registry_protocol.go": {
-    "mtime": 1796339278.6934988,
-    "seen": 1796339439.6572487,
+    "mtime": 1796339700.1154447,
+    "seen": 1796339813.883121,
     "ast_hash": "ef008d9cfe5fbb24430de3c4d26729f1",
     "semantic_hash": ""
   },
@@ -4194,39 +4194,51 @@
     "semantic_hash": ""
   },
   "internal/api/registry_inspect.go": {
-    "mtime": 1796339276.30649,
-    "seen": 1796339439.657239,
+    "mtime": 1796339700.1150231,
+    "seen": 1796339813.8831127,
     "ast_hash": "f9dc280ddb8f3bef7e6f85a86acbc2d4",
     "semantic_hash": ""
   },
   "internal/api/registry_inspect_test.go": {
-    "mtime": 1796339297.5385692,
-    "seen": 1796339439.6572444,
+    "mtime": 1796339700.1151297,
+    "seen": 1796339813.8831177,
     "ast_hash": "2c8e843d6fbc3ade8e43f19f579c6a65",
     "semantic_hash": ""
   },
   "internal/registry/hcl.go": {
-    "mtime": 1796339231.023273,
-    "seen": 1796339439.6625087,
+    "mtime": 1796339700.11566,
+    "seen": 1796339813.8881416,
     "ast_hash": "33473abbd28ce93d9cdafe640d7f6095",
     "semantic_hash": ""
   },
   "internal/registry/hcl_test.go": {
-    "mtime": 1796339252.0963995,
-    "seen": 1796339439.6625125,
+    "mtime": 1796339700.115805,
+    "seen": 1796339813.8881452,
     "ast_hash": "cb8155f490852ae0a48c0eced041cc4b",
     "semantic_hash": ""
   },
   "internal/registry/inspect.go": {
-    "mtime": 1796339264.804447,
-    "seen": 1796339439.6625154,
+    "mtime": 1796339700.1159277,
+    "seen": 1796339813.8881478,
     "ast_hash": "aec82f47a4f36e1162f787d3e3920141",
     "semantic_hash": ""
   },
   "internal/registry/inspect_test.go": {
-    "mtime": 1796339248.9873881,
-    "seen": 1796339439.6625175,
+    "mtime": 1796339700.1160448,
+    "seen": 1796339813.88815,
     "ast_hash": "f0de9c15becd9bcea199fcf759d368ed",
+    "semantic_hash": ""
+  },
+  "internal/vcs/github_app.go": {
+    "mtime": 1796339700.234394,
+    "seen": 1796339813.8930805,
+    "ast_hash": "34cf932caf07b11f98d9a537d31ea63f",
+    "semantic_hash": ""
+  },
+  "internal/vcs/github_app_test.go": {
+    "mtime": 1796339700.234394,
+    "seen": 1796339813.8930845,
+    "ast_hash": "a3ef49e7697e899050e3adde4fa03746",
     "semantic_hash": ""
   },
   "e2e/ui/package-lock.json": {
