@@ -1251,8 +1251,23 @@ unreachable host) with the provider's message, where upstream logs and answers
 `500` or an empty list. `BITBUCKET`, `AZURE_DEVOPS`, `AZURE_SP_MI` and `PUBLIC`
 answer `422` with a message (upstream answers `422` with an empty page), so the
 wizard falls back to entering the repository URL by hand.
-`GITHUB_APP` connections (a private key and no access token) answer `501`:
-installation-token exchange is not implemented yet. A stored `apiUrl` is
+
+A `GITHUB` connection with a private key and no access token is a GitHub App:
+the stored client id is the App id and the private key signs a new RS256 app JWT
+for every call (issued a minute ago, valid for nine minutes). Groups are the
+App's installations (`GET /app/installations`, id and account login), pages are
+read through the installation token (`POST
+/app/installations/{id}/access_tokens`, then `GET /installation/repositories`),
+and the installation endpoint has no server-side search, so one provider page
+is filtered by name and `hasMore` follows whether that page was full. Branches
+and webhooks resolve the repository's installation (`GET
+/repos/{owner}/{repo}/installation`) before using its token. `POST
+/vcs/v1/:vcsId/test` answers `Connected as <app slug> (GitHub App)`. A missing
+App id, a non-PEM key or a non-RSA key answers `422`. Installation tokens are
+minted per call rather than cached in a `github_app_token` table refreshed by a
+scheduler as upstream does.
+
+A stored `apiUrl` is
 checked before any provider request: a non-`http(s)` scheme or an address that
 resolves to loopback, link-local (cloud metadata), CGNAT or another reserved
 range answers `422` instead of issuing the request. Private RFC 1918 and IPv6

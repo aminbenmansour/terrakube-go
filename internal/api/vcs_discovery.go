@@ -121,6 +121,7 @@ func (a *API) discoveryConnection(ctx context.Context) vcsprovider.Connection {
 	provider := ctx.Value(vcsProviderKey{}).(store.Vc)
 	return vcsprovider.Connection{
 		Type:           provider.VcsType,
+		ClientID:       strValue(provider.ClientID),
 		APIURL:         strValue(provider.ApiUrl),
 		AccessToken:    strValue(provider.AccessToken),
 		PrivateKey:     strValue(provider.PrivateKey),

@@ -2,9 +2,15 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/aminbenmansour/terrakube-go/internal/auth"
@@ -151,6 +157,65 @@ func TestVCSDiscoveryTestConnection(t *testing.T) {
 	}](t, rec)
 	if !connection.OK || connection.Message != "Connected as octocat" {
 		t.Fatalf("test = %+v", connection)
+	}
+}
+
+// TestVCSDiscoveryGitHubAppUsesTheStoredAppID proves the client id column
+// reaches the provider, which signs the app JWT with it.
+func TestVCSDiscoveryGitHubAppUsesTheStoredAppID(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+	encoded, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatalf("marshal key: %v", err)
+	}
+	keyPEM := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: encoded}))
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/app/installations" {
+			http.NotFound(w, r)
+			return
+		}
+		token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		parts := strings.Split(token, ".")
+		if len(parts) != 3 {
+			t.Errorf("authorization is not a JWT: %q", token)
+			http.Error(w, "bad token", http.StatusUnauthorized)
+			return
+		}
+		payload, _ := base64.RawURLEncoding.DecodeString(parts[1])
+		var claims struct {
+			Issuer string `json:"iss"`
+		}
+		_ = json.Unmarshal(payload, &claims)
+		if claims.Issuer != "42" {
+			t.Errorf("iss = %q, want the stored client id", claims.Issuer)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"id":123,"account":{"login":"my-app-org"}}]`))
+	}))
+	t.Cleanup(server.Close)
+
+	q := &discoveryStub{stubQuerier: &stubQuerier{
+		org: store.Organization{ID: vcsOrgID},
+		vcs: []store.Vc{{
+			ID: vcsDiscoveryID, OrganizationID: vcsOrgID, Name: "app", VcsType: "GITHUB",
+			ApiUrl: strPtr(server.URL), PrivateKey: strPtr(keyPEM), ClientID: strPtr("42"),
+			ConnectionType: strPtr("STANDALONE"),
+		}},
+	}}
+	h := NewVCS(Deps{Store: q, VCSAllowLocal: true})
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/"+vcsDiscoveryID+"/groups", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d; body = %s", rec.Code, rec.Body.String())
+	}
+	groups := decodeBody[[]discoveryGroup](t, rec)
+	if len(groups) != 1 || groups[0].ID != "123" || groups[0].Name != "my-app-org" {
+		t.Fatalf("groups = %+v", groups)
 	}
 }
 
