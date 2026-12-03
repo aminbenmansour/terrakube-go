@@ -143,7 +143,7 @@ func TestGitHubConnectionsWithoutAToken(t *testing.T) {
 		status     int
 	}{
 		{"no token", Connection{AllowLocal: true, Type: TypeGitHub, APIURL: "https://api.github.com"}, http.StatusBadRequest},
-		{"app", Connection{AllowLocal: true, Type: TypeGitHub, APIURL: "https://api.github.com", PrivateKey: "pem"}, http.StatusNotImplemented},
+		{"app", Connection{AllowLocal: true, Type: TypeGitHub, APIURL: "https://api.github.com", PrivateKey: "pem"}, http.StatusUnprocessableEntity},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {

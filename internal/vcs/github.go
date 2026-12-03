@@ -18,6 +18,10 @@ type github struct {
 }
 
 func (g *github) headers() http.Header {
+	return githubHeaders()
+}
+
+func githubHeaders() http.Header {
 	header := http.Header{}
 	header.Set("Accept", "application/vnd.github+json")
 	header.Set("X-GitHub-Api-Version", "2022-11-28")

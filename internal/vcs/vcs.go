@@ -69,7 +69,11 @@ type BranchPage struct {
 // Connection is what discovery needs from a stored VCS record. The store
 // decrypts Token and PrivateKey before they reach this package.
 type Connection struct {
-	Type           string
+	Type string
+	// ClientID is the GitHub App id for a GITHUB connection that has a private
+	// key and no access token; upstream stores the App id in the client id
+	// column.
+	ClientID       string
 	APIURL         string
 	AccessToken    string
 	PrivateKey     string
@@ -157,8 +161,7 @@ func providerFor(connection Connection) (provider, error) {
 	case TypeGitHub:
 		if strings.TrimSpace(connection.AccessToken) == "" {
 			if strings.TrimSpace(connection.PrivateKey) != "" {
-				return nil, failed(http.StatusNotImplemented,
-					"GitHub App connections need an installation token, which is not implemented yet")
+				return newGitHubApp(base, connection)
 			}
 			return nil, failed(http.StatusBadRequest,
 				"This GitHub connection has no access token; connect it with OAuth or store a token")

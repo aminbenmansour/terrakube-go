@@ -545,6 +545,7 @@ func (a *API) webhookConnection(ctx context.Context, ws store.Workspace) (vcspro
 	}
 	return vcsprovider.Connection{
 		Type:           provider.VcsType,
+		ClientID:       strValue(provider.ClientID),
 		APIURL:         strValue(provider.ApiUrl),
 		AccessToken:    strValue(provider.AccessToken),
 		PrivateKey:     strValue(provider.PrivateKey),
