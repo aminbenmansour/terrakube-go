@@ -42,6 +42,7 @@ func NewRegistry(deps Deps) http.Handler {
 	r.Use(httpapi.CORS(deps.CORSOrigins))
 	r.With(a.authenticate).Get("/{organization}/{module}/{provider}/versions", a.registryModuleVersions)
 	r.With(a.authenticate).Get("/{organization}/{module}/{provider}/{version}/download", a.registryModuleDownload)
+	r.With(a.authenticate).Get("/{organization}/{module}/{provider}/{version}/details", a.registryModuleDetails)
 	r.With(a.optionalTicketAuth).Get("/download/{organization}/{module}/{provider}/{version}/module.zip", a.registryModuleZip)
 	r.With(a.optionalTicketAuth).Head("/download/{organization}/{module}/{provider}/{version}/module.zip", a.registryModuleZip)
 	return r

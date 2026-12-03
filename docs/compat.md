@@ -948,13 +948,25 @@ The module registry protocol is served by the API at
   is accepted without a bearer token, because Terraform does not forward the
   registry credential to `X-Terraform-Get`. Without the secret the archive
   endpoint requires the bearer token.
+- `GET /{organization}/{module}/{provider}/{version}/details?submodule=` reads
+  the version archive and returns the detail page upstream's
+  `ModuleInspectorService` builds: `submodules`, `variables`
+  (`name`, raw `type` and `defaultValue`, unquoted `description`),
+  `outputs` (`name`, unquoted `description`), `resources` (`type`, `name`), and
+  `readme` (null when absent). The root module reads only its top-level `.tf`
+  files; a submodule reads everything under `modules/<name>/`. Submodule names
+  are sorted, only `modules/<name>/` entries count, and `.`/`..` segments are
+  not submodules. Unknown modules, versions and submodules answer `404`; an
+  archive whose extracted HCL or README exceeds 4 MiB per file or 32 MiB total
+  answers `422`. The response is `Cache-Control: no-cache, private` with
+  `Vary: Authorization`.
 - The UI reads `REACT_APP_REGISTRY_URI` as the API's public URL, so its module
   details call reaches `/terraform/modules/v1/...`.
 
 Divergences: the archive is built in the API process rather than the separate
-registry service, and the module `/details` inspector is not implemented yet.
-An invalid version path answers `404` here; upstream's unchecked
-`IllegalArgumentException` answers `500`.
+registry service, and the inspector reads the archive from object storage on
+each request instead of upstream's Redis cache. An invalid version path answers
+`404` here; upstream's unchecked `IllegalArgumentException` answers `500`.
 
 The provider registry protocol is served by the API at
 `/terraform/providers/v1`, matching upstream's `ProviderWebServiceImpl`:
@@ -1266,6 +1278,10 @@ never returned or logged.
 - `internal/tfoutput/handler_test.go` covers archived logs, scoping, auth,
   resume IDs and SSE framing; `context_test.go` covers the policy evaluation
   read, the pending body and access checks.
+- `internal/registry/hcl_test.go` and `inspect_test.go` cover the module
+  details scanner (templates, heredocs, escapes, nesting) and archive
+  inspection (submodules, README, size limits); `internal/api/registry_inspect_test.go`
+  drives the endpoint from a real git tag.
 - `scripts/tfe-smoke.sh` exercises the real API for discovery, workspaces, tags,
   state, configuration versions, runs, locking and projects.
 - `scripts/executor-e2e.sh` (also `make executor-e2e`) drives a real OpenTofu
