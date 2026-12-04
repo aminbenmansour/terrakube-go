@@ -6,6 +6,8 @@ package store
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Querier interface {
@@ -219,6 +221,8 @@ type Querier interface {
 	ListOrganizationIDsByGroupNames(ctx context.Context, names []string) ([]string, error)
 	ListPatsByCreator(ctx context.Context, createdBy *string) ([]Pat, error)
 	ListPolicyAttachments(ctx context.Context, policySetID string) ([]PolicyAttachment, error)
+	// The violations JSON archive goes with its evaluation row.
+	ListPolicyEvaluationStorageURIs(ctx context.Context, createdDate pgtype.Timestamptz) ([]*string, error)
 	ListPolicyEvaluationsByJob(ctx context.Context, jobID int64) ([]ListPolicyEvaluationsByJobRow, error)
 	ListPolicyExemptionsByOrganization(ctx context.Context, organizationID string) ([]PolicyExemption, error)
 	ListPolicyExemptionsByPolicySet(ctx context.Context, policySetID string) ([]PolicyExemption, error)
@@ -260,6 +264,14 @@ type Querier interface {
 	ListWorkspacesByOrganization(ctx context.Context, organizationID string) ([]Workspace, error)
 	ListWorkspacesByProject(ctx context.Context, projectID *string) ([]Workspace, error)
 	NotificationOutboxExistsForWorkspace(ctx context.Context, arg NotificationOutboxExistsForWorkspaceParams) (bool, error)
+	// Retention sweeps for bookkeeping tables that would otherwise grow forever.
+	// The API's leader runs them daily, mirroring upstream's notification outbox,
+	// run trigger event and policy evaluation retention jobs. A row is only pruned
+	// once it is terminal and older than the cutoff.
+	PruneNotificationOutbox(ctx context.Context, createdDate pgtype.Timestamptz) (int64, error)
+	// policy_override cascades from policy_evaluation.
+	PrunePolicyEvaluations(ctx context.Context, createdDate pgtype.Timestamptz) (int64, error)
+	PruneRunTriggerEvents(ctx context.Context, createdDate pgtype.Timestamptz) (int64, error)
 	PruneWebhookDeliveries(ctx context.Context) error
 	RearmNotificationOutbox(ctx context.Context, id string) (int64, error)
 	ReclaimStuckNotificationOutbox(ctx context.Context, arg ReclaimStuckNotificationOutboxParams) (int64, error)
