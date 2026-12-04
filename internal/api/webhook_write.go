@@ -140,13 +140,7 @@ func (a *API) updateWebhook(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if webhook.MigratedV2 {
-		// The shared repository hook owns the registration; drop the old
-		// per-workspace hook so the two never deliver twice.
-		if webhook, ok = a.dropWorkspaceHook(w, r, webhook); !ok {
-			return
-		}
-	} else if webhook, ok = a.refreshWebhook(w, r, webhook); !ok {
+	if webhook, ok = a.refreshWebhook(w, r, webhook); !ok {
 		return
 	}
 	jsonapi.WriteResource(w, http.StatusOK, webhookResource(webhook), jsonapi.ParseFieldsets(r))
@@ -197,7 +191,10 @@ func (a *API) deleteWebhook(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !webhook.MigratedV2 {
+	repositoryURL := ""
+	if webhook.MigratedV2 {
+		repositoryURL = a.repoURLForWebhook(r.Context(), webhook)
+	} else {
 		if _, ok := a.dropWorkspaceHook(w, r, webhook); !ok {
 			return
 		}
@@ -207,6 +204,9 @@ func (a *API) deleteWebhook(w http.ResponseWriter, r *http.Request) {
 			a.internalError(w, "delete webhook", err)
 		}
 		return
+	}
+	if repositoryURL != "" {
+		a.cleanupSharedWebhook(r.Context(), repositoryURL)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -459,7 +459,14 @@ func (a *API) refreshWebhook(w http.ResponseWriter, r *http.Request, webhook sto
 
 func (a *API) syncWebhook(ctx context.Context, webhook store.Webhook) (store.Webhook, error) {
 	if webhook.MigratedV2 {
-		return a.dropWorkspaceHookContext(ctx, webhook)
+		if strValue(webhook.RemoteHookID) != "" {
+			updated, err := a.dropWorkspaceHookContext(ctx, webhook)
+			if err != nil {
+				return store.Webhook{}, err
+			}
+			webhook = updated
+		}
+		return a.syncSharedWebhook(ctx, webhook)
 	}
 	events, err := a.deps.Store.ListWebhookEvents(ctx, webhook.ID)
 	if err != nil {
