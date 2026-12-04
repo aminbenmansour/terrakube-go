@@ -77,6 +77,10 @@ type Config struct {
 	// Off by default so a connection cannot reach cloud metadata or a service
 	// on the API host; development stacks with a local provider set it.
 	VCSAllowLocal bool
+	// RunTriggerDispatch starts the worker that turns a completed run into
+	// downstream runs. Off stops new dependent runs without touching the
+	// configured edges; upstream's io.terrakube.run-trigger.event-worker-enabled.
+	RunTriggerDispatch bool
 	// MetricsToken guards /metrics. Empty leaves the endpoint disabled.
 	MetricsToken string
 	// OTLPEndpoint is the OTLP/HTTP collector URL for traces. Empty disables
@@ -162,6 +166,7 @@ func Load() (Config, error) {
 		RateLimit:                 int(envInt64([]string{"TERRAKUBE_RATE_LIMIT"}, 0)),
 		RateBurst:                 int(envInt64([]string{"TERRAKUBE_RATE_BURST"}, 0)),
 		VCSAllowLocal:             envBool("TERRAKUBE_VCS_ALLOW_LOCAL", false),
+		RunTriggerDispatch:        envBool("TERRAKUBE_RUN_TRIGGER_DISPATCH_ENABLED", true),
 		MetricsToken:              env("TERRAKUBE_METRICS_TOKEN", ""),
 		OTLPEndpoint:              envFirst([]string{"TERRAKUBE_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_ENDPOINT"}, ""),
 		HTTPAddr:                  env("TERRAKUBE_HTTP_ADDR", ":8080"),

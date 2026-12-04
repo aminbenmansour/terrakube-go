@@ -1227,7 +1227,11 @@ organization, is skipped with a warning. Enqueue failures retry exponentially
 instead of creating a second one. `PROCESSED` and `FAILED` events are pruned
 after 90 days (upstream's default, not configurable here) by the leader's daily
 retention sweep. Divergences: the lookback is the DB, not Quartz's job store,
-and there is no kill switch yet (#200).
+and `TERRAKUBE_RUN_TRIGGER_DISPATCH_ENABLED=false` stops the worker from
+starting downstream runs (upstream's `event-worker-enabled`). The completed
+run still writes its event row, so events wait, unclaimed, until the worker is
+re-enabled; upstream's separate `enabled` switch, which suppresses the write
+itself, has no equivalent.
 
 `POST /operations` implements the JSON:API atomic operations extension the UI
 uses to create and update workspaces. It supports `op: add` (with `data.lid`,
