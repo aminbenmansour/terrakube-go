@@ -305,7 +305,7 @@ func TestExecutorEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read terraform calls: %v", err)
 	}
-	if got, want := strings.Fields(string(calls)), []string{"init", "plan", "init", "apply"}; strings.Join(got, " ") != strings.Join(want, " ") {
+	if got, want := strings.Fields(string(calls)), []string{"init", "plan", "show", "init", "apply"}; strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("terraform calls = %v, want %v", got, want)
 	}
 
