@@ -359,7 +359,7 @@ func run() error {
 		refresher.Interval = cfg.ModuleRefreshInterval
 		go refresher.Run(ctx)
 	}
-	startScheduler(ctx, logger, pool, querier, q, storeBackend, tfstate.NewLayout(cfg.Storage.Type))
+	startScheduler(ctx, logger, pool, querier, q, storeBackend, tfstate.NewLayout(cfg.Storage.Type), cfg.RunTriggerDispatch)
 
 	return httpapi.Serve(ctx, logger, cfg.HTTPAddr, handler, cfg.ShutdownTimeout)
 }
@@ -390,7 +390,7 @@ func (s metricsSource) QueueDepth(ctx context.Context) (int64, error) {
 // session-level Postgres advisory lock, so two API instances never queue the
 // same tick twice. A replica that cannot take the lock retries; when the
 // holder exits, its connection closes and the next replica takes over.
-func startScheduler(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool, st store.Querier, q *queue.Queue, objects storage.Backend, layout tfstate.Layout) {
+func startScheduler(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool, st store.Querier, q *queue.Queue, objects storage.Backend, layout tfstate.Layout, runTriggers bool) {
 	go func() {
 		for ctx.Err() == nil {
 			conn, err := pool.Acquire(ctx)
@@ -413,7 +413,11 @@ func startScheduler(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool
 				continue
 			}
 			logger.Info("schedule dispatcher active")
-			go runtrigger.NewDispatcher(st, q, logger).Run(ctx)
+			if runTriggers {
+				go runtrigger.NewDispatcher(st, q, logger).Run(ctx)
+			} else {
+				logger.Warn("run trigger dispatch is disabled; completed runs will not start downstream runs")
+			}
 			go (&retention.Sweeper{Store: st, Storage: objects, Logger: logger}).Run(ctx)
 			go (&drift.Dispatcher{Store: st, Storage: objects, Layout: layout, Queue: q, Logger: logger}).Run(ctx)
 			schedule.NewDispatcher(st, q, logger).Run(ctx)

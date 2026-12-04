@@ -38,6 +38,7 @@ var allKeys = []string{
 	"TERRAKUBE_STORAGE_S3_USE_PATH_STYLE",
 	"TERRAKUBE_ENCRYPTION_KEYS",
 	"TERRAKUBE_ENCRYPTION_ACTIVE_KEY",
+	"TERRAKUBE_RUN_TRIGGER_DISPATCH_ENABLED",
 }
 
 func clearEnv(t *testing.T) {
@@ -92,6 +93,9 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.VCSAllowLocal {
 		t.Error("VCSAllowLocal = true by default, want false")
 	}
+	if !cfg.RunTriggerDispatch {
+		t.Error("RunTriggerDispatch = false by default, want true")
+	}
 	if cfg.PATSecret != "" || cfg.AdminGroup != "TERRAKUBE_ADMIN" {
 		t.Errorf("PAT settings = %q/%q, want empty/TERRAKUBE_ADMIN", cfg.PATSecret, cfg.AdminGroup)
 	}
@@ -120,6 +124,7 @@ func TestLoadOverrides(t *testing.T) {
 	t.Setenv("TERRAKUBE_TERRAFORM_LOGIN_DEFAULT_DAYS", "14")
 	t.Setenv("TERRAKUBE_TERRAFORM_LOGIN_MAX_DAYS", "90")
 	t.Setenv("TERRAKUBE_VCS_ALLOW_LOCAL", "true")
+	t.Setenv("TERRAKUBE_RUN_TRIGGER_DISPATCH_ENABLED", "false")
 
 	cfg, err := Load()
 	if err != nil {
@@ -158,6 +163,9 @@ func TestLoadOverrides(t *testing.T) {
 	}
 	if !cfg.VCSAllowLocal {
 		t.Error("VCSAllowLocal = false, want true")
+	}
+	if cfg.RunTriggerDispatch {
+		t.Error("RunTriggerDispatch = true, want false")
 	}
 }
 
