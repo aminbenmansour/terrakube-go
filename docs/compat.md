@@ -1098,9 +1098,12 @@ is read from the state archived for the job, with sensitive values nulled. The
 derived plan and outputs are cached for 30 seconds because the run page polls
 the document. Reads use the same organization or workspace access as job logs
 and accept the signed-in user's token, the shared token and the executor's
-internal token. The context write endpoints, the apply and diagnostics fields
-(`applyStructuredOutput`, `jobDiagnostics`) and the context SSE stream are not
-served. The OPA binary follows upstream's `OpaBinaryService`:
+internal token. `jobDiagnostics` is derived from the top-level `diagnostics` of
+the archived plan JSON, keyed by plan step: only `error` and `warning` entries
+are kept, and a diagnostic's source range becomes its `file:line` `location`.
+A plan that failed before writing its plan file therefore has none, where
+upstream's live event parser would still report its errors. The context write
+endpoints, `applyStructuredOutput` and the context SSE stream are not served. The OPA binary follows upstream's `OpaBinaryService`:
 the policy set's `opa_version` (default `1.20.2`, the leading `v` optional and
 anything but a semantic version rejected) is resolved from
 `~/.terrakube/bin/opa/<version>/<os>_<arch>/opa`, then from the object-storage
@@ -1361,8 +1364,8 @@ never returned or logged.
 - `internal/tfoutput/handler_test.go` covers archived logs, scoping, auth,
   resume IDs and SSE framing; `context_test.go` covers the policy evaluation
   read, the pending body and access checks; `plan_test.go` covers the derived
-  structured plan, sensitivity redaction, output changes, the no-change marker
-  and the outputs read from the archived state.
+  structured plan, sensitivity redaction, output changes, the no-change marker,
+  the archived plan's diagnostics and the outputs read from the archived state.
 - `internal/registry/hcl_test.go` and `inspect_test.go` cover the module
   details scanner (templates, heredocs, escapes, nesting) and archive
   inspection (submodules, README, size limits); `internal/api/registry_inspect_test.go`

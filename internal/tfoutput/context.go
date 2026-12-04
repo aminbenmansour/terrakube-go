@@ -70,14 +70,16 @@ type jobContextResponse struct {
 	PolicyEvaluation       *policyEvaluationContext     `json:"policyEvaluation,omitempty"`
 	StructuredOutputStatus *structuredOutputStatus      `json:"structuredOutputStatus,omitempty"`
 	PlanStructuredOutput   map[string][]planChange      `json:"planStructuredOutput,omitempty"`
+	JobDiagnostics         map[string][]diagnostic      `json:"jobDiagnostics,omitempty"`
 	TerrakubeUI            map[string]string            `json:"terrakubeUI,omitempty"`
 	NoChangePlan           *noChangePlan                `json:"noChangePlan,omitempty"`
 	TerraformOutputs       map[string][]terraformOutput `json:"terraformOutputs,omitempty"`
 }
 
 type cachedPlan struct {
-	changes []planChange
-	expires time.Time
+	changes     []planChange
+	diagnostics []diagnostic
+	expires     time.Time
 }
 
 type cachedOutputs struct {
@@ -162,15 +164,17 @@ func (h *Handler) getContext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, step := range steps {
-		changes, ok := h.planChanges(r.Context(), job, step)
+		changes, diagnostics, ok := h.planChanges(r.Context(), job, step)
 		if !ok {
 			continue
 		}
 		if response.PlanStructuredOutput == nil {
 			response.PlanStructuredOutput = make(map[string][]planChange)
+			response.JobDiagnostics = make(map[string][]diagnostic)
 			response.TerrakubeUI = make(map[string]string)
 		}
 		response.PlanStructuredOutput[step.ID] = changes
+		response.JobDiagnostics[step.ID] = diagnostics
 		response.TerrakubeUI[step.ID] = structuredPlanMarker
 		if len(changes) == 0 && response.NoChangePlan == nil {
 			response.NoChangePlan = &noChangePlan{PlanStepID: step.ID}
@@ -209,42 +213,42 @@ func (h *Handler) getContext(w http.ResponseWriter, r *http.Request) {
 // archived next to the saved plan. A missing object means the step is not a
 // plan (or predates the archive), so it is skipped rather than treated as an
 // empty plan.
-func (h *Handler) planChanges(ctx context.Context, job store.Job, step store.Step) ([]planChange, bool) {
+func (h *Handler) planChanges(ctx context.Context, job store.Job, step store.Step) ([]planChange, []diagnostic, bool) {
 	key := strconv.FormatInt(job.ID, 10) + "/" + step.ID
 	if cached, ok := h.plans.Load(key); ok {
 		entry := cached.(cachedPlan)
 		if time.Now().Before(entry.expires) {
-			return entry.changes, true
+			return entry.changes, entry.diagnostics, true
 		}
 		h.plans.Delete(key)
 	}
 	if h.deps.Storage == nil {
-		return nil, false
+		return nil, nil, false
 	}
 
 	objectKey := h.deps.Layout.PlanJSON(job.OrganizationID, job.WorkspaceID, strconv.FormatInt(job.ID, 10), step.ID)
 	reader, err := h.deps.Storage.Get(ctx, objectKey)
 	if errors.Is(err, storage.ErrNotFound) {
-		return nil, false
+		return nil, nil, false
 	}
 	if err != nil {
 		h.deps.Logger.Warn("read archived plan JSON", "job_id", job.ID, "step_id", step.ID, "error", err)
-		return nil, false
+		return nil, nil, false
 	}
 	defer reader.Close()
 
 	document, err := io.ReadAll(io.LimitReader(reader, maxPlanJSONSize))
 	if err != nil {
 		h.deps.Logger.Warn("decode archived plan JSON", "job_id", job.ID, "step_id", step.ID, "error", err)
-		return nil, false
+		return nil, nil, false
 	}
-	changes, err := buildPlanChanges(document)
+	changes, diagnostics, err := buildPlan(document)
 	if err != nil {
 		h.deps.Logger.Warn("build structured plan", "job_id", job.ID, "step_id", step.ID, "error", err)
-		return nil, false
+		return nil, nil, false
 	}
-	h.plans.Store(key, cachedPlan{changes: changes, expires: time.Now().Add(planCacheTTL)})
-	return changes, true
+	h.plans.Store(key, cachedPlan{changes: changes, diagnostics: diagnostics, expires: time.Now().Add(planCacheTTL)})
+	return changes, diagnostics, true
 }
 
 type stateOutput struct {
