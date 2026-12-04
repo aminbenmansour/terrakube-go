@@ -363,3 +363,101 @@ func writeScript(t *testing.T, content string) string {
 	}
 	return path
 }
+
+// TestExecutorPolicyDrift proves a DRIFT job re-evaluates the plan archived by
+// a completed run without checking out the workspace, and fails on a hard
+// violation the source run did not have.
+func TestExecutorPolicyDrift(t *testing.T) {
+	databaseURL := os.Getenv("TERRAKUBE_TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("set TERRAKUBE_TEST_DATABASE_URL to run the executor policy drift test")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+
+	pool, err := db.NewPool(ctx, databaseURL)
+	if err != nil {
+		t.Fatalf("connect database: %v", err)
+	}
+	defer pool.Close()
+	if err := db.Migrate(ctx, pool, migrations.Files, "."); err != nil {
+		t.Fatalf("migrate database: %v", err)
+	}
+	st := store.New(pool)
+
+	backend, err := storage.New(ctx, config.Storage{Type: config.StorageTypeLocal, LocalPath: t.TempDir()})
+	if err != nil {
+		t.Fatalf("open storage: %v", err)
+	}
+	layout := tfstate.NewLayout("local")
+
+	passing := `echo '{"result":[{"expressions":[{"value":{"deny":[],"soft_mandatory":[],"warn":[]}}]}]}'`
+	denying := `echo '{"result":[{"expressions":[{"value":{"deny":[{"rule_id":"no_public_bucket","resource":"aws_s3_bucket.x","msg":"bucket must not be public"}]}}]}]}'`
+
+	job, orgID, wsID := seedPolicyJob(t, ctx, st, backend, layout, true, "HARD_MANDATORY")
+	deps := Deps{
+		Store:     st,
+		Storage:   backend,
+		Layout:    layout,
+		Logger:    testLogger(),
+		PublicURL: "https://example.invalid",
+		Binary:    fakeTerraform(t),
+		OPA:       fakeOPA(t, passing),
+		WorkDir:   t.TempDir(),
+	}
+	if err := New(deps).processJob(ctx, job.ID); err != nil {
+		t.Fatalf("run the source plan: %v", err)
+	}
+	source, err := st.GetJob(ctx, job.ID)
+	if err != nil {
+		t.Fatalf("load source job: %v", err)
+	}
+	if source.Status != "completed" {
+		t.Fatalf("source job status = %q, want completed", source.Status)
+	}
+
+	driftJob, err := st.CreateJob(ctx, store.CreateJobParams{
+		OrganizationID:   orgID,
+		WorkspaceID:      wsID,
+		Status:           "pending",
+		Via:              "DRIFT",
+		Refresh:          true,
+		PlanChanges:      true,
+		CreatedBy:        stringPointer("serviceAccount"),
+		TriggeredByJobID: &job.ID,
+	})
+	if err != nil {
+		t.Fatalf("create drift job: %v", err)
+	}
+	if _, err := st.CreateStep(ctx, store.CreateStepParams{
+		ID:         uuid.NewString(),
+		JobID:      driftJob.ID,
+		StepNumber: planStepNumber,
+		Name:       stringPointer("OPA Policy Drift Evaluation"),
+		Status:     stringPointer("pending"),
+		LogStatus:  stringPointer("pending"),
+	}); err != nil {
+		t.Fatalf("create drift step: %v", err)
+	}
+
+	deps.OPA = fakeOPA(t, denying)
+	if err := New(deps).processJob(ctx, driftJob.ID); err != nil {
+		t.Fatalf("run the drift evaluation: %v", err)
+	}
+
+	final, err := st.GetJob(ctx, driftJob.ID)
+	if err != nil {
+		t.Fatalf("load drift job: %v", err)
+	}
+	if final.Status != "failed" {
+		t.Fatalf("drift job status = %q, want failed", final.Status)
+	}
+	evaluations, err := st.ListPolicyEvaluationsByJob(ctx, driftJob.ID)
+	if err != nil {
+		t.Fatalf("list drift evaluations: %v", err)
+	}
+	if len(evaluations) != 1 || evaluations[0].Status != "FAILED" {
+		t.Fatalf("drift evaluations = %+v", evaluations)
+	}
+}
