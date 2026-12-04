@@ -6,8 +6,8 @@
     "semantic_hash": ""
   },
   "cmd/api/main.go": {
-    "mtime": 1796347919.5781376,
-    "seen": 1796347967.32086,
+    "mtime": 1796348231.6584907,
+    "seen": 1796350205.104225,
     "ast_hash": "846057b74584eb1bec15b58085c0eb83",
     "semantic_hash": ""
   },
@@ -90,14 +90,14 @@
     "semantic_hash": "b7288201cc9c30bc967c319e20256317"
   },
   "internal/config/config.go": {
-    "mtime": 1796347911.7310834,
-    "seen": 1796347967.3503938,
+    "mtime": 1796348231.7234354,
+    "seen": 1796350205.1173873,
     "ast_hash": "7721055f9c6740e5dba67812b7426c3a",
     "semantic_hash": ""
   },
   "internal/config/config_test.go": {
-    "mtime": 1796347911.7320833,
-    "seen": 1796347967.3504283,
+    "mtime": 1796348231.7236338,
+    "seen": 1796350205.1173904,
     "ast_hash": "f81e4f663360ddea4b02f37ccbf097be",
     "semantic_hash": ""
   },
@@ -540,9 +540,9 @@
     "semantic_hash": ""
   },
   "docs/compat.md": {
-    "mtime": 1796347934.357117,
-    "seen": 1796347967.3684819,
-    "ast_hash": "cc2e029d3203e6208a60b42aac51f4e2",
+    "mtime": 1796350176.9712791,
+    "seen": 1796350205.1275527,
+    "ast_hash": "dc41149f38a0365621b0b60be2546238",
     "semantic_hash": ""
   },
   "internal/executor/executor.go": {
@@ -576,15 +576,15 @@
     "semantic_hash": ""
   },
   "internal/tfoutput/handler.go": {
-    "mtime": 1796254293.4088063,
-    "seen": 1796337466.8921585,
-    "ast_hash": "9bca1b1158ddd0fad4f6ac9ca2176c68",
+    "mtime": 1796350093.039678,
+    "seen": 1796350205.1244996,
+    "ast_hash": "61ceaaa0896d27f84376b71f154bd984",
     "semantic_hash": ""
   },
   "internal/tfoutput/handler_test.go": {
-    "mtime": 1796337707.782547,
-    "seen": 1796339439.6668985,
-    "ast_hash": "c0a0dc8c22b506a8b523a0ba495a2d5f",
+    "mtime": 1796350123.0908933,
+    "seen": 1796350205.124502,
+    "ast_hash": "5f72c001b7f17850c766ffe74be75a57",
     "semantic_hash": ""
   },
   "migrations/0004_remote_content.sql": {
@@ -4182,9 +4182,9 @@
     "semantic_hash": ""
   },
   "internal/tfoutput/context.go": {
-    "mtime": 1796337707.7821774,
-    "seen": 1796339439.6668553,
-    "ast_hash": "61a3dfad197e15fd7e3dbc91d520d404",
+    "mtime": 1796350104.048757,
+    "seen": 1796350205.1244612,
+    "ast_hash": "b5bbd10b9de3f018e42e5e1ba924b3e5",
     "semantic_hash": ""
   },
   "internal/tfoutput/context_test.go": {
@@ -4323,6 +4323,18 @@
     "mtime": 1796347906.6129274,
     "seen": 1796347967.3582568,
     "ast_hash": "3eb992baf70136d7ac70463570292dd3",
+    "semantic_hash": ""
+  },
+  "internal/tfoutput/plan.go": {
+    "mtime": 1796350096.229701,
+    "seen": 1796350205.1245055,
+    "ast_hash": "cf8ab98020e59657e83445d26faf3542",
+    "semantic_hash": ""
+  },
+  "internal/tfoutput/plan_test.go": {
+    "mtime": 1796350160.5271614,
+    "seen": 1796350205.124509,
+    "ast_hash": "f319017d1a5734933a64e7bb8a5cab48",
     "semantic_hash": ""
   },
   "e2e/ui/package-lock.json": {
