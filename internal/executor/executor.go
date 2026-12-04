@@ -64,7 +64,7 @@ type Deps struct {
 	InternalTokenSecret string
 	Binary              string
 	// OPA is the Open Policy Agent binary used to evaluate policy sets. Empty
-	// means "opa" on PATH.
+	// resolves the policy set's opa_version, falling back to "opa" on PATH.
 	OPA     string
 	WorkDir string
 	// JobTimeout bounds a single job, including configuration acquisition and

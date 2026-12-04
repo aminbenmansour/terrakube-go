@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/aminbenmansour/terrakube-go/internal/notification"
+	"github.com/aminbenmansour/terrakube-go/internal/opabinary"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
 
@@ -266,7 +267,16 @@ func (e *Executor) runOPA(ctx context.Context, set store.PolicySet, runDir strin
 
 	opa := e.deps.OPA
 	if opa == "" {
-		opa = "opa"
+		resolved, err := opabinary.Resolve(ctx, e.deps.Storage, e.deps.Logger, derefString(set.OpaVersion))
+		if err != nil {
+			// A deployment that predates the versioned cache may still have opa
+			// on PATH; a missing binary then reports itself on exec.
+			e.deps.Logger.Warn("could not resolve the OPA binary; using opa on PATH",
+				"policy_set_id", set.ID, "error", err)
+			opa = "opa"
+		} else {
+			opa = resolved
+		}
 	}
 
 	args := []string{"eval", "--data", bundleDir}

@@ -93,7 +93,8 @@ type Config struct {
 	// ExecutorWorkDir is the parent directory for job workspaces.
 	ExecutorWorkDir string
 	// ExecutorOPA overrides the Open Policy Agent binary used for policy
-	// evaluation. Empty means "opa" on PATH.
+	// evaluation. Empty resolves the policy set's opa_version, falling back to
+	// "opa" on PATH.
 	ExecutorOPA string
 	// ExecutorJobTimeout bounds a single job. Zero disables the timeout.
 	ExecutorJobTimeout time.Duration

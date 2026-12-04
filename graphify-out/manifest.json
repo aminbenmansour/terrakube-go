@@ -90,9 +90,9 @@
     "semantic_hash": "b7288201cc9c30bc967c319e20256317"
   },
   "internal/config/config.go": {
-    "mtime": 1796254293.4081535,
-    "seen": 1796337466.8857214,
-    "ast_hash": "98c09514a391741413d4a92b9fc0ef0d",
+    "mtime": 1796343731.7807736,
+    "seen": 1796343825.1671588,
+    "ast_hash": "ed8b260aa29df7f631a72c25685816f2",
     "semantic_hash": ""
   },
   "internal/config/config_test.go": {
@@ -540,15 +540,15 @@
     "semantic_hash": ""
   },
   "docs/compat.md": {
-    "mtime": 1796343480.0459936,
-    "seen": 1796343602.2721581,
-    "ast_hash": "2ff6a1658831d61b10cad2ed1c90cf64",
+    "mtime": 1796343731.828774,
+    "seen": 1796343825.1805363,
+    "ast_hash": "942ccdb2b9cf5c6250566a6b2b276fbe",
     "semantic_hash": ""
   },
   "internal/executor/executor.go": {
-    "mtime": 1795963193.2490592,
-    "seen": 1796248935.2069137,
-    "ast_hash": "8ba417badb7cdb899150a764293b6fa6",
+    "mtime": 1796343731.7807736,
+    "seen": 1796343825.1677094,
+    "ast_hash": "696679ddf2c50fd14489c02963a9fb09",
     "semantic_hash": ""
   },
   "internal/executor/executor_test.go": {
@@ -4074,9 +4074,9 @@
     "semantic_hash": ""
   },
   "internal/executor/policy.go": {
-    "mtime": 1796343414.7142017,
-    "seen": 1796343602.2611132,
-    "ast_hash": "56d082e918c413c12124469d19aaa982",
+    "mtime": 1796343681.9184356,
+    "seen": 1796343825.1679173,
+    "ast_hash": "24658044c1ede02adebbaa115e17b397",
     "semantic_hash": ""
   },
   "internal/executor/policy_e2e_test.go": {
@@ -4281,6 +4281,18 @@
     "mtime": 1796343420.420398,
     "seen": 1796343602.270758,
     "ast_hash": "b78aa708f63637b3aae80086404477e6",
+    "semantic_hash": ""
+  },
+  "internal/opabinary/opabinary.go": {
+    "mtime": 1796343793.225227,
+    "seen": 1796343825.1703534,
+    "ast_hash": "f857c455c96c99d2e270df7bab875d28",
+    "semantic_hash": ""
+  },
+  "internal/opabinary/opabinary_test.go": {
+    "mtime": 1796343715.743665,
+    "seen": 1796343825.1703596,
+    "ast_hash": "4438184d9d18e73e08c123cf95ffdd24",
     "semantic_hash": ""
   },
   "e2e/ui/package-lock.json": {

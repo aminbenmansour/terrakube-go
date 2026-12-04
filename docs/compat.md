@@ -1095,10 +1095,18 @@ one returned. Reads use the same organization or workspace access as job logs
 and accept the signed-in user's token, the shared token and the executor's
 internal token. The context write endpoints, the structured-output fields
 (plan/apply output, `terraformOutputs`, `terrakubeUI`) and the context SSE
-stream are not served. The OPA binary is not downloaded or cached per
-`opa_version` (operators provide `opa` on `PATH` or via `TERRAKUBE_EXECUTOR_OPA`);
-compliance is recomputed when a check is overridden; and the drift-evaluation
-scheduler is not implemented. Policy evaluations (`policy_override` cascades)
+stream are not served. The OPA binary follows upstream's `OpaBinaryService`:
+the policy set's `opa_version` (default `1.20.2`, the leading `v` optional and
+anything but a semantic version rejected) is resolved from
+`~/.terrakube/bin/opa/<version>/<os>_<arch>/opa`, then from the object-storage
+cache at `opa/<version>/<os>_<arch>/opa`, then downloaded from
+`openpolicyagent.org` with the GitHub releases URL as fallback, and cached back
+to both. `TERRAKUBE_EXECUTOR_OPA` still names an explicit binary, and a failed
+resolution logs a warning and falls back to `opa` on `PATH`; the default version
+is not configurable (`ExecutorOpaDefaultVersion` is ignored) and the advisory
+Redis upload lock is omitted, so two runners may fetch and upload the same
+version once. Compliance is recomputed when a check is overridden; and the
+drift-evaluation scheduler is not implemented. Policy evaluations (`policy_override` cascades)
 and their archived violations JSON are pruned after 90 days by the same daily
 leader sweep as the notification outbox.
 
@@ -1311,6 +1319,8 @@ never returned or logged.
 - `internal/executor/*_test.go` cover tarball extraction and traversal safety,
   variable/source parsing, log line splitting and state history archiving;
   `policy_notification_test.go` covers the violation notification enqueue.
+- `internal/opabinary` covers version validation, the local and object-storage
+  caches, the primary download and the GitHub fallback.
 - `internal/retention` covers the sweep cutoffs and the archive deletion;
   `internal/store/retention_test.go` covers the terminal-only predicates and
   the override cascade against Postgres.
@@ -1446,8 +1456,8 @@ Divergences to keep in mind:
   "no Git source" — the run uses the uploaded configuration tarball. The same
   rule applies here.
 - The executor has no cost estimation or remote (agent) execution yet; those
-  are M6. Policy evaluation and its notifications are implemented (see the
-  policy section); only the OPA binary download/cache and drift evaluation are
+  are M6. Policy evaluation, its notifications and the versioned OPA binary
+  cache are implemented (see the policy section); only drift evaluation is
   missing.
 
 ## Database
