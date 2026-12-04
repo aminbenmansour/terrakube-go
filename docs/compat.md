@@ -1102,8 +1102,15 @@ internal token. `jobDiagnostics` is derived from the top-level `diagnostics` of
 the archived plan JSON, keyed by plan step: only `error` and `warning` entries
 are kept, and a diagnostic's source range becomes its `file:line` `location`.
 A plan that failed before writing its plan file therefore has none, where
-upstream's live event parser would still report its errors. The context write
-endpoints, `applyStructuredOutput` and the context SSE stream are not served. The OPA binary follows upstream's `OpaBinaryService`:
+upstream's live event parser would still report its errors. Once the apply step
+is terminal, `applyStructuredOutput` is derived from the plan's resource
+changes and the console lines terraform prints per resource: completed
+resources are `applied` with their elapsed seconds, an in-flight resource on a
+failed apply is `errored`, the rest are `not-started` (or `interrupted` for a
+cancellation), and a successful apply marks everything applied. Output changes
+stay plan-only. Live apply progress is not derived, so a running apply keeps
+showing its log. The context write endpoints and the context SSE stream are not
+served. The OPA binary follows upstream's `OpaBinaryService`:
 the policy set's `opa_version` (default `1.20.2`, the leading `v` optional and
 anything but a semantic version rejected) is resolved from
 `~/.terrakube/bin/opa/<version>/<os>_<arch>/opa`, then from the object-storage
@@ -1365,7 +1372,8 @@ never returned or logged.
   resume IDs and SSE framing; `context_test.go` covers the policy evaluation
   read, the pending body and access checks; `plan_test.go` covers the derived
   structured plan, sensitivity redaction, output changes, the no-change marker,
-  the archived plan's diagnostics and the outputs read from the archived state.
+  the archived plan's diagnostics, the apply view derived from the step log and
+  the outputs read from the archived state.
 - `internal/registry/hcl_test.go` and `inspect_test.go` cover the module
   details scanner (templates, heredocs, escapes, nesting) and archive
   inspection (submodules, README, size limits); `internal/api/registry_inspect_test.go`
