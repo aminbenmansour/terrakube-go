@@ -224,6 +224,11 @@ func run() error {
 		Queue:  q,
 		Logger: logger,
 	}))
+	handler.Mount("/webhook/v2", webhook.NewShared(webhook.Deps{
+		Store:  querier,
+		Queue:  q,
+		Logger: logger,
+	}))
 	handler.Mount("/vcs/v1", api.NewVCS(api.Deps{
 		Store:       querier,
 		Logger:      logger,
