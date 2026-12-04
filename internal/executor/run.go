@@ -1,6 +1,7 @@
 package executor
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -70,6 +71,12 @@ func (e *Executor) runPlan(ctx context.Context, job store.Job, ws store.Workspac
 	if err := e.savePlan(ctx, job, step, prepared.runDir); err != nil {
 		_ = e.completeStep(ctx, job, step, sink, "failed")
 		return fmt.Errorf("save plan artifact: %w", err)
+	}
+	// The JSON rendering is what drift evaluation reads later. It is auxiliary:
+	// losing it only makes the next drift sweep skip this run.
+	if err := e.savePlanJSON(jobCtx, job, step, prepared.runDir, prepared.env, binary); err != nil {
+		e.deps.Logger.Warn("could not archive the plan JSON; drift evaluation will skip this run",
+			"job_id", job.ID, "error", err)
 	}
 	if _, err := e.deps.Store.UpdateJobPlanChanges(ctx, store.UpdateJobPlanChangesParams{
 		ID:          job.ID,
@@ -319,6 +326,20 @@ func (e *Executor) savePlan(ctx context.Context, job store.Job, step store.Step,
 	}
 	key := e.deps.Layout.Plan(job.OrganizationID, job.WorkspaceID, fmt.Sprintf("%d", job.ID), step.ID)
 	return e.deps.Storage.Put(ctx, key, file, info.Size(), "application/octet-stream")
+}
+
+// savePlanJSON archives `terraform show -json` next to the binary plan, as
+// upstream's saveTerraformPlan does.
+func (e *Executor) savePlanJSON(ctx context.Context, job store.Job, step store.Step, runDir string, env []string, binary string) error {
+	if e.deps.Storage == nil {
+		return nil
+	}
+	document, err := e.planJSON(ctx, runDir, env, binary)
+	if err != nil {
+		return err
+	}
+	key := e.deps.Layout.PlanJSON(job.OrganizationID, job.WorkspaceID, fmt.Sprintf("%d", job.ID), step.ID)
+	return e.deps.Storage.Put(ctx, key, bytes.NewReader(document), int64(len(document)), "application/json")
 }
 
 func (e *Executor) downloadPlan(ctx context.Context, job store.Job, planStep store.Step, runDir string) error {

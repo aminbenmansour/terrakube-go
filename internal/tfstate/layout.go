@@ -41,6 +41,12 @@ func (l Layout) Plan(organizationID, workspaceID, jobID, stepID string) string {
 	return fmt.Sprintf("%s/%s/%s/%s/%s/terraformLibrary.tfPlan", l.statePrefix(), organizationID, workspaceID, jobID, stepID)
 }
 
+// PlanJSON is the JSON rendering of the saved plan, stored next to it as
+// upstream does. Drift evaluation reads it without checking out the workspace.
+func (l Layout) PlanJSON(organizationID, workspaceID, jobID, stepID string) string {
+	return l.Plan(organizationID, workspaceID, jobID, stepID) + ".json"
+}
+
 // Output is the archived console log for a job step. Upstream uses the same
 // S3 key; its local backend writes to a home-directory path instead.
 func (l Layout) Output(organizationID string, jobID int64, stepID string) string {
