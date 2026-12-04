@@ -798,19 +798,20 @@ required (`409`) and is upstream's `JobStatus` enum (`400 Invalid value: x`).
 `PATCH /notification_configuration/:id/relationships/templates` replaces the
 "applies to these templates" set wholesale; an empty list means every template,
 and an unknown template is `404`, as upstream. Deleting a configuration cascades
-its triggers and template links. Two divergences and one gap: an unknown
-attribute in a PATCH is ignored here (upstream `404 Unknown attribute`), the
-workspace relationship is emitted as JSON null (upstream emits `data:null` plus
-empty `triggers`/`templates`/`policySet` arrays), and the outbox row is never
-pruned (upstream deletes terminal rows after a retention window). Real
-delivery (#155) is driven by `notification_outbox`: every job status update
+its triggers and template links. Two divergences: an unknown attribute in a
+PATCH is ignored here (upstream `404 Unknown attribute`) and the workspace
+relationship is emitted as JSON null (upstream emits `data:null` plus empty
+`triggers`/`templates`/`policySet` arrays). Real delivery (#155) is driven by
+`notification_outbox`: every job status update
 writes one row per matching configuration in the same statement, so a crash
 cannot lose it. A configuration matches when it is active, is workspace-scoped
 to the run's workspace or organization-wide, has a trigger naming the new
 status, and its template filter is empty or contains the job's
 `templateReference`; the `(job, configuration, status)` triple is unique, so a
 repeated status is a no-op and a `SKIPPED` row leaves room for a later genuine
-occurrence. A `failed` row is held for 90 seconds and dropped as
+occurrence. The leader replica keeps the outbox bounded with a daily sweep that
+deletes `SENT`, `FAILED` and `SKIPPED` rows older than 90 days, upstream's
+default; the window is not configurable here. A `failed` row is held for 90 seconds and dropped as
 `SKIPPED` if the job's live status moved on by delivery time (a lost
 API-to-executor dispatch response flips it briefly before the executor's
 callback corrects it). Every API replica drains the outbox at its own pace: a
@@ -1097,7 +1098,9 @@ internal token. The context write endpoints, the structured-output fields
 stream are not served. The OPA binary is not downloaded or cached per
 `opa_version` (operators provide `opa` on `PATH` or via `TERRAKUBE_EXECUTOR_OPA`);
 compliance is recomputed when a check is overridden; and the drift-evaluation
-and retention schedulers are not implemented.
+scheduler is not implemented. Policy evaluations (`policy_override` cascades)
+and their archived violations JSON are pruned after 90 days by the same daily
+leader sweep as the notification outbox.
 
 When a plan evaluation has hard or soft violations, the executor enqueues one
 notification per violating policy set that names a notification configuration,
@@ -1197,9 +1200,10 @@ match the previous history row does not either. A chain stops at cascade depth
 destination without a template, or with a template that has left the
 organization, is skipped with a warning. Enqueue failures retry exponentially
 (5s to 15min, 10 attempts), and a retry re-queues a still-`pending` dependent
-instead of creating a second one. Divergences: the lookback is the DB, not
-Quartz's job store, and there is no kill switch or processed-event retention
-sweep yet (#200).
+instead of creating a second one. `PROCESSED` and `FAILED` events are pruned
+after 90 days (upstream's default, not configurable here) by the leader's daily
+retention sweep. Divergences: the lookback is the DB, not Quartz's job store,
+and there is no kill switch yet (#200).
 
 `POST /operations` implements the JSON:API atomic operations extension the UI
 uses to create and update workspaces. It supports `op: add` (with `data.lid`,
@@ -1307,6 +1311,9 @@ never returned or logged.
 - `internal/executor/*_test.go` cover tarball extraction and traversal safety,
   variable/source parsing, log line splitting and state history archiving;
   `policy_notification_test.go` covers the violation notification enqueue.
+- `internal/retention` covers the sweep cutoffs and the archive deletion;
+  `internal/store/retention_test.go` covers the terminal-only predicates and
+  the override cascade against Postgres.
 - `internal/tfoutput/handler_test.go` covers archived logs, scoping, auth,
   resume IDs and SSE framing; `context_test.go` covers the policy evaluation
   read, the pending body and access checks.
@@ -1439,8 +1446,8 @@ Divergences to keep in mind:
   "no Git source" — the run uses the uploaded configuration tarball. The same
   rule applies here.
 - The executor has no cost estimation or remote (agent) execution yet; those
-  are M6. Policy evaluation is implemented (see the policy section); only the
-  OPA binary download/cache, drift evaluation and policy notifications are
+  are M6. Policy evaluation and its notifications are implemented (see the
+  policy section); only the OPA binary download/cache and drift evaluation are
   missing.
 
 ## Database
