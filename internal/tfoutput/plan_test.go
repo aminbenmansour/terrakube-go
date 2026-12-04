@@ -181,6 +181,49 @@ func TestContextServesArchivedStructuredPlan(t *testing.T) {
 	}
 }
 
+func TestContextServesArchivedTerraformOutputs(t *testing.T) {
+	backend := &logBackend{objects: map[string][]byte{}}
+	layout := tfstate.NewLayout("local")
+	state := `{"version":4,"outputs":{
+		"endpoint":{"value":"https://example","type":"string","sensitive":false},
+		"token":{"value":"secret-token","type":"string","sensitive":true},
+		"count":{"value":3,"type":"number","sensitive":false}
+	}}`
+	backend.objects[layout.JSONState("org-1", "ws-1", "history-1")] = []byte(state)
+
+	q := &stubQuerier{
+		job:     store.Job{ID: 7, OrganizationID: "org-1", WorkspaceID: "ws-1"},
+		steps:   []store.Step{{ID: "step-apply", JobID: 7, StepNumber: applyStepNumber}},
+		history: store.History{ID: "history-1", WorkspaceID: "ws-1"},
+	}
+	handler := NewContext(Deps{Store: q, Storage: backend, Layout: layout, AuthToken: "dev-token"})
+
+	rec := getContext(t, handler, "/7", "dev-token")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var body jobContextResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode body: %v", err)
+	}
+	outputs := body.TerraformOutputs["step-apply"]
+	if len(outputs) != 3 {
+		t.Fatalf("outputs = %+v, want 3", outputs)
+	}
+	if outputs[0].Name != "count" || outputs[1].Name != "endpoint" || outputs[2].Name != "token" {
+		t.Errorf("outputs are not sorted by name: %+v", outputs)
+	}
+	if outputs[1].Value != "https://example" {
+		t.Errorf("endpoint value = %v", outputs[1].Value)
+	}
+	if !outputs[2].Sensitive || outputs[2].Value != nil {
+		t.Errorf("sensitive output = %+v, want a null value", outputs[2])
+	}
+	if strings.Contains(rec.Body.String(), "secret-token") {
+		t.Errorf("context leaked a sensitive output: %s", rec.Body.String())
+	}
+}
+
 func TestContextMarksNoChangePlan(t *testing.T) {
 	backend := &logBackend{objects: map[string][]byte{}}
 	layout := tfstate.NewLayout("local")
