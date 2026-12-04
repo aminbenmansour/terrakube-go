@@ -19,6 +19,7 @@ import (
 	"github.com/aminbenmansour/terrakube-go/internal/clilogin"
 	"github.com/aminbenmansour/terrakube-go/internal/config"
 	"github.com/aminbenmansour/terrakube-go/internal/db"
+	"github.com/aminbenmansour/terrakube-go/internal/drift"
 	graphqlapi "github.com/aminbenmansour/terrakube-go/internal/graphql"
 	"github.com/aminbenmansour/terrakube-go/internal/httpapi"
 	"github.com/aminbenmansour/terrakube-go/internal/jobstatus"
@@ -358,7 +359,7 @@ func run() error {
 		refresher.Interval = cfg.ModuleRefreshInterval
 		go refresher.Run(ctx)
 	}
-	startScheduler(ctx, logger, pool, querier, q, storeBackend)
+	startScheduler(ctx, logger, pool, querier, q, storeBackend, tfstate.NewLayout(cfg.Storage.Type))
 
 	return httpapi.Serve(ctx, logger, cfg.HTTPAddr, handler, cfg.ShutdownTimeout)
 }
@@ -389,7 +390,7 @@ func (s metricsSource) QueueDepth(ctx context.Context) (int64, error) {
 // session-level Postgres advisory lock, so two API instances never queue the
 // same tick twice. A replica that cannot take the lock retries; when the
 // holder exits, its connection closes and the next replica takes over.
-func startScheduler(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool, st store.Querier, q *queue.Queue, objects storage.Backend) {
+func startScheduler(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool, st store.Querier, q *queue.Queue, objects storage.Backend, layout tfstate.Layout) {
 	go func() {
 		for ctx.Err() == nil {
 			conn, err := pool.Acquire(ctx)
@@ -414,6 +415,7 @@ func startScheduler(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool
 			logger.Info("schedule dispatcher active")
 			go runtrigger.NewDispatcher(st, q, logger).Run(ctx)
 			go (&retention.Sweeper{Store: st, Storage: objects, Logger: logger}).Run(ctx)
+			go (&drift.Dispatcher{Store: st, Storage: objects, Layout: layout, Queue: q, Logger: logger}).Run(ctx)
 			schedule.NewDispatcher(st, q, logger).Run(ctx)
 			conn.Release()
 			return
