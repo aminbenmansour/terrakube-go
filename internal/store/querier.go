@@ -21,6 +21,7 @@ type Querier interface {
 	// Deleting a provider in use unlinks its workspaces instead of failing, which
 	// is what upstream does through the mapped relationship.
 	ClearWorkspaceVCS(ctx context.Context, vcsID *string) error
+	CountActiveDriftJobs(ctx context.Context) (int64, error)
 	CountEnabledRunTriggersBySource(ctx context.Context, arg CountEnabledRunTriggersBySourceParams) (int64, error)
 	CountJobsByStatus(ctx context.Context) ([]CountJobsByStatusRow, error)
 	CountWorkspacesWithAgent(ctx context.Context, agentID *string) (int64, error)
@@ -221,6 +222,14 @@ type Querier interface {
 	ListOrganizationIDsByGroupNames(ctx context.Context, names []string) ([]string, error)
 	ListPatsByCreator(ctx context.Context, createdBy *string) ([]Pat, error)
 	ListPolicyAttachments(ctx context.Context, policySetID string) ([]PolicyAttachment, error)
+	// Drift evaluation scans workspaces that have a completed run with a saved
+	// plan and dispatches a policyEvaluation-only job, mirroring upstream's
+	// PolicyDriftEvaluationJob.
+	// One row per workspace eligible for drift evaluation, with the completed run
+	// and plan step the evaluation reads. A workspace is skipped when it is
+	// deleted or locked, has never run, has an active run, or had a drift job
+	// inside the cooldown window.
+	ListPolicyDriftCandidates(ctx context.Context, hours int32) ([]ListPolicyDriftCandidatesRow, error)
 	// The violations JSON archive goes with its evaluation row.
 	ListPolicyEvaluationStorageURIs(ctx context.Context, createdDate pgtype.Timestamptz) ([]*string, error)
 	ListPolicyEvaluationsByJob(ctx context.Context, jobID int64) ([]ListPolicyEvaluationsByJobRow, error)
