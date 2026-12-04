@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/aminbenmansour/terrakube-go/internal/notification"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
 
@@ -112,7 +113,84 @@ func (e *Executor) evaluatePolicies(ctx context.Context, job store.Job, ws store
 	if err := e.recordPolicyEvaluation(ctx, job, step, summary, sink); err != nil {
 		return summary, err
 	}
+	e.notifyPolicyViolations(ctx, job, ws, sets, summary)
 	return summary, nil
+}
+
+// notifyPolicyViolations enqueues one notification per policy set with a
+// blocking violation, mirroring upstream's PolicyNotificationService. The row is
+// written for waitingApproval, the status the run takes next; a run that never
+// reaches it has the row suppressed by the dispatcher's false-alarm guard.
+// Delivery is best effort: a notification failure never fails the run.
+func (e *Executor) notifyPolicyViolations(ctx context.Context, job store.Job, ws store.Workspace, sets []store.PolicySet, summary policySummary) {
+	if summary.hard == 0 && summary.soft == 0 {
+		return
+	}
+	if e.isSpeculative(ctx, job) {
+		// A speculative plan finishes without an approval step, so nothing is
+		// waiting for review.
+		return
+	}
+	status := "waitingApproval"
+	reason := fmt.Sprintf("Job %d produced %d hard violations and %d soft violations requiring review.",
+		job.ID, summary.hard, summary.soft)
+	base := strings.TrimRight(e.deps.PublicURL, "/")
+	workspaceURL := fmt.Sprintf("%s/organizations/%s/workspaces/%s", base, job.OrganizationID, ws.ID)
+	runURL := fmt.Sprintf("%s/runs/%d", workspaceURL, job.ID)
+
+	byID := make(map[string]store.PolicySet, len(sets))
+	for _, set := range sets {
+		byID[set.ID] = set
+	}
+	var organization *store.Organization
+	for _, result := range summary.results {
+		if result.HardMandatoryViolations == 0 && result.SoftMandatoryViolations == 0 {
+			continue
+		}
+		set, ok := byID[result.PolicySetID]
+		if !ok || set.NotificationConfigurationID == nil || *set.NotificationConfigurationID == "" {
+			continue
+		}
+		config, err := e.deps.Store.GetNotificationConfiguration(ctx, *set.NotificationConfigurationID)
+		if err != nil {
+			e.deps.Logger.Warn("could not read policy notification configuration", "job_id", job.ID, "error", err)
+			continue
+		}
+		if organization == nil {
+			loaded, err := e.deps.Store.GetOrganization(ctx, job.OrganizationID)
+			if err != nil {
+				e.deps.Logger.Warn("could not read organization for policy notification", "job_id", job.ID, "error", err)
+				return
+			}
+			organization = &loaded
+		}
+		payload, err := notification.BuildPayload(config.ChannelType, notification.Context{
+			OrganizationName:  organization.Name,
+			WorkspaceName:     ws.Name,
+			JobID:             job.ID,
+			Status:            status,
+			RunURL:            runURL,
+			CommitID:          derefString(job.CommitID),
+			FailureReason:     reason,
+			ConfigurationName: config.Name,
+			WorkspaceURL:      workspaceURL,
+			MessageStyle:      notification.StyleDetailed,
+		})
+		if err != nil {
+			e.deps.Logger.Warn("could not render policy notification", "job_id", job.ID, "error", err)
+			continue
+		}
+		if err := e.deps.Store.InsertNotificationOutbox(ctx, store.InsertNotificationOutboxParams{
+			ID:              uuid.NewString(),
+			JobID:           job.ID,
+			ConfigurationID: config.ID,
+			Payload:         &payload,
+			JobStatus:       &status,
+			CreatedBy:       stringPointer("policy"),
+		}); err != nil {
+			e.deps.Logger.Warn("could not enqueue policy notification", "job_id", job.ID, "error", err)
+		}
+	}
 }
 
 // planJSON renders the saved plan as JSON for OPA's input.

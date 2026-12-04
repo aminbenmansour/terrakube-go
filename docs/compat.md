@@ -822,6 +822,9 @@ invalid payload or the attempt limit is terminal `FAILED`; a row stuck in
 `SENDING` for 5 minutes is reclaimed for retry, or failed at the limit. The
 payload column exists for schema parity but stays null: the payload is rendered
 at delivery time from the live job, workspace, organization and configuration.
+The one exception is a policy-violation notification, which stores the rendered
+payload because its reason lives in the evaluation, not in a step's output; the
+dispatcher delivers a stored payload verbatim.
 Delivery history is `GET /notification/v1/workspace/:id/deliveries?limit=10`,
 which returns a raw (non-JSON:API) array of
 `{id, jobId, configurationName, channelType, status, attemptCount,
@@ -1094,7 +1097,20 @@ internal token. The context write endpoints, the structured-output fields
 stream are not served. The OPA binary is not downloaded or cached per
 `opa_version` (operators provide `opa` on `PATH` or via `TERRAKUBE_EXECUTOR_OPA`);
 compliance is recomputed when a check is overridden; and the drift-evaluation
-and retention schedulers and policy notifications are not implemented.
+and retention schedulers are not implemented.
+
+When a plan evaluation has hard or soft violations, the executor enqueues one
+notification per violating policy set that names a notification configuration,
+mirroring `PolicyNotificationService`: the row is written for
+`waitingApproval` (the status the run takes next, unless it is a speculative
+plan that finishes without approval), its webhook payload carries upstream's
+reason (`Job N produced X hard violations and Y soft violations requiring
+review.`), and the `(job, configuration, status)` unique index makes a retried
+plan step idempotent. The payload is rendered when the violation is recorded,
+because the reason is not in any failed step's output; the dispatcher delivers a
+stored payload verbatim and renders status notifications at dispatch time. The
+configuration is used even when it is inactive, as upstream does; a missing
+configuration or a rendering failure is logged and never fails the run.
 
 `federated` is the Settings > Federated credentials screen: list and create at
 `/federated`, get, patch and delete at `/federated/:id`, and the claim
@@ -1289,7 +1305,8 @@ never returned or logged.
 - `internal/tfe/*_test.go` cover handler behaviour and edge cases, including
   step-driven plan/apply status and log capability tokens.
 - `internal/executor/*_test.go` cover tarball extraction and traversal safety,
-  variable/source parsing, log line splitting and state history archiving.
+  variable/source parsing, log line splitting and state history archiving;
+  `policy_notification_test.go` covers the violation notification enqueue.
 - `internal/tfoutput/handler_test.go` covers archived logs, scoping, auth,
   resume IDs and SSE framing; `context_test.go` covers the policy evaluation
   read, the pending body and access checks.
