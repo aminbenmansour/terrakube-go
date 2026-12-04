@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -28,8 +29,12 @@ import (
 const (
 	// planCacheTTL absorbs the run page's five-second poll without re-reading
 	// and re-decoding the archived plan JSON every time.
-	planCacheTTL    = 30 * time.Second
-	maxPlanJSONSize = 64 << 20
+	planCacheTTL     = 30 * time.Second
+	maxPlanJSONSize  = 64 << 20
+	maxStateJSONSize = 100 << 20
+	// applyStepNumber is the executor's step number for the apply step, whose
+	// state archive carries the run's outputs.
+	applyStepNumber int32 = 200
 )
 
 type policyEvaluationContext struct {
@@ -52,16 +57,31 @@ type noChangePlan struct {
 	PlanStepID string `json:"planStepId"`
 }
 
+// terraformOutput is one entry of terraformOutputs, matching upstream's
+// TerraformOutputsService. A sensitive output carries a null value.
+type terraformOutput struct {
+	Name      string `json:"name"`
+	Type      any    `json:"type"`
+	Sensitive bool   `json:"sensitive"`
+	Value     any    `json:"value"`
+}
+
 type jobContextResponse struct {
-	PolicyEvaluation       *policyEvaluationContext `json:"policyEvaluation,omitempty"`
-	StructuredOutputStatus *structuredOutputStatus  `json:"structuredOutputStatus,omitempty"`
-	PlanStructuredOutput   map[string][]planChange  `json:"planStructuredOutput,omitempty"`
-	TerrakubeUI            map[string]string        `json:"terrakubeUI,omitempty"`
-	NoChangePlan           *noChangePlan            `json:"noChangePlan,omitempty"`
+	PolicyEvaluation       *policyEvaluationContext     `json:"policyEvaluation,omitempty"`
+	StructuredOutputStatus *structuredOutputStatus      `json:"structuredOutputStatus,omitempty"`
+	PlanStructuredOutput   map[string][]planChange      `json:"planStructuredOutput,omitempty"`
+	TerrakubeUI            map[string]string            `json:"terrakubeUI,omitempty"`
+	NoChangePlan           *noChangePlan                `json:"noChangePlan,omitempty"`
+	TerraformOutputs       map[string][]terraformOutput `json:"terraformOutputs,omitempty"`
 }
 
 type cachedPlan struct {
 	changes []planChange
+	expires time.Time
+}
+
+type cachedOutputs struct {
+	outputs []terraformOutput
 	expires time.Time
 }
 
@@ -157,7 +177,21 @@ func (h *Handler) getContext(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if response.PlanStructuredOutput != nil || response.PolicyEvaluation != nil {
+	for _, step := range steps {
+		if step.StepNumber != applyStepNumber {
+			continue
+		}
+		outputs, ok := h.terraformOutputs(r.Context(), job)
+		if ok {
+			if response.TerraformOutputs == nil {
+				response.TerraformOutputs = make(map[string][]terraformOutput)
+			}
+			response.TerraformOutputs[step.ID] = outputs
+		}
+		break
+	}
+
+	if response.PlanStructuredOutput != nil || response.TerraformOutputs != nil || response.PolicyEvaluation != nil {
 		response.StructuredOutputStatus = &structuredOutputStatus{State: "PERSISTED"}
 	} else {
 		// Nothing persisted yet is distinct from an empty plan, as upstream's
@@ -211,6 +245,92 @@ func (h *Handler) planChanges(ctx context.Context, job store.Job, step store.Ste
 	}
 	h.plans.Store(key, cachedPlan{changes: changes, expires: time.Now().Add(planCacheTTL)})
 	return changes, true
+}
+
+type stateOutput struct {
+	Value     any  `json:"value"`
+	Type      any  `json:"type"`
+	Sensitive bool `json:"sensitive"`
+}
+
+type stateDocument struct {
+	Outputs map[string]stateOutput `json:"outputs"`
+}
+
+// terraformOutputs reads the outputs from the state the executor archived for
+// the job. A sensitive output keeps its metadata but loses its value, matching
+// upstream's TerraformOutputsService.
+func (h *Handler) terraformOutputs(ctx context.Context, job store.Job) ([]terraformOutput, bool) {
+	key := strconv.FormatInt(job.ID, 10)
+	if cached, ok := h.outputs.Load(key); ok {
+		entry := cached.(cachedOutputs)
+		if time.Now().Before(entry.expires) {
+			return entry.outputs, true
+		}
+		h.outputs.Delete(key)
+	}
+	if h.deps.Storage == nil {
+		return nil, false
+	}
+
+	jobReference := strconv.FormatInt(job.ID, 10)
+	history, err := h.deps.Store.GetHistoryByJobReference(ctx, store.GetHistoryByJobReferenceParams{
+		WorkspaceID:  job.WorkspaceID,
+		JobReference: &jobReference,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, false
+	}
+	if err != nil {
+		h.deps.Logger.Warn("load state history for context", "job_id", job.ID, "error", err)
+		return nil, false
+	}
+
+	reader, err := h.deps.Storage.Get(ctx, h.deps.Layout.JSONState(job.OrganizationID, job.WorkspaceID, history.ID))
+	if errors.Is(err, storage.ErrNotFound) {
+		return nil, false
+	}
+	if err != nil {
+		h.deps.Logger.Warn("read archived state for context", "job_id", job.ID, "error", err)
+		return nil, false
+	}
+	defer reader.Close()
+
+	document, err := io.ReadAll(io.LimitReader(reader, maxStateJSONSize))
+	if err != nil {
+		h.deps.Logger.Warn("decode archived state for context", "job_id", job.ID, "error", err)
+		return nil, false
+	}
+	var state stateDocument
+	if err := json.Unmarshal(document, &state); err != nil {
+		h.deps.Logger.Warn("parse archived state for context", "job_id", job.ID, "error", err)
+		return nil, false
+	}
+	if len(state.Outputs) == 0 {
+		return nil, false
+	}
+
+	names := make([]string, 0, len(state.Outputs))
+	for name := range state.Outputs {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	outputs := make([]terraformOutput, 0, len(names))
+	for _, name := range names {
+		output := state.Outputs[name]
+		value := output.Value
+		if output.Sensitive {
+			value = nil
+		}
+		outputs = append(outputs, terraformOutput{
+			Name:      name,
+			Type:      output.Type,
+			Sensitive: output.Sensitive,
+			Value:     value,
+		})
+	}
+	h.outputs.Store(key, cachedOutputs{outputs: outputs, expires: time.Now().Add(planCacheTTL)})
+	return outputs, true
 }
 
 // internalMayRead mirrors upstream's authorizeInternal: the executor service

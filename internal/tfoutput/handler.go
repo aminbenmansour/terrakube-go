@@ -62,6 +62,8 @@ type Handler struct {
 	// plans caches the structured plan derived from each archived plan JSON,
 	// because the run page polls /context/v1 while the job runs.
 	plans sync.Map
+	// outputs caches the outputs derived from each archived state.
+	outputs sync.Map
 }
 
 // New builds the log router.
