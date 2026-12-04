@@ -20,6 +20,7 @@ import (
 	"github.com/aminbenmansour/terrakube-go/internal/config"
 	"github.com/aminbenmansour/terrakube-go/internal/db"
 	"github.com/aminbenmansour/terrakube-go/internal/drift"
+	"github.com/aminbenmansour/terrakube-go/internal/federated"
 	graphqlapi "github.com/aminbenmansour/terrakube-go/internal/graphql"
 	"github.com/aminbenmansour/terrakube-go/internal/httpapi"
 	"github.com/aminbenmansour/terrakube-go/internal/jobstatus"
@@ -167,6 +168,9 @@ func run() error {
 		verifiers = append(verifiers, teamTokens)
 		logger.Info("personal and team access tokens enabled")
 	}
+	// External OIDC tokens are accepted only when a federated credential
+	// matches their issuer, audience and claims.
+	verifiers = append(verifiers, federated.New(querier))
 
 	metrics := httpapi.NewMetrics()
 	handler := httpapi.New(httpapi.Deps{

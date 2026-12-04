@@ -360,9 +360,9 @@ never JSON:API, except the errors:
 
 - `GET /access-token/v1/teams/current-teams` →
   `202 {"groups":["team-a","TERRAKUBE_ADMIN"]}` — the token's `groups` claim,
-  in order, with no membership lookup. (Upstream prefers federated group names
-  when that integration is configured; this API has no federated lookup.) A
-  token without groups answers an empty array.
+  in order, with no membership lookup. A federated token instead answers the
+  names of its matching credentials. A token without groups answers an empty
+  array.
 - `GET /access-token/v1/teams/permissions/organization/{org}` → `202` with the
   twelve-boolean `PermissionSet` below. `{org}` and `{ws}` must be UUIDs; a
   malformed one is **500** upstream and **400** here.
@@ -1161,13 +1161,16 @@ identifier <id> for federated`, a claim addressed through the wrong credential
 is `404 Unknown identifier [<id>] for claims`, and a malformed id is `400
 Invalid value: x`.
 
-The token exchange itself is not wired: upstream verifies an external OIDC token
-against every credential whose issuer and audience match, then treats it as the
-credential's team. This API only accepts its own bearer tokens (the development
-token, PATs and the Dex verifier configured by `TERRAKUBE_DEX_ENABLED`), so a
-token from a registered issuer answers `401` until the per-credential verifier
-lands with the Dex/SSO work (#46). Revocation is therefore immediate by
-construction: nothing consults the table yet.
+An external OIDC token is verified against the registered credentials: its
+`iss` and any `aud` select the candidates, every claim condition must hold (a
+credential with no claims never matches), and the signature is checked against
+the issuer's JWKS before it is accepted. A matching token acts as every
+matching credential's `name` team, and its `sub`/`email`/`name` fill the
+identity; the external token's own `groups` claim is ignored. Verification is
+tried after the development token, PATs and Dex, so those tokens are
+unaffected. Revocation is immediate because the credential table is read on
+every verification; the key cache is per issuer and refetches on an unknown
+kid. Only RS256 signing keys are accepted, as the Dex validator does.
 
 `schedule` is the workspace Schedules tab: list and create under
 `/organization/:id/workspace/:id/schedule`, get, patch and delete under
@@ -1352,6 +1355,9 @@ never returned or logged.
 - `internal/retention` covers the sweep cutoffs and the archive deletion;
   `internal/store/retention_test.go` covers the terminal-only predicates and
   the override cascade against Postgres.
+- `internal/federated` covers issuer/audience selection, scalar and collection
+  claim matching, multiple matching credentials, and rejecting an unknown,
+  mismatched or badly signed token.
 - `internal/tfoutput/handler_test.go` covers archived logs, scoping, auth,
   resume IDs and SSE framing; `context_test.go` covers the policy evaluation
   read, the pending body and access checks; `plan_test.go` covers the derived
