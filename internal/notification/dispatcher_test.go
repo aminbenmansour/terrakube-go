@@ -266,6 +266,32 @@ func (r *deliveryRecorder) TrackNotificationDelivery(status string) {
 	r.statuses = append(r.statuses, status)
 }
 
+func TestDispatcherDeliversAStoredPolicyPayload(t *testing.T) {
+	var body string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		body = string(raw)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	st, row := newDispatcherFixture()
+	payload := `{"organization":"acme","workspace":"networking","jobId":7,"status":"waitingApproval",` +
+		`"failureReason":"Job 7 produced 2 hard violations and 1 soft violations requiring review."}`
+	st.jobs[7] = store.Job{ID: 7, OrganizationID: testOrgID, WorkspaceID: testWorkspaceID, Status: "waitingApproval"}
+	row.JobStatus = strPtr("waitingApproval")
+	row.Payload = &payload
+
+	dispatcherWith(st, server.URL).process(t.Context(), row)
+
+	if body != payload {
+		t.Fatalf("body = %s, want the stored payload verbatim", body)
+	}
+	if len(st.recorded) != 1 || st.recorded[0].Status != "SENT" {
+		t.Fatalf("recorded = %+v, want SENT", st.recorded)
+	}
+}
+
 func TestDispatcherRecordsDeliveryOutcome(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)

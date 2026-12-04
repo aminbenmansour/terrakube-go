@@ -174,13 +174,21 @@ func (d *Dispatcher) deliver(ctx context.Context, row store.NotificationOutbox) 
 		return d.retryOrFail(ctx, row, &DeliveryError{Message: "read notification configuration: " + err.Error(), Retryable: true})
 	}
 
-	renderContext, err := d.renderContext(ctx, job, config)
-	if err != nil {
-		return d.fail(row, err.Error())
-	}
-	payload, err := BuildPayload(config.ChannelType, renderContext)
-	if err != nil {
-		return d.fail(row, err.Error())
+	// Policy notifications carry a rendered payload: their reason lives in the
+	// evaluation that enqueued them, not in a failed step. Every other row is
+	// rendered at dispatch time so it describes the live run.
+	payload := ""
+	if row.Payload != nil && strings.TrimSpace(*row.Payload) != "" {
+		payload = *row.Payload
+	} else {
+		renderContext, err := d.renderContext(ctx, job, config)
+		if err != nil {
+			return d.fail(row, err.Error())
+		}
+		payload, err = BuildPayload(config.ChannelType, renderContext)
+		if err != nil {
+			return d.fail(row, err.Error())
+		}
 	}
 
 	err = d.Deliverer.Deliver(ctx, Configuration{
