@@ -179,7 +179,7 @@ func TestDexValidatorRefreshesKeysForANewKid(t *testing.T) {
 	oldKey, newKey := newRSAKey(t), newRSAKey(t)
 	srv := newJWKSServer(t, map[string]*rsa.PrivateKey{"old": oldKey})
 	validator := NewDexValidator(srv.issuer(), []string{"terrakube"}, false)
-	validator.refreshInterval = 0
+	validator.keys.refreshInterval = 0
 
 	oldToken := signDexToken(t, oldKey, "old", dexClaims(srv.issuer(), "terrakube", time.Now().Add(time.Hour)))
 	if _, err := validator.Verify(context.Background(), oldToken); err != nil {
@@ -197,7 +197,7 @@ func TestDexValidatorRejectsAnUnknownKid(t *testing.T) {
 	key, stranger := newRSAKey(t), newRSAKey(t)
 	srv := newJWKSServer(t, map[string]*rsa.PrivateKey{"key-a": key})
 	validator := NewDexValidator(srv.issuer(), []string{"terrakube"}, false)
-	validator.refreshInterval = 0
+	validator.keys.refreshInterval = 0
 
 	raw := signDexToken(t, stranger, "missing", dexClaims(srv.issuer(), "terrakube", time.Now().Add(time.Hour)))
 	if _, err := validator.Verify(context.Background(), raw); err == nil {
