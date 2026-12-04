@@ -112,6 +112,14 @@ SET status = 'PENDING',
     updated_date = now()
 WHERE id = $1 AND status = 'FAILED';
 
+-- name: InsertNotificationOutbox :exec
+-- A policy violation renders its payload when the evaluation is recorded, since
+-- the reason lives in that evaluation and not in a failed step's output. The
+-- partial unique index keeps a retried plan step from notifying twice.
+INSERT INTO notification_outbox (id, job_id, configuration_id, payload, status, job_status, created_by)
+VALUES ($1, $2, $3, $4, 'PENDING', $5, $6)
+ON CONFLICT DO NOTHING;
+
 -- name: NotificationOutboxExistsForWorkspace :one
 SELECT EXISTS (
     SELECT 1 FROM notification_outbox o

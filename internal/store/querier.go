@@ -177,6 +177,10 @@ type Querier interface {
 	GetWorkspaceByName(ctx context.Context, arg GetWorkspaceByNameParams) (Workspace, error)
 	GetWorkspaceTag(ctx context.Context, id string) (Workspacetag, error)
 	IncrementModuleDownloadQuantity(ctx context.Context, id string) error
+	// A policy violation renders its payload when the evaluation is recorded, since
+	// the reason lives in that evaluation and not in a failed step's output. The
+	// partial unique index keeps a retried plan step from notifying twice.
+	InsertNotificationOutbox(ctx context.Context, arg InsertNotificationOutboxParams) error
 	IssueCliAuthCode(ctx context.Context, arg IssueCliAuthCodeParams) error
 	// Workspace and project access grants. A row's name is the Dex group it
 	// grants, so the by-name lookups are the RBAC checks.

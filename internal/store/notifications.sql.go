@@ -238,6 +238,36 @@ func (q *Queries) GetNotificationTrigger(ctx context.Context, id string) (Notifi
 	return i, err
 }
 
+const insertNotificationOutbox = `-- name: InsertNotificationOutbox :exec
+INSERT INTO notification_outbox (id, job_id, configuration_id, payload, status, job_status, created_by)
+VALUES ($1, $2, $3, $4, 'PENDING', $5, $6)
+ON CONFLICT DO NOTHING
+`
+
+type InsertNotificationOutboxParams struct {
+	ID              string  `json:"id"`
+	JobID           int64   `json:"job_id"`
+	ConfigurationID string  `json:"configuration_id"`
+	Payload         *string `json:"payload"`
+	JobStatus       *string `json:"job_status"`
+	CreatedBy       *string `json:"created_by"`
+}
+
+// A policy violation renders its payload when the evaluation is recorded, since
+// the reason lives in that evaluation and not in a failed step's output. The
+// partial unique index keeps a retried plan step from notifying twice.
+func (q *Queries) InsertNotificationOutbox(ctx context.Context, arg InsertNotificationOutboxParams) error {
+	_, err := q.db.Exec(ctx, insertNotificationOutbox,
+		arg.ID,
+		arg.JobID,
+		arg.ConfigurationID,
+		arg.Payload,
+		arg.JobStatus,
+		arg.CreatedBy,
+	)
+	return err
+}
+
 const listNotificationConfigurationTemplateIDs = `-- name: ListNotificationConfigurationTemplateIDs :many
 SELECT template_id FROM notification_configuration_template WHERE configuration_id = $1 ORDER BY template_id
 `
