@@ -389,6 +389,15 @@ func (e *Executor) processJob(ctx context.Context, jobID int64) error {
 
 		switch step.StepNumber {
 		case planStepNumber:
+			if job.Via == "DRIFT" {
+				if err := e.runDriftEvaluation(ctx, job, ws, step); err != nil {
+					if errors.Is(err, errJobCancelled) || ctx.Err() != nil || isTransient(err) {
+						return err
+					}
+					return e.failJob(ctx, job, ws, step, err)
+				}
+				return nil
+			}
 			if err := e.runPlan(ctx, job, ws, step); err != nil {
 				if errors.Is(err, errJobCancelled) || ctx.Err() != nil || isTransient(err) {
 					return err

@@ -1105,8 +1105,24 @@ to both. `TERRAKUBE_EXECUTOR_OPA` still names an explicit binary, and a failed
 resolution logs a warning and falls back to `opa` on `PATH`; the default version
 is not configurable (`ExecutorOpaDefaultVersion` is ignored) and the advisory
 Redis upload lock is omitted, so two runners may fetch and upload the same
-version once. Compliance is recomputed when a check is overridden; and the
-drift-evaluation scheduler is not implemented. Policy evaluations (`policy_override` cascades)
+version once. Compliance is recomputed when a check is overridden.
+
+Policy drift evaluation mirrors upstream's `PolicyDriftEvaluationJob`, but runs
+from the leader's daily sweeper instead of a Quartz cron. A workspace is
+eligible when it is not deleted or locked, has run before, has no active job,
+has not had a drift run in the last 12 hours, and its latest completed non-drift
+run has a plan step. It also needs an attached policy set and the plan JSON
+archived by that run (`<plan key>.json`, next to the binary plan); the sweeper
+skips a workspace without either and retries it on the next pass. At most five
+drift runs are active at once and at most 100 are dispatched per sweep. The
+dispatched job is `via=DRIFT` with a single `policyEvaluation` step 100; it
+evaluates OPA against the archived plan without checking out the configuration
+or running Terraform, fails on a hard violation, completes otherwise (there is
+no approval step for a soft violation to wait on), and notifies as a normal
+evaluation does. Because the job table has no `terraform_plan` column, the
+drift job points at its source run with `triggered_by_job_id` and the executor
+reads that run's plan JSON; upstream copies the plan URL onto the drift job
+instead. Policy evaluations (`policy_override` cascades)
 and their archived violations JSON are pruned after 90 days by the same daily
 leader sweep as the notification outbox.
 
@@ -1321,6 +1337,9 @@ never returned or logged.
   `policy_notification_test.go` covers the violation notification enqueue.
 - `internal/opabinary` covers version validation, the local and object-storage
   caches, the primary download and the GitHub fallback.
+- `internal/drift` covers the eligibility checks, the active-job ceiling and a
+  failed dispatch; `policy_e2e_test.go` runs a drift evaluation against the plan
+  archived by a completed run.
 - `internal/retention` covers the sweep cutoffs and the archive deletion;
   `internal/store/retention_test.go` covers the terminal-only predicates and
   the override cascade against Postgres.
@@ -1456,9 +1475,9 @@ Divergences to keep in mind:
   "no Git source" — the run uses the uploaded configuration tarball. The same
   rule applies here.
 - The executor has no cost estimation or remote (agent) execution yet; those
-  are M6. Policy evaluation, its notifications and the versioned OPA binary
-  cache are implemented (see the policy section); only drift evaluation is
-  missing.
+  are M6. Policy evaluation, its notifications, the versioned OPA binary
+  cache and the daily drift evaluation are implemented (see the policy
+  section).
 
 ## Database
 

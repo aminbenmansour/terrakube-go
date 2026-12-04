@@ -72,16 +72,40 @@ type policySummary struct {
 // a summary of zero results when nothing is attached, so callers can treat
 // "no policies" as a pass.
 func (e *Executor) evaluatePolicies(ctx context.Context, job store.Job, ws store.Workspace, step store.Step, runDir string, env []string, binary string, sink *logSink) (policySummary, error) {
+	sets, exemptions, err := e.resolvePolicySets(ctx, job, ws)
+	if err != nil {
+		return policySummary{}, err
+	}
+	if len(sets) == 0 {
+		return policySummary{}, nil
+	}
+
+	planJSON, err := e.planJSON(ctx, runDir, env, binary)
+	if err != nil {
+		return policySummary{}, err
+	}
+
+	summary, err := e.evaluatePolicySets(ctx, job, ws, step, runDir, sets, exemptions, planJSON, sink)
+	if err != nil {
+		return summary, err
+	}
+	e.notifyPolicyViolations(ctx, job, ws, sets, summary, "waitingApproval")
+	return summary, nil
+}
+
+// resolvePolicySets returns the policy sets and exemptions that apply to the
+// workspace. A workspace with no sets needs no plan JSON and no evaluation.
+func (e *Executor) resolvePolicySets(ctx context.Context, job store.Job, ws store.Workspace) ([]store.PolicySet, []store.PolicyExemption, error) {
 	sets, err := e.deps.Store.ListPolicySetsForWorkspace(ctx, store.ListPolicySetsForWorkspaceParams{
 		OrganizationID: job.OrganizationID,
 		WorkspaceID:    &job.WorkspaceID,
 		ProjectID:      ws.ProjectID,
 	})
 	if err != nil {
-		return policySummary{}, fmt.Errorf("resolve policy sets: %w", err)
+		return nil, nil, fmt.Errorf("resolve policy sets: %w", err)
 	}
 	if len(sets) == 0 {
-		return policySummary{}, nil
+		return nil, nil, nil
 	}
 
 	exemptions, err := e.deps.Store.ListActivePolicyExemptions(ctx, store.ListActivePolicyExemptionsParams{
@@ -90,14 +114,14 @@ func (e *Executor) evaluatePolicies(ctx context.Context, job store.Job, ws store
 		ProjectID:      ws.ProjectID,
 	})
 	if err != nil {
-		return policySummary{}, fmt.Errorf("resolve policy exemptions: %w", err)
+		return nil, nil, fmt.Errorf("resolve policy exemptions: %w", err)
 	}
+	return sets, exemptions, nil
+}
 
-	planJSON, err := e.planJSON(ctx, runDir, env, binary)
-	if err != nil {
-		return policySummary{}, err
-	}
-
+// evaluatePolicySets runs every resolved set against planJSON and records the
+// aggregate evaluation. Drift evaluation calls it with the archived plan JSON.
+func (e *Executor) evaluatePolicySets(ctx context.Context, job store.Job, ws store.Workspace, step store.Step, runDir string, sets []store.PolicySet, exemptions []store.PolicyExemption, planJSON []byte, sink *logSink) (policySummary, error) {
 	sink.WriteString(fmt.Sprintf("Evaluating %d policy set(s)\n", len(sets)))
 	var summary policySummary
 	for _, set := range sets {
@@ -114,25 +138,24 @@ func (e *Executor) evaluatePolicies(ctx context.Context, job store.Job, ws store
 	if err := e.recordPolicyEvaluation(ctx, job, step, summary, sink); err != nil {
 		return summary, err
 	}
-	e.notifyPolicyViolations(ctx, job, ws, sets, summary)
 	return summary, nil
 }
 
 // notifyPolicyViolations enqueues one notification per policy set with a
-// blocking violation, mirroring upstream's PolicyNotificationService. The row is
-// written for waitingApproval, the status the run takes next; a run that never
-// reaches it has the row suppressed by the dispatcher's false-alarm guard.
+// blocking violation, mirroring upstream's PolicyNotificationService. The row
+// carries the status the run took (waitingApproval for a plan, failed or
+// completed for a drift evaluation); a run that never reaches waitingApproval
+// has a speculative-plan row suppressed by the dispatcher's false-alarm guard.
 // Delivery is best effort: a notification failure never fails the run.
-func (e *Executor) notifyPolicyViolations(ctx context.Context, job store.Job, ws store.Workspace, sets []store.PolicySet, summary policySummary) {
+func (e *Executor) notifyPolicyViolations(ctx context.Context, job store.Job, ws store.Workspace, sets []store.PolicySet, summary policySummary, status string) {
 	if summary.hard == 0 && summary.soft == 0 {
 		return
 	}
-	if e.isSpeculative(ctx, job) {
+	if status == "waitingApproval" && e.isSpeculative(ctx, job) {
 		// A speculative plan finishes without an approval step, so nothing is
 		// waiting for review.
 		return
 	}
-	status := "waitingApproval"
 	reason := fmt.Sprintf("Job %d produced %d hard violations and %d soft violations requiring review.",
 		job.ID, summary.hard, summary.soft)
 	base := strings.TrimRight(e.deps.PublicURL, "/")

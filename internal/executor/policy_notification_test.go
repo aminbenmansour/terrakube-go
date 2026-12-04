@@ -60,7 +60,7 @@ func TestPolicyViolationsEnqueueOneNotificationPerConfiguredPolicySet(t *testing
 		},
 	}
 
-	e.notifyPolicyViolations(context.Background(), job, ws, sets, summary)
+	e.notifyPolicyViolations(context.Background(), job, ws, sets, summary, "waitingApproval")
 
 	if len(st.inserted) != 1 {
 		t.Fatalf("inserted %d rows, want one for the configured violating set", len(st.inserted))
@@ -114,7 +114,7 @@ func TestPolicyViolationsWithoutViolationsNotifyNobody(t *testing.T) {
 	e.notifyPolicyViolations(context.Background(),
 		store.Job{ID: 7, OrganizationID: "org", WorkspaceID: "ws"},
 		store.Workspace{ID: "ws", Name: "networking"}, sets,
-		policySummary{warnings: 3, results: []policyResult{{PolicySetID: "set-a", WarningRules: 3}}})
+		policySummary{warnings: 3, results: []policyResult{{PolicySetID: "set-a", WarningRules: 3}}}, "waitingApproval")
 
 	if len(st.inserted) != 0 {
 		t.Fatalf("inserted %d rows for warnings only", len(st.inserted))
