@@ -35,6 +35,32 @@ type planChange struct {
 type planDocument struct {
 	ResourceChanges []planResourceChange     `json:"resource_changes"`
 	OutputChanges   map[string]planChangeSet `json:"output_changes"`
+	Diagnostics     []planDiagnostic         `json:"diagnostics"`
+}
+
+type planDiagnostic struct {
+	Severity string               `json:"severity"`
+	Summary  string               `json:"summary"`
+	Detail   string               `json:"detail"`
+	Range    *planDiagnosticRange `json:"range"`
+}
+
+type planDiagnosticRange struct {
+	Filename string `json:"filename"`
+	Start    *struct {
+		Line *int `json:"line"`
+	} `json:"start"`
+}
+
+// diagnostic is one entry of jobDiagnostics, matching the shape upstream's
+// TerraformJsonEventParser builds from the live `-json` event stream. The
+// archived plan JSON only carries the plan step's diagnostics, so a plan that
+// failed before writing its plan file has none.
+type diagnostic struct {
+	Severity string `json:"severity"`
+	Summary  string `json:"summary"`
+	Detail   string `json:"detail,omitempty"`
+	Location string `json:"location,omitempty"`
 }
 
 type planResourceChange struct {
@@ -55,13 +81,13 @@ type planChangeSet struct {
 	Importing       any      `json:"importing"`
 }
 
-// buildPlanChanges turns a `terraform show -json` document into the UI's
-// structured plan entries. No-op resource changes are dropped unless they are
-// imports; output changes are appended after the resources.
-func buildPlanChanges(document []byte) ([]planChange, error) {
+// buildPlan turns a `terraform show -json` document into the UI's structured
+// plan entries and job diagnostics. No-op resource changes are dropped unless
+// they are imports; output changes are appended after the resources.
+func buildPlan(document []byte) ([]planChange, []diagnostic, error) {
 	var plan planDocument
 	if err := json.Unmarshal(document, &plan); err != nil {
-		return nil, fmt.Errorf("decode plan JSON: %w", err)
+		return nil, nil, fmt.Errorf("decode plan JSON: %w", err)
 	}
 
 	changes := make([]planChange, 0, len(plan.ResourceChanges)+len(plan.OutputChanges))
@@ -132,7 +158,31 @@ func buildPlanChanges(document []byte) ([]planChange, error) {
 		}
 		changes = append(changes, change)
 	}
-	return changes, nil
+	return changes, buildDiagnostics(plan.Diagnostics), nil
+}
+
+// buildDiagnostics keeps the severities the UI renders and turns a diagnostic's
+// source range into the "file:line" location it uses to tell unaddressed
+// warnings apart.
+func buildDiagnostics(entries []planDiagnostic) []diagnostic {
+	diagnostics := make([]diagnostic, 0, len(entries))
+	for _, entry := range entries {
+		if entry.Severity != "error" && entry.Severity != "warning" {
+			continue
+		}
+		if entry.Summary == "" {
+			continue
+		}
+		item := diagnostic{Severity: entry.Severity, Summary: entry.Summary, Detail: entry.Detail}
+		if entry.Range != nil && entry.Range.Filename != "" {
+			item.Location = entry.Range.Filename
+			if entry.Range.Start != nil && entry.Range.Start.Line != nil {
+				item.Location = fmt.Sprintf("%s:%d", entry.Range.Filename, *entry.Range.Start.Line)
+			}
+		}
+		diagnostics = append(diagnostics, item)
+	}
+	return diagnostics
 }
 
 func nonNilActions(actions []string) []string {
