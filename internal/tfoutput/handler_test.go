@@ -28,10 +28,18 @@ type stubQuerier struct {
 	teams           []store.Team
 	evaluations     []store.ListPolicyEvaluationsByJobRow
 	steps           []store.Step
+	history         store.History
 }
 
 func (s *stubQuerier) ListStepsByJob(context.Context, int64) ([]store.Step, error) {
 	return s.steps, nil
+}
+
+func (s *stubQuerier) GetHistoryByJobReference(context.Context, store.GetHistoryByJobReferenceParams) (store.History, error) {
+	if s.history.ID == "" {
+		return store.History{}, pgx.ErrNoRows
+	}
+	return s.history, nil
 }
 
 func (s *stubQuerier) ListPolicyEvaluationsByJob(context.Context, int64) ([]store.ListPolicyEvaluationsByJobRow, error) {
