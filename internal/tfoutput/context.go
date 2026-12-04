@@ -35,6 +35,11 @@ const (
 	// applyStepNumber is the executor's step number for the apply step, whose
 	// state archive carries the run's outputs.
 	applyStepNumber int32 = 200
+	// planStepNumber is the executor's step number for the plan step, whose
+	// archived JSON seeds the apply view.
+	planStepNumber int32 = 100
+	// maxApplyLogSize bounds the console text read to derive apply statuses.
+	maxApplyLogSize = 10 << 20
 )
 
 type policyEvaluationContext struct {
@@ -70,6 +75,7 @@ type jobContextResponse struct {
 	PolicyEvaluation       *policyEvaluationContext     `json:"policyEvaluation,omitempty"`
 	StructuredOutputStatus *structuredOutputStatus      `json:"structuredOutputStatus,omitempty"`
 	PlanStructuredOutput   map[string][]planChange      `json:"planStructuredOutput,omitempty"`
+	ApplyStructuredOutput  map[string][]applyChange     `json:"applyStructuredOutput,omitempty"`
 	JobDiagnostics         map[string][]diagnostic      `json:"jobDiagnostics,omitempty"`
 	TerrakubeUI            map[string]string            `json:"terrakubeUI,omitempty"`
 	NoChangePlan           *noChangePlan                `json:"noChangePlan,omitempty"`
@@ -163,6 +169,7 @@ func (h *Handler) getContext(w http.ResponseWriter, r *http.Request) {
 		h.writeContextUnavailable(w)
 		return
 	}
+	var structuredPlan []planChange
 	for _, step := range steps {
 		changes, diagnostics, ok := h.planChanges(r.Context(), job, step)
 		if !ok {
@@ -176,8 +183,25 @@ func (h *Handler) getContext(w http.ResponseWriter, r *http.Request) {
 		response.PlanStructuredOutput[step.ID] = changes
 		response.JobDiagnostics[step.ID] = diagnostics
 		response.TerrakubeUI[step.ID] = structuredPlanMarker
+		if step.StepNumber == planStepNumber && structuredPlan == nil {
+			structuredPlan = changes
+		}
 		if len(changes) == 0 && response.NoChangePlan == nil {
 			response.NoChangePlan = &noChangePlan{PlanStepID: step.ID}
+		}
+	}
+
+	// The apply view is only derived once the step is terminal, so a running
+	// apply keeps showing its log instead of a page of pending rows.
+	if structuredPlan != nil {
+		for _, step := range steps {
+			if step.StepNumber != applyStepNumber || !isTerminal(step.Status) {
+				continue
+			}
+			response.ApplyStructuredOutput = map[string][]applyChange{
+				step.ID: applyChangesFromLog(structuredPlan, h.stepLog(r.Context(), job, step), applyStepStatus(step)),
+			}
+			break
 		}
 	}
 
@@ -195,7 +219,7 @@ func (h *Handler) getContext(w http.ResponseWriter, r *http.Request) {
 		break
 	}
 
-	if response.PlanStructuredOutput != nil || response.TerraformOutputs != nil || response.PolicyEvaluation != nil {
+	if response.PlanStructuredOutput != nil || response.ApplyStructuredOutput != nil || response.TerraformOutputs != nil || response.PolicyEvaluation != nil {
 		response.StructuredOutputStatus = &structuredOutputStatus{State: "PERSISTED"}
 	} else {
 		// Nothing persisted yet is distinct from an empty plan, as upstream's
@@ -249,6 +273,31 @@ func (h *Handler) planChanges(ctx context.Context, job store.Job, step store.Ste
 	}
 	h.plans.Store(key, cachedPlan{changes: changes, diagnostics: diagnostics, expires: time.Now().Add(planCacheTTL)})
 	return changes, diagnostics, true
+}
+
+// stepLog returns the step's archived console output, falling back to the
+// inline copy on the step row.
+func (h *Handler) stepLog(ctx context.Context, job store.Job, step store.Step) string {
+	if h.deps.Storage != nil {
+		key := h.deps.Layout.Output(job.OrganizationID, job.ID, step.ID)
+		if reader, err := h.deps.Storage.Get(ctx, key); err == nil {
+			defer reader.Close()
+			if document, err := io.ReadAll(io.LimitReader(reader, maxApplyLogSize)); err == nil {
+				return string(document)
+			}
+		}
+	}
+	if step.Output != nil {
+		return *step.Output
+	}
+	return ""
+}
+
+func applyStepStatus(step store.Step) string {
+	if step.Status == nil {
+		return ""
+	}
+	return *step.Status
 }
 
 type stateOutput struct {
