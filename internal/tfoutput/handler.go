@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -58,6 +59,9 @@ type Deps struct {
 // Handler serves the /tfoutput/v1 routes.
 type Handler struct {
 	deps Deps
+	// plans caches the structured plan derived from each archived plan JSON,
+	// because the run page polls /context/v1 while the job runs.
+	plans sync.Map
 }
 
 // New builds the log router.
