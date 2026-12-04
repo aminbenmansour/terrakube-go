@@ -62,13 +62,30 @@ const samplePlanJSON = `{
       "after_sensitive": false
     },
     "same": {"actions": ["no-op"], "before": "x", "after": "x"}
-  }
+  },
+  "diagnostics": [
+    {
+      "severity": "warning",
+      "summary": "Deprecated attribute",
+      "detail": "Use new_attribute instead.",
+      "range": {"filename": "main.tf", "start": {"line": 12}}
+    },
+    {
+      "severity": "error",
+      "summary": "Provider authentication failed",
+      "address": "aws_instance.web"
+    },
+    {
+      "severity": "info",
+      "summary": "not rendered"
+    }
+  ]
 }`
 
 func TestBuildPlanChangesMatchesUIshape(t *testing.T) {
-	changes, err := buildPlanChanges([]byte(samplePlanJSON))
+	changes, diagnostics, err := buildPlan([]byte(samplePlanJSON))
 	if err != nil {
-		t.Fatalf("buildPlanChanges() error = %v", err)
+		t.Fatalf("buildPlan() error = %v", err)
 	}
 	if len(changes) != 4 {
 		t.Fatalf("changes = %d, want 4: %+v", len(changes), changes)
@@ -116,18 +133,32 @@ func TestBuildPlanChangesMatchesUIshape(t *testing.T) {
 	if !output.IsOutputChange || output.Address != "endpoint" || output.ResourceType != "output" {
 		t.Errorf("output change entry = %+v", output)
 	}
+
+	if len(diagnostics) != 2 {
+		t.Fatalf("diagnostics = %+v, want the warning and the error", diagnostics)
+	}
+	if diagnostics[0].Severity != "warning" || diagnostics[0].Summary != "Deprecated attribute" ||
+		diagnostics[0].Detail != "Use new_attribute instead." || diagnostics[0].Location != "main.tf:12" {
+		t.Errorf("warning diagnostic = %+v", diagnostics[0])
+	}
+	if diagnostics[1].Severity != "error" || diagnostics[1].Location != "" {
+		t.Errorf("error diagnostic = %+v, want no location", diagnostics[1])
+	}
 }
 
 func TestBuildPlanChangesEmptyPlanIsNotNil(t *testing.T) {
-	changes, err := buildPlanChanges([]byte(`{"resource_changes":[]}`))
+	changes, diagnostics, err := buildPlan([]byte(`{"resource_changes":[]}`))
 	if err != nil {
-		t.Fatalf("buildPlanChanges() error = %v", err)
+		t.Fatalf("buildPlan() error = %v", err)
 	}
 	if changes == nil {
 		t.Fatal("empty plan returned nil, want an empty slice")
 	}
 	if len(changes) != 0 {
 		t.Fatalf("changes = %+v, want none", changes)
+	}
+	if diagnostics == nil || len(diagnostics) != 0 {
+		t.Fatalf("diagnostics = %+v, want an empty slice", diagnostics)
 	}
 }
 
@@ -166,6 +197,12 @@ func TestContextServesArchivedStructuredPlan(t *testing.T) {
 	}
 	if len(body.PlanStructuredOutput["step-plan"]) != 4 {
 		t.Errorf("plan changes = %+v", body.PlanStructuredOutput["step-plan"])
+	}
+	if diagnostics := body.JobDiagnostics["step-plan"]; len(diagnostics) != 2 || diagnostics[0].Location != "main.tf:12" {
+		t.Errorf("job diagnostics = %+v, want the archived plan's diagnostics", diagnostics)
+	}
+	if _, ok := body.JobDiagnostics["step-apply"]; ok {
+		t.Error("apply step without a plan JSON should have no diagnostics")
 	}
 	if _, ok := body.PlanStructuredOutput["step-apply"]; ok {
 		t.Error("apply step without a plan JSON should be skipped")
