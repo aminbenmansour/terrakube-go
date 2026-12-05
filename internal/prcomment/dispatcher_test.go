@@ -80,16 +80,18 @@ func newCommentAPI(t *testing.T) (*commentAPI, *httptest.Server) {
 
 type stubStore struct {
 	store.Querier
-	job       store.Job
-	workspace store.Workspace
-	vcsRow    store.Vc
-	steps     []store.Step
-	evals     []store.ListPolicyEvaluationsByJobRow
-	reusable  *string
-	claimed   bool
-	recordID  *string
-	recordErr *string
-	lock      *store.SetWorkspaceLockParams
+	job           store.Job
+	workspace     store.Workspace
+	vcsRow        store.Vc
+	steps         []store.Step
+	evals         []store.ListPolicyEvaluationsByJobRow
+	reusable      *string
+	claimed       bool
+	org           store.Organization
+	statusClaimed bool
+	recordID      *string
+	recordErr     *string
+	lock          *store.SetWorkspaceLockParams
 }
 
 func (s *stubStore) ClaimJobPRComment(context.Context) (store.Job, error) {
@@ -98,6 +100,18 @@ func (s *stubStore) ClaimJobPRComment(context.Context) (store.Job, error) {
 	}
 	s.claimed = true
 	return s.job, nil
+}
+
+func (s *stubStore) ClaimJobCommitStatus(context.Context) (store.Job, error) {
+	if s.statusClaimed {
+		return store.Job{}, pgx.ErrNoRows
+	}
+	s.statusClaimed = true
+	return s.job, nil
+}
+
+func (s *stubStore) GetOrganization(context.Context, string) (store.Organization, error) {
+	return s.org, nil
 }
 
 func (s *stubStore) GetWorkspace(context.Context, string) (store.Workspace, error) {
