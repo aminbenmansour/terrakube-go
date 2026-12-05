@@ -158,6 +158,15 @@ func TestAzurePullRequestRead(t *testing.T) {
 		case strings.HasSuffix(r.URL.Path, "/pullRequests/7"):
 			_, _ = io.WriteString(w, `{"sourceRefName":"refs/heads/feature",`+
 				`"targetRefName":"refs/heads/main","lastMergeSourceCommit":{"commitId":"sha-feature"}}`)
+		case strings.HasSuffix(r.URL.Path, "/pullRequests/7/iterations"):
+			_, _ = io.WriteString(w, `{"value":[{"id":1},{"id":2}]}`)
+		case strings.HasSuffix(r.URL.Path, "/pullRequests/7/iterations/2/changes"):
+			if r.URL.Query().Get("$skip") != "0" {
+				t.Errorf("skip = %q", r.URL.Query().Get("$skip"))
+			}
+			_, _ = io.WriteString(w, `{"changeEntries":[`+
+				`{"item":{"path":"/modules/vpc/main.tf"}},{"item":{"path":"/docs","isFolder":true}}],`+
+				`"nextTop":0,"nextSkip":0}`)
 		default:
 			t.Errorf("unexpected request %s", r.URL.Path)
 			http.NotFound(w, r)
@@ -172,6 +181,9 @@ func TestAzurePullRequestRead(t *testing.T) {
 	}
 	if info.Branch != "feature" || info.BaseBranch != "main" || info.Commit != "sha-feature" {
 		t.Fatalf("info = %+v", info)
+	}
+	if len(info.Files) != 1 || info.Files[0] != "modules/vpc/main.tf" {
+		t.Fatalf("files = %v", info.Files)
 	}
 	if _, err := PostPullRequestComment(context.Background(), connection,
 		server.URL+"/acme/project/_git/infra", 7, "hi"); err == nil {
