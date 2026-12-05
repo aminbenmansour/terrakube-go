@@ -1114,7 +1114,8 @@ relationship, and `include=override` adds the `policy-overrides` resource with
 Deliberate differences from upstream: the executor writes the evaluation
 directly to the database instead of posting it to `/context/v1`, and
 `GET /context/v1/{jobId}` derives the document from those rows and from the
-plan JSON archived beside each saved plan. A job with no stored evaluation or
+plan JSON archived beside each saved plan when no stored document exists. A job
+with no stored evaluation or
 archived plan answers upstream's PENDING body; otherwise the latest evaluation
 is returned together with `planStructuredOutput` (real changes only, sensitive
 values redacted, `changedSensitive` marking changed secrets), the
@@ -1138,8 +1139,19 @@ showing its log. `GET /context/v1/{jobId}/stream` is served as SSE: it pushes
 each derivable plan view as soon as the archived plan JSON is readable and the
 apply view once the apply step is terminal, in the run page's
 `{phase, changes, jobDiagnostics}` shape, with a heartbeat, an `end` event on a
-terminal run or after five minutes, and the same access rules as the read. The
-context write endpoints are not served. The OPA binary follows
+terminal run or after five minutes, and the same access rules as the read.
+`POST /context/v1/{jobId}` replaces the stored document and
+`POST /context/v1/{jobId}/patch` applies `{"revision": n, "set": {path:
+value|null}}` entries newer than the stored revision; a full replace keeps
+every revisioned entry, and both refuse a job outside pending, waitingApproval,
+approved, queue, running, completed and noChanges with `409`. A stored document
+is served sanitized by the read endpoint (plan/apply `before`/`after` values
+nulled through their sensitive markers, sensitive output values nulled), and
+the derived document is used only when none is stored. Writes accept the
+executor's shared token and internal executor claims; a signed-in user cannot
+write. The read-modify-write is serialized by an in-process lock, so concurrent
+writers on different replicas are not ordered (upstream uses a Redis lock).
+The OPA binary follows
 upstream's `OpaBinaryService`:
 the policy set's `opa_version` (default `1.20.2`, the leading `v` optional and
 anything but a semantic version rejected) is resolved from
