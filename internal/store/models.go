@@ -194,6 +194,7 @@ type Job struct {
 	CommandCommentID  *string            `json:"command_comment_id"`
 	PrApplyEnabled    bool               `json:"pr_apply_enabled"`
 	PrCommentError    *string            `json:"pr_comment_error"`
+	CommitStatusDate  pgtype.Timestamptz `json:"commit_status_date"`
 }
 
 type Module struct {

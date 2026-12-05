@@ -14,6 +14,9 @@ type Querier interface {
 	AddNotificationConfigurationTemplate(ctx context.Context, arg AddNotificationConfigurationTemplateParams) error
 	ApproveJob(ctx context.Context, arg ApproveJobParams) (Job, error)
 	ClaimCliAuthCode(ctx context.Context, id string) (int64, error)
+	// Claims one finished run that a webhook started and whose commit status has
+	// not been published. The update is the claim, so replicas never both post.
+	ClaimJobCommitStatus(ctx context.Context) (Job, error)
 	// Claims one terminal pull-request run whose result has not been posted. The
 	// claim marker is reclaimable after five minutes, so a crashed replica does
 	// not strand a run; a failed post is retried after ten minutes.
