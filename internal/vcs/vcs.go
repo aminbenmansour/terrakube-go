@@ -146,6 +146,9 @@ type provider interface {
 	test(context.Context) (string, error)
 	syncWebhook(context.Context, WebhookSpec, string) (string, error)
 	removeWebhook(context.Context, string, string) error
+	pullRequest(context.Context, string, int) (PullRequestInfo, error)
+	postComment(context.Context, string, int, string) (string, error)
+	updateComment(context.Context, string, int, string, string) error
 }
 
 func providerFor(connection Connection) (provider, error) {

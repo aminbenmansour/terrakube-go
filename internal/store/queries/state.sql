@@ -132,6 +132,53 @@ WITH updated AS (
 )
 SELECT * FROM job WHERE job.id = $1;
 
+-- name: SetJobPRDetails :one
+UPDATE job
+SET pr_number = $2,
+    pr_apply_enabled = $3,
+    command_comment_id = $4,
+    updated_date = now()
+WHERE id = $1
+RETURNING *;
+
+-- name: ClaimJobPRComment :one
+-- Claims one terminal pull-request run whose result has not been posted. The
+-- claim marker is reclaimable after five minutes, so a crashed replica does
+-- not strand a run; a failed post is retried after ten minutes.
+UPDATE job
+SET pr_comment_id = 'posting',
+    updated_date = now()
+WHERE id = (
+    SELECT id FROM job
+    WHERE pr_number IS NOT NULL AND pr_number > 0
+      AND LOWER(status) IN ('completed', 'failed', 'cancelled', 'canceled',
+                            'nochanges', 'rejected', 'notexecuted', 'neverexecuted')
+      AND (pr_comment_id IS NULL
+           OR (pr_comment_id = 'posting' AND updated_date < now() - interval '5 minutes'))
+      AND (pr_comment_error IS NULL OR updated_date < now() - interval '10 minutes')
+    ORDER BY id
+    LIMIT 1
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING *;
+
+-- name: RecordJobPRComment :exec
+UPDATE job
+SET pr_comment_id = $2,
+    pr_comment_error = $3,
+    updated_date = now()
+WHERE id = $1;
+
+-- name: FindReusablePlanPRComment :one
+-- A replan updates the previous plan comment on the same pull request instead
+-- of stacking a new one; apply comments are never reused.
+SELECT pr_comment_id FROM job
+WHERE workspace_id = $1 AND pr_number = $2 AND id <> $3
+  AND auto_apply = false
+  AND pr_comment_id IS NOT NULL AND pr_comment_id <> 'posting'
+ORDER BY id DESC
+LIMIT 1;
+
 -- name: SetJobOverrideSource :one
 UPDATE job
 SET override_source = $2,

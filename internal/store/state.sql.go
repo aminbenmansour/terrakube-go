@@ -18,7 +18,7 @@ SET approved_by = $2,
     status = 'pending',
     updated_date = now()
 WHERE id = $1
-RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth
+RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error
 `
 
 type ApproveJobParams struct {
@@ -55,6 +55,71 @@ func (q *Queries) ApproveJob(ctx context.Context, arg ApproveJobParams) (Job, er
 		&i.OverrideBranch,
 		&i.TriggeredByJobID,
 		&i.CascadeDepth,
+		&i.PrNumber,
+		&i.PrCommentID,
+		&i.CommandCommentID,
+		&i.PrApplyEnabled,
+		&i.PrCommentError,
+	)
+	return i, err
+}
+
+const claimJobPRComment = `-- name: ClaimJobPRComment :one
+UPDATE job
+SET pr_comment_id = 'posting',
+    updated_date = now()
+WHERE id = (
+    SELECT id FROM job
+    WHERE pr_number IS NOT NULL AND pr_number > 0
+      AND LOWER(status) IN ('completed', 'failed', 'cancelled', 'canceled',
+                            'nochanges', 'rejected', 'notexecuted', 'neverexecuted')
+      AND (pr_comment_id IS NULL
+           OR (pr_comment_id = 'posting' AND updated_date < now() - interval '5 minutes'))
+      AND (pr_comment_error IS NULL OR updated_date < now() - interval '10 minutes')
+    ORDER BY id
+    LIMIT 1
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error
+`
+
+// Claims one terminal pull-request run whose result has not been posted. The
+// claim marker is reclaimable after five minutes, so a crashed replica does
+// not strand a run; a failed post is retried after ten minutes.
+func (q *Queries) ClaimJobPRComment(ctx context.Context) (Job, error) {
+	row := q.db.QueryRow(ctx, claimJobPRComment)
+	var i Job
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.WorkspaceID,
+		&i.Command,
+		&i.Status,
+		&i.Output,
+		&i.TemplateReference,
+		&i.Tcl,
+		&i.Via,
+		&i.AutoApply,
+		&i.Deleted,
+		&i.Comments,
+		&i.CommitID,
+		&i.ApprovedBy,
+		&i.ApprovedAt,
+		&i.PlanChanges,
+		&i.Refresh,
+		&i.CreatedDate,
+		&i.CreatedBy,
+		&i.UpdatedDate,
+		&i.UpdatedBy,
+		&i.OverrideSource,
+		&i.OverrideBranch,
+		&i.TriggeredByJobID,
+		&i.CascadeDepth,
+		&i.PrNumber,
+		&i.PrCommentID,
+		&i.CommandCommentID,
+		&i.PrApplyEnabled,
+		&i.PrCommentError,
 	)
 	return i, err
 }
@@ -159,7 +224,7 @@ const createJob = `-- name: CreateJob :one
 INSERT INTO job (organization_id, workspace_id, command, status, output, via, auto_apply, refresh, plan_changes, created_by, tcl, template_reference,
                  triggered_by_job_id, cascade_depth, commit_id, override_branch)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
-RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth
+RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error
 `
 
 type CreateJobParams struct {
@@ -227,6 +292,11 @@ func (q *Queries) CreateJob(ctx context.Context, arg CreateJobParams) (Job, erro
 		&i.OverrideBranch,
 		&i.TriggeredByJobID,
 		&i.CascadeDepth,
+		&i.PrNumber,
+		&i.PrCommentID,
+		&i.CommandCommentID,
+		&i.PrApplyEnabled,
+		&i.PrCommentError,
 	)
 	return i, err
 }
@@ -288,6 +358,30 @@ DELETE FROM job WHERE id = $1
 func (q *Queries) DeleteJob(ctx context.Context, id int64) error {
 	_, err := q.db.Exec(ctx, deleteJob, id)
 	return err
+}
+
+const findReusablePlanPRComment = `-- name: FindReusablePlanPRComment :one
+SELECT pr_comment_id FROM job
+WHERE workspace_id = $1 AND pr_number = $2 AND id <> $3
+  AND auto_apply = false
+  AND pr_comment_id IS NOT NULL AND pr_comment_id <> 'posting'
+ORDER BY id DESC
+LIMIT 1
+`
+
+type FindReusablePlanPRCommentParams struct {
+	WorkspaceID string `json:"workspace_id"`
+	PrNumber    *int32 `json:"pr_number"`
+	ID          int64  `json:"id"`
+}
+
+// A replan updates the previous plan comment on the same pull request instead
+// of stacking a new one; apply comments are never reused.
+func (q *Queries) FindReusablePlanPRComment(ctx context.Context, arg FindReusablePlanPRCommentParams) (*string, error) {
+	row := q.db.QueryRow(ctx, findReusablePlanPRComment, arg.WorkspaceID, arg.PrNumber, arg.ID)
+	var pr_comment_id *string
+	err := row.Scan(&pr_comment_id)
+	return pr_comment_id, err
 }
 
 const getArchive = `-- name: GetArchive :one
@@ -405,7 +499,7 @@ func (q *Queries) GetHistoryByJobReference(ctx context.Context, arg GetHistoryBy
 }
 
 const getJob = `-- name: GetJob :one
-SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth FROM job WHERE id = $1
+SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error FROM job WHERE id = $1
 `
 
 func (q *Queries) GetJob(ctx context.Context, id int64) (Job, error) {
@@ -437,12 +531,17 @@ func (q *Queries) GetJob(ctx context.Context, id int64) (Job, error) {
 		&i.OverrideBranch,
 		&i.TriggeredByJobID,
 		&i.CascadeDepth,
+		&i.PrNumber,
+		&i.PrCommentID,
+		&i.CommandCommentID,
+		&i.PrApplyEnabled,
+		&i.PrCommentError,
 	)
 	return i, err
 }
 
 const getJobByWorkspaceAndTrigger = `-- name: GetJobByWorkspaceAndTrigger :one
-SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth FROM job
+SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error FROM job
 WHERE workspace_id = $1 AND triggered_by_job_id = $2
 ORDER BY id DESC
 LIMIT 1
@@ -482,6 +581,11 @@ func (q *Queries) GetJobByWorkspaceAndTrigger(ctx context.Context, arg GetJobByW
 		&i.OverrideBranch,
 		&i.TriggeredByJobID,
 		&i.CascadeDepth,
+		&i.PrNumber,
+		&i.PrCommentID,
+		&i.CommandCommentID,
+		&i.PrApplyEnabled,
+		&i.PrCommentError,
 	)
 	return i, err
 }
@@ -582,7 +686,7 @@ func (q *Queries) GetStepByJobAndNumber(ctx context.Context, arg GetStepByJobAnd
 }
 
 const listActiveJobsByOrganization = `-- name: ListActiveJobsByOrganization :many
-SELECT j.id, j.organization_id, j.workspace_id, j.command, j.status, j.output, j.template_reference, j.tcl, j.via, j.auto_apply, j.deleted, j.comments, j.commit_id, j.approved_by, j.approved_at, j.plan_changes, j.refresh, j.created_date, j.created_by, j.updated_date, j.updated_by, j.override_source, j.override_branch, j.triggered_by_job_id, j.cascade_depth
+SELECT j.id, j.organization_id, j.workspace_id, j.command, j.status, j.output, j.template_reference, j.tcl, j.via, j.auto_apply, j.deleted, j.comments, j.commit_id, j.approved_by, j.approved_at, j.plan_changes, j.refresh, j.created_date, j.created_by, j.updated_date, j.updated_by, j.override_source, j.override_branch, j.triggered_by_job_id, j.cascade_depth, j.pr_number, j.pr_comment_id, j.command_comment_id, j.pr_apply_enabled, j.pr_comment_error
 FROM job j
 JOIN organization o ON o.id = j.organization_id
 WHERE o.name = $1
@@ -625,6 +729,11 @@ func (q *Queries) ListActiveJobsByOrganization(ctx context.Context, name string)
 			&i.OverrideBranch,
 			&i.TriggeredByJobID,
 			&i.CascadeDepth,
+			&i.PrNumber,
+			&i.PrCommentID,
+			&i.CommandCommentID,
+			&i.PrApplyEnabled,
+			&i.PrCommentError,
 		); err != nil {
 			return nil, err
 		}
@@ -637,7 +746,7 @@ func (q *Queries) ListActiveJobsByOrganization(ctx context.Context, name string)
 }
 
 const listActiveJobsByWorkspace = `-- name: ListActiveJobsByWorkspace :many
-SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth FROM job
+SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error FROM job
 WHERE workspace_id = $1
   AND status IN ('pending', 'running', 'queue', 'waitingApproval')
 ORDER BY id DESC
@@ -678,6 +787,11 @@ func (q *Queries) ListActiveJobsByWorkspace(ctx context.Context, workspaceID str
 			&i.OverrideBranch,
 			&i.TriggeredByJobID,
 			&i.CascadeDepth,
+			&i.PrNumber,
+			&i.PrCommentID,
+			&i.CommandCommentID,
+			&i.PrApplyEnabled,
+			&i.PrCommentError,
 		); err != nil {
 			return nil, err
 		}
@@ -714,7 +828,7 @@ func (q *Queries) ListArchivesByHistory(ctx context.Context, historyID string) (
 }
 
 const listJobsByOrganization = `-- name: ListJobsByOrganization :many
-SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth FROM job
+SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error FROM job
 WHERE organization_id = $1 AND deleted = false
 ORDER BY id DESC
 `
@@ -754,6 +868,11 @@ func (q *Queries) ListJobsByOrganization(ctx context.Context, organizationID str
 			&i.OverrideBranch,
 			&i.TriggeredByJobID,
 			&i.CascadeDepth,
+			&i.PrNumber,
+			&i.PrCommentID,
+			&i.CommandCommentID,
+			&i.PrApplyEnabled,
+			&i.PrCommentError,
 		); err != nil {
 			return nil, err
 		}
@@ -766,7 +885,7 @@ func (q *Queries) ListJobsByOrganization(ctx context.Context, organizationID str
 }
 
 const listJobsByWorkspace = `-- name: ListJobsByWorkspace :many
-SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth FROM job
+SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error FROM job
 WHERE workspace_id = $1 AND deleted = false
 ORDER BY id DESC
 `
@@ -806,6 +925,11 @@ func (q *Queries) ListJobsByWorkspace(ctx context.Context, workspaceID string) (
 			&i.OverrideBranch,
 			&i.TriggeredByJobID,
 			&i.CascadeDepth,
+			&i.PrNumber,
+			&i.PrCommentID,
+			&i.CommandCommentID,
+			&i.PrApplyEnabled,
+			&i.PrCommentError,
 		); err != nil {
 			return nil, err
 		}
@@ -849,13 +973,32 @@ func (q *Queries) ListStepsByJob(ctx context.Context, jobID int64) ([]Step, erro
 	return items, nil
 }
 
+const recordJobPRComment = `-- name: RecordJobPRComment :exec
+UPDATE job
+SET pr_comment_id = $2,
+    pr_comment_error = $3,
+    updated_date = now()
+WHERE id = $1
+`
+
+type RecordJobPRCommentParams struct {
+	ID             int64   `json:"id"`
+	PrCommentID    *string `json:"pr_comment_id"`
+	PrCommentError *string `json:"pr_comment_error"`
+}
+
+func (q *Queries) RecordJobPRComment(ctx context.Context, arg RecordJobPRCommentParams) error {
+	_, err := q.db.Exec(ctx, recordJobPRComment, arg.ID, arg.PrCommentID, arg.PrCommentError)
+	return err
+}
+
 const setJobOverrideSource = `-- name: SetJobOverrideSource :one
 UPDATE job
 SET override_source = $2,
     override_branch = $3,
     updated_date = now()
 WHERE id = $1
-RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth
+RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error
 `
 
 type SetJobOverrideSourceParams struct {
@@ -893,6 +1036,71 @@ func (q *Queries) SetJobOverrideSource(ctx context.Context, arg SetJobOverrideSo
 		&i.OverrideBranch,
 		&i.TriggeredByJobID,
 		&i.CascadeDepth,
+		&i.PrNumber,
+		&i.PrCommentID,
+		&i.CommandCommentID,
+		&i.PrApplyEnabled,
+		&i.PrCommentError,
+	)
+	return i, err
+}
+
+const setJobPRDetails = `-- name: SetJobPRDetails :one
+UPDATE job
+SET pr_number = $2,
+    pr_apply_enabled = $3,
+    command_comment_id = $4,
+    updated_date = now()
+WHERE id = $1
+RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error
+`
+
+type SetJobPRDetailsParams struct {
+	ID               int64   `json:"id"`
+	PrNumber         *int32  `json:"pr_number"`
+	PrApplyEnabled   bool    `json:"pr_apply_enabled"`
+	CommandCommentID *string `json:"command_comment_id"`
+}
+
+func (q *Queries) SetJobPRDetails(ctx context.Context, arg SetJobPRDetailsParams) (Job, error) {
+	row := q.db.QueryRow(ctx, setJobPRDetails,
+		arg.ID,
+		arg.PrNumber,
+		arg.PrApplyEnabled,
+		arg.CommandCommentID,
+	)
+	var i Job
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.WorkspaceID,
+		&i.Command,
+		&i.Status,
+		&i.Output,
+		&i.TemplateReference,
+		&i.Tcl,
+		&i.Via,
+		&i.AutoApply,
+		&i.Deleted,
+		&i.Comments,
+		&i.CommitID,
+		&i.ApprovedBy,
+		&i.ApprovedAt,
+		&i.PlanChanges,
+		&i.Refresh,
+		&i.CreatedDate,
+		&i.CreatedBy,
+		&i.UpdatedDate,
+		&i.UpdatedBy,
+		&i.OverrideSource,
+		&i.OverrideBranch,
+		&i.TriggeredByJobID,
+		&i.CascadeDepth,
+		&i.PrNumber,
+		&i.PrCommentID,
+		&i.CommandCommentID,
+		&i.PrApplyEnabled,
+		&i.PrCommentError,
 	)
 	return i, err
 }
@@ -954,7 +1162,7 @@ UPDATE job
 SET plan_changes = $2,
     updated_date = now()
 WHERE id = $1
-RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth
+RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error
 `
 
 type UpdateJobPlanChangesParams struct {
@@ -991,6 +1199,11 @@ func (q *Queries) UpdateJobPlanChanges(ctx context.Context, arg UpdateJobPlanCha
 		&i.OverrideBranch,
 		&i.TriggeredByJobID,
 		&i.CascadeDepth,
+		&i.PrNumber,
+		&i.PrCommentID,
+		&i.CommandCommentID,
+		&i.PrApplyEnabled,
+		&i.PrCommentError,
 	)
 	return i, err
 }
@@ -1045,7 +1258,7 @@ WITH updated AS (
     ON CONFLICT DO NOTHING
     RETURNING id
 )
-SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth FROM job WHERE job.id = $1
+SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error FROM job WHERE job.id = $1
 `
 
 type UpdateJobStatusParams struct {
@@ -1094,6 +1307,11 @@ func (q *Queries) UpdateJobStatus(ctx context.Context, arg UpdateJobStatusParams
 		&i.OverrideBranch,
 		&i.TriggeredByJobID,
 		&i.CascadeDepth,
+		&i.PrNumber,
+		&i.PrCommentID,
+		&i.CommandCommentID,
+		&i.PrApplyEnabled,
+		&i.PrCommentError,
 	)
 	return i, err
 }

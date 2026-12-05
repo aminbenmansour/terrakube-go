@@ -40,6 +40,9 @@ type Deps struct {
 	Store  store.Querier
 	Queue  JobQueue
 	Logger *slog.Logger
+	// VCSAllowLocal permits a VCS API URL on loopback, as the API's own
+	// discovery setting does.
+	VCSAllowLocal bool
 }
 
 // Receiver turns a verified delivery into a run.
@@ -97,20 +100,21 @@ func (r *Receiver) accept(ctx context.Context, webhookID string, headers http.He
 	if workspace.VcsID == nil || *workspace.VcsID == "" {
 		return http.StatusOK, nil
 	}
-	connection, err := r.deps.Store.GetVCS(ctx, *workspace.VcsID)
+	vcsRow, err := r.deps.Store.GetVCS(ctx, *workspace.VcsID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return http.StatusOK, nil
 	}
 	if err != nil {
 		return http.StatusInternalServerError, err
 	}
+	connection := connectionFor(vcsRow, r.deps.VCSAllowLocal)
 
 	secret := base64.StdEncoding.EncodeToString([]byte(workspace.ID))
 	var (
 		delivery Delivery
 		handled  bool
 	)
-	switch connection.VcsType {
+	switch vcsRow.VcsType {
 	case vcsprovider.TypeGitHub:
 		if !verifyGitHubSignature(secret, body, headers.Get("X-Hub-Signature-256")) {
 			return http.StatusUnauthorized, nil
@@ -127,6 +131,9 @@ func (r *Receiver) accept(ctx context.Context, webhookID string, headers http.He
 		return http.StatusOK, nil
 	}
 	if !handled || delivery.Event == eventPing || delivery.Event == "" {
+		return http.StatusOK, nil
+	}
+	if !r.resolveCommentPullRequest(ctx, connection, strValue(workspace.Source), &delivery) {
 		return http.StatusOK, nil
 	}
 	if NormalizeRepository(delivery.Repository) == "" ||
@@ -147,6 +154,7 @@ func (r *Receiver) accept(ctx context.Context, webhookID string, headers http.He
 			"webhook_id", hook.ID, "event", delivery.Event, "branch", delivery.Branch)
 		return http.StatusOK, nil
 	}
+	delivery = applyPRWorkflow(delivery, trigger)
 
 	deliveryID := deliveryID(headerValue(headers, "X-GitHub-Delivery", "X-Gitlab-Event-UUID", "Idempotency-Key"), body)
 	rows, err := r.deps.Store.RecordWebhookDelivery(ctx, store.RecordWebhookDeliveryParams{
@@ -161,7 +169,7 @@ func (r *Receiver) accept(ctx context.Context, webhookID string, headers http.He
 	}
 	_ = r.deps.Store.PruneWebhookDeliveries(ctx)
 
-	if err := r.startRun(ctx, workspace, connection.VcsType, trigger, delivery); err != nil {
+	if _, err := r.dispatch(ctx, workspace, vcsRow.VcsType, trigger, delivery, connection); err != nil {
 		// The run is missing, so let the provider's retry be processed.
 		_ = r.deps.Store.DeleteWebhookDelivery(ctx, store.DeleteWebhookDeliveryParams{
 			WebhookID: hook.ID, DeliveryID: deliveryID,
@@ -169,6 +177,115 @@ func (r *Receiver) accept(ctx context.Context, webhookID string, headers http.He
 		return http.StatusInternalServerError, err
 	}
 	return http.StatusOK, nil
+}
+
+// resolveCommentPullRequest fills a GitHub comment delivery's branch, commit
+// and files from the pull request API; the issue_comment payload lacks them.
+// GitLab notes already carry them. A failure acknowledges the delivery without
+// a run, because a command that cannot be placed on a branch must not run.
+func (r *Receiver) resolveCommentPullRequest(ctx context.Context, connection vcsprovider.Connection, sourceURL string, delivery *Delivery) bool {
+	if !delivery.IsComment || connection.Type != vcsprovider.TypeGitHub {
+		return true
+	}
+	info, err := vcsprovider.PullRequest(ctx, connection, sourceURL, delivery.PullRequestNumber)
+	if err != nil {
+		r.deps.Logger.Warn("resolve pull request for comment command",
+			"pr", delivery.PullRequestNumber, "error", err)
+		return false
+	}
+	delivery.Branch = info.Branch
+	delivery.Commit = info.Commit
+	delivery.Files = info.Files
+	return true
+}
+
+// applyPRWorkflow records the PR on the delivery only when the trigger opted
+// into the workflow, as upstream does.
+func applyPRWorkflow(delivery Delivery, trigger store.WebhookEvent) Delivery {
+	if delivery.IsComment {
+		delivery.PrApplyEnabled = trigger.PrApplyEnabled
+		return delivery
+	}
+	if delivery.Event == eventPullRequest && !trigger.PrWorkflowEnabled {
+		delivery.PullRequestNumber = 0
+	}
+	if delivery.PullRequestNumber > 0 {
+		delivery.PrApplyEnabled = trigger.PrApplyEnabled
+	}
+	return delivery
+}
+
+// dispatch starts the run a delivery asks for. A comment command reuses the
+// pull-request trigger's template for a plan and the workspace's default
+// template for an apply, as upstream's handlePrCommentCommand does.
+func (r *Receiver) dispatch(ctx context.Context, workspace store.Workspace, provider string, trigger store.WebhookEvent, delivery Delivery, connection vcsprovider.Connection) (bool, error) {
+	if !delivery.IsComment {
+		return true, r.startRun(ctx, workspace, provider, trigger, delivery)
+	}
+	switch delivery.CommentCommand {
+	case "plan":
+		if !trigger.PrWorkflowEnabled {
+			r.deps.Logger.Info("ignoring PR plan comment: PR workflow is disabled",
+				"workspace_id", workspace.ID)
+			return false, nil
+		}
+		return true, r.startRun(ctx, workspace, provider, trigger, delivery)
+	case "apply":
+		if !trigger.PrWorkflowEnabled || !trigger.PrApplyEnabled {
+			r.postPRNotice(ctx, connection, workspace, delivery,
+				"## Terrakube Apply\n\n⚠️ Apply via PR comment is not enabled for this workspace. "+
+					"Ask a workspace admin to enable **Allow Apply via PR Comment** in the webhook settings, "+
+					"or apply this plan from the Terrakube UI.")
+			return false, nil
+		}
+		if workspace.DefaultTemplate == nil || strings.TrimSpace(*workspace.DefaultTemplate) == "" {
+			r.deps.Logger.Warn("PR apply comment has no default template",
+				"workspace_id", workspace.ID)
+			return false, nil
+		}
+		applyTrigger := trigger
+		applyTrigger.TemplateID = strings.TrimSpace(*workspace.DefaultTemplate)
+		delivery.AutoApply = true
+		delivery.PrApplyEnabled = false
+		// Upstream locks before creating the run; the result dispatcher clears
+		// the lock once the apply result is posted.
+		lock := vcsprovider.PRApplyLockDescription(delivery.PullRequestNumber)
+		if _, err := r.deps.Store.SetWorkspaceLock(ctx, store.SetWorkspaceLockParams{
+			ID: workspace.ID, Locked: true,
+			LockDescription: &lock, UpdatedBy: nonEmptyPtr(delivery.Actor),
+		}); err != nil {
+			return false, err
+		}
+		return true, r.startRun(ctx, workspace, provider, applyTrigger, delivery)
+	default:
+		return false, nil
+	}
+}
+
+// postPRNotice tells the pull request why a command was not run. A failed
+// notice must not fail the delivery.
+func (r *Receiver) postPRNotice(ctx context.Context, connection vcsprovider.Connection, workspace store.Workspace, delivery Delivery, markdown string) {
+	if delivery.PullRequestNumber <= 0 {
+		return
+	}
+	if _, err := vcsprovider.PostPullRequestComment(ctx, connection, strValue(workspace.Source),
+		delivery.PullRequestNumber, markdown); err != nil {
+		r.deps.Logger.Warn("post pull request notice", "workspace_id", workspace.ID, "error", err)
+	}
+}
+
+// connectionFor builds the provider client the comment API calls need from a
+// stored connection.
+func connectionFor(row store.Vc, allowLocal bool) vcsprovider.Connection {
+	return vcsprovider.Connection{
+		Type:           row.VcsType,
+		ClientID:       strValue(row.ClientID),
+		APIURL:         strValue(row.ApiUrl),
+		AccessToken:    strValue(row.AccessToken),
+		PrivateKey:     strValue(row.PrivateKey),
+		ConnectionType: strValue(row.ConnectionType),
+		AllowLocal:     allowLocal,
+	}
 }
 
 // startRun creates and queues the normal plan, approval and apply for the
@@ -201,6 +318,7 @@ func (r *Receiver) startRun(ctx context.Context, workspace store.Workspace, prov
 		WorkspaceID:       workspace.ID,
 		Status:            "pending",
 		Via:               viaFor(provider),
+		AutoApply:         delivery.AutoApply,
 		Refresh:           true,
 		PlanChanges:       true,
 		CreatedBy:         nonEmptyPtr(delivery.Actor),
@@ -211,6 +329,22 @@ func (r *Receiver) startRun(ctx context.Context, workspace store.Workspace, prov
 	})
 	if err != nil {
 		return err
+	}
+	if delivery.PullRequestNumber > 0 {
+		prNumber := int32(delivery.PullRequestNumber)
+		var commandCommentID *string
+		if delivery.CommentID != "" {
+			commandCommentID = &delivery.CommentID
+		}
+		if _, err := r.deps.Store.SetJobPRDetails(ctx, store.SetJobPRDetailsParams{
+			ID:               job.ID,
+			PrNumber:         &prNumber,
+			PrApplyEnabled:   delivery.PrApplyEnabled,
+			CommandCommentID: commandCommentID,
+		}); err != nil {
+			_, _ = r.deps.Store.UpdateJobStatus(ctx, store.UpdateJobStatusParams{ID: job.ID, Status: "failed"})
+			return err
+		}
 	}
 	for _, step := range []struct {
 		number int32

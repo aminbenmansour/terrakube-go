@@ -189,6 +189,11 @@ type Job struct {
 	OverrideBranch    *string            `json:"override_branch"`
 	TriggeredByJobID  *int64             `json:"triggered_by_job_id"`
 	CascadeDepth      int32              `json:"cascade_depth"`
+	PrNumber          *int32             `json:"pr_number"`
+	PrCommentID       *string            `json:"pr_comment_id"`
+	CommandCommentID  *string            `json:"command_comment_id"`
+	PrApplyEnabled    bool               `json:"pr_apply_enabled"`
+	PrCommentError    *string            `json:"pr_comment_error"`
 }
 
 type Module struct {

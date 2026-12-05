@@ -39,6 +39,9 @@ type stubStore struct {
 	template   store.Template
 	deliveries map[string]bool
 	job        store.CreateJobParams
+	prDetails  *store.SetJobPRDetailsParams
+	lock       *store.SetWorkspaceLockParams
+	apiURL     string
 	steps      int
 	queued     []int64
 	failed     bool
@@ -85,7 +88,22 @@ func (s *stubStore) GetVCS(_ context.Context, id string) (store.Vc, error) {
 	if id != testVCSSID {
 		return store.Vc{}, pgx.ErrNoRows
 	}
-	return store.Vc{ID: testVCSSID, OrganizationID: testOrgID, VcsType: s.provider}, nil
+	token := "test-token"
+	vcsRow := store.Vc{ID: testVCSSID, OrganizationID: testOrgID, VcsType: s.provider, AccessToken: &token}
+	if s.apiURL != "" {
+		vcsRow.ApiUrl = &s.apiURL
+	}
+	return vcsRow, nil
+}
+
+func (s *stubStore) SetJobPRDetails(_ context.Context, arg store.SetJobPRDetailsParams) (store.Job, error) {
+	s.prDetails = &arg
+	return store.Job{ID: arg.ID}, nil
+}
+
+func (s *stubStore) SetWorkspaceLock(_ context.Context, arg store.SetWorkspaceLockParams) (store.Workspace, error) {
+	s.lock = &arg
+	return store.Workspace{ID: arg.ID, Locked: arg.Locked, LockDescription: arg.LockDescription}, nil
 }
 
 func (s *stubStore) ListWebhookEvents(_ context.Context, id string) ([]store.WebhookEvent, error) {

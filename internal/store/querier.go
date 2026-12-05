@@ -14,6 +14,10 @@ type Querier interface {
 	AddNotificationConfigurationTemplate(ctx context.Context, arg AddNotificationConfigurationTemplateParams) error
 	ApproveJob(ctx context.Context, arg ApproveJobParams) (Job, error)
 	ClaimCliAuthCode(ctx context.Context, id string) (int64, error)
+	// Claims one terminal pull-request run whose result has not been posted. The
+	// claim marker is reclaimable after five minutes, so a crashed replica does
+	// not strand a run; a failed post is retried after ten minutes.
+	ClaimJobPRComment(ctx context.Context) (Job, error)
 	// One due row per call, oldest first. SKIP LOCKED lets every API replica drain
 	// the outbox without a leader lock; the update itself is the claim.
 	ClaimNotificationOutbox(ctx context.Context) (NotificationOutbox, error)
@@ -119,6 +123,9 @@ type Querier interface {
 	FailCliAuthSession(ctx context.Context, id string) error
 	FailStuckNotificationOutbox(ctx context.Context, arg FailStuckNotificationOutboxParams) (int64, error)
 	FailStuckRunTriggerEvents(ctx context.Context, arg FailStuckRunTriggerEventsParams) (int64, error)
+	// A replan updates the previous plan comment on the same pull request instead
+	// of stacking a new one; apply comments are never reused.
+	FindReusablePlanPRComment(ctx context.Context, arg FindReusablePlanPRCommentParams) (*string, error)
 	GetAccess(ctx context.Context, id string) (Access, error)
 	GetAction(ctx context.Context, id string) (Action, error)
 	GetAgent(ctx context.Context, id string) (Agent, error)
@@ -294,6 +301,7 @@ type Querier interface {
 	RearmNotificationOutbox(ctx context.Context, id string) (int64, error)
 	ReclaimStuckNotificationOutbox(ctx context.Context, arg ReclaimStuckNotificationOutboxParams) (int64, error)
 	ReclaimStuckRunTriggerEvents(ctx context.Context, arg ReclaimStuckRunTriggerEventsParams) (int64, error)
+	RecordJobPRComment(ctx context.Context, arg RecordJobPRCommentParams) error
 	// Keyed on the attempt's own last_attempt_at so a result from an attempt that
 	// outlived the stuck-row sweep cannot overwrite the newer attempt.
 	RecordNotificationOutbox(ctx context.Context, arg RecordNotificationOutboxParams) (int64, error)
@@ -304,6 +312,7 @@ type Querier interface {
 	SetCliAuthSessionIdentity(ctx context.Context, arg SetCliAuthSessionIdentityParams) error
 	SetGlobalVariableSecret(ctx context.Context, arg SetGlobalVariableSecretParams) error
 	SetJobOverrideSource(ctx context.Context, arg SetJobOverrideSourceParams) (Job, error)
+	SetJobPRDetails(ctx context.Context, arg SetJobPRDetailsParams) (Job, error)
 	SetNotificationSecret(ctx context.Context, arg SetNotificationSecretParams) error
 	SetPolicyEvaluationStatus(ctx context.Context, arg SetPolicyEvaluationStatusParams) (PolicyEvaluation, error)
 	SetSSHKeySecret(ctx context.Context, arg SetSSHKeySecretParams) error
