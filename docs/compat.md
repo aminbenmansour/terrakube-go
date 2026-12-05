@@ -678,8 +678,18 @@ guardrails table, and the console output in a `<details>` block truncated at
 and Bitbucket Cloud are supported; Azure DevOps result comments are not.
 Divergence: the
 command comment is not reacted to with 👀/✅/❌ as upstream's
-`acknowledgeReceipt`/`acknowledgeCompletion` do, and commit statuses are not
-sent.
+`acknowledgeReceipt`/`acknowledgeCompletion` do.
+
+A finished run that a webhook started also publishes its state to the
+workspace's VCS, as upstream's `ScheduleJob.updateJobStatusOnVcs` does; runs
+started in the UI, the CLI or by a schedule are skipped. The status dispatcher
+claims each run once through `job.commit_status_date` and posts the mapped
+state (`success`/`failure`/`error` on GitHub, `success`/`failed` on GitLab,
+`succeeded`/`failed`/`error` on Azure DevOps) with upstream's description
+("Your task has been completed successfully." and so on, plus the run
+summary), the context `Terrakube - <org> - <workspace>` (Azure uses
+`<org>-<workspace>` with genre `Terrakube`) and the run's UI URL. Bitbucket
+gets no status, matching upstream's provider switch.
 
 ### Webhook receiver — `/webhook/v2`
 
@@ -1655,7 +1665,9 @@ dispatch ledger, not a JSON:API resource).
 `migrations/0036_job_pr_workflow.sql` adds upstream's pull-request workflow
 columns to `job`: `pr_number`, `pr_comment_id`, `command_comment_id`,
 `pr_apply_enabled` and `pr_comment_error`, plus a partial index over terminal
-PR runs awaiting a result comment.
+PR runs awaiting a result comment. `migrations/0037_job_commit_status.sql`
+adds `job.commit_status_date`, the one-attempt marker for publishing a
+finished run's state to the VCS.
 
 `migrations/0004_remote_content.sql` adds `job.override_source` and
 `job.override_branch` (upstream stores the CLI configuration tarball URL there
