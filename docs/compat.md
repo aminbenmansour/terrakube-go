@@ -53,6 +53,7 @@ Source: `api/.../plugin/state/RemoteTfeController.java`. All responses use
 | GET | `/state-versions/{id}` | Read state version |
 | GET | `/workspaces/{id}/current-state-version` | Current state version |
 | GET | `/workspaces/{id}/current-state-version-outputs` | Outputs |
+| GET | `/state-version-outputs/{id}` | One output, by the listed id |
 | POST | `/workspaces/{id}/configuration-versions` | Create configuration upload |
 | GET | `/configuration-versions/{id}` | Configuration status |
 | PUT | `/configuration-versions/{id}` | Upload configuration tarball |
@@ -103,7 +104,15 @@ Omitting `state` returns a `pending` version with hosted upload URLs backed by
 backend state, matching upstream `uploadState`. `current-state-version` reads the
 current backend state and returns its serial, Terraform version and `finalized`
 status. `GET /workspaces/{id}/current-state-version-outputs` exposes the root
-module outputs as `state-version-outputs` resources.
+module outputs as `state-version-outputs` resources, and
+`GET /state-version-outputs/{id}` serves one of them by the id the list gave it.
+Ids are `wsout-` plus unpadded URL-safe base64 of `workspace:name`, so they
+encode the answer and stay stable while the output exists. The CLI refetches
+every sensitive output through this endpoint; before it existed, `terraform
+output`, `tofu output -show-sensitive` and `terraform_remote_state` failed with
+`could not read state version output ...: resource not found`. `detailed-type`
+carries the type recorded in the state unchanged, so `number` and `bool`
+outputs are not decoded as strings.
 
 Configuration versions are served at
 `POST /workspaces/{id}/configuration-versions` and
