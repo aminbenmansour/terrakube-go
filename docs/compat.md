@@ -1627,6 +1627,17 @@ running.
 - **Work dir**: `TERRAKUBE_EXECUTOR_WORK_DIR` sets the temporary root; each job
   gets a unique directory that is removed afterwards.
 
+The API also serves upstream's executor-facing endpoints outside `/api/v1`.
+`GET /execution/v1/capabilities` answers `{"jobVariables": true}`.
+`PUT /version/v1/organization/:org/job/:id` pins the Terraform/OpenTofu
+version an executor resolved from the workspace constraint: the body is
+`{"version":"1.16.5"}`, only an executor-service token may call it (step-runner
+and user tokens are `403`, a missing token `401`), an invalid version is `400`,
+an unknown job or one from another organization is `404`, and a finished job
+or a different already-pinned version is `409` (the latter replies
+`{"version":"<pinned>"}`). The first version wins, and the job resource exposes
+it as `resolvedTerraformVersion`.
+
 Divergences to keep in mind:
 
 - `step.output` stores log text inline; upstream stores a `/tfoutput/v1/...`
@@ -1641,6 +1652,10 @@ Divergences to keep in mind:
   are M6. Policy evaluation, its notifications, the versioned OPA binary
   cache and the daily drift evaluation are implemented (see the policy
   section).
+- The Go executor does not resolve a workspace's `terraform_version`
+  constraint or download that release; it runs the CLI found on `PATH`
+  (`iac_type` chooses `tofu` or `terraform`). `/version/v1` is still served so
+  an upstream executor pointed at this API can pin the version it resolved.
 
 ## Database
 
@@ -1667,7 +1682,9 @@ columns to `job`: `pr_number`, `pr_comment_id`, `command_comment_id`,
 `pr_apply_enabled` and `pr_comment_error`, plus a partial index over terminal
 PR runs awaiting a result comment. `migrations/0037_job_commit_status.sql`
 adds `job.commit_status_date`, the one-attempt marker for publishing a
-finished run's state to the VCS.
+finished run's state to the VCS. `migrations/0038_job_resolved_version.sql`
+adds `job.resolved_terraform_version`, the version the executor pinned for the
+job.
 
 `migrations/0004_remote_content.sql` adds `job.override_source` and
 `job.override_branch` (upstream stores the CLI configuration tarball URL there

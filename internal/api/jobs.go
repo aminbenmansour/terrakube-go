@@ -202,7 +202,7 @@ func jobResource(job store.Job) jsonapi.Resource {
 			"refresh":                        job.Refresh,
 			"refreshOnly":                    false,
 			"replaceAddrs":                   nil,
-			"resolvedTerraformVersion":       nil,
+			"resolvedTerraformVersion":       job.ResolvedTerraformVersion,
 			"status":                         job.Status,
 			"targetAddrs":                    nil,
 			"templateReference":              job.TemplateReference,
