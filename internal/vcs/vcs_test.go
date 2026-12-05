@@ -67,7 +67,7 @@ func TestUnsupportedConnections(t *testing.T) {
 	}{
 		{"unknown type", Connection{AllowLocal: true, Type: "SOME_UNKNOWN", AccessToken: "x"}, http.StatusUnprocessableEntity},
 		{"public", Connection{AllowLocal: true, Type: "PUBLIC", AccessToken: "x"}, http.StatusUnprocessableEntity},
-		{"azure devops", Connection{AllowLocal: true, Type: "AZURE_DEVOPS", AccessToken: "x"}, http.StatusUnprocessableEntity},
+		{"azure managed identity", Connection{AllowLocal: true, Type: "AZURE_SP_MI", AccessToken: "x"}, http.StatusUnprocessableEntity},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
