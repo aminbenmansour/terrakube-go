@@ -292,6 +292,10 @@ type Querier interface {
 	ListWorkspacesByProject(ctx context.Context, projectID *string) ([]Workspace, error)
 	ListWorkspacesWithMigratedWebhook(ctx context.Context) ([]Workspace, error)
 	NotificationOutboxExistsForWorkspace(ctx context.Context, arg NotificationOutboxExistsForWorkspaceParams) (bool, error)
+	// Pins the version an active job resolved from its workspace constraint. Only
+	// the first version wins, and only while the job is still active, matching
+	// upstream's conditional update.
+	PinJobResolvedVersion(ctx context.Context, arg PinJobResolvedVersionParams) (int64, error)
 	// Retention sweeps for bookkeeping tables that would otherwise grow forever.
 	// The API's leader runs them daily, mirroring upstream's notification outbox,
 	// run trigger event and policy evaluation retention jobs. A row is only pruned
