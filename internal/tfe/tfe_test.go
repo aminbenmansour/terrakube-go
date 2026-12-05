@@ -1184,8 +1184,77 @@ func TestCurrentStateVersionOutputs(t *testing.T) {
 	if doc.Data[0].Attributes["type"] != "string" || doc.Data[0].Attributes["detailed-type"] != "string" {
 		t.Errorf("string types = %+v", doc.Data[0].Attributes)
 	}
-	if doc.Data[1].Attributes["type"] != "string" || doc.Data[1].Attributes["detailed-type"] != "string" {
+	if doc.Data[1].Attributes["type"] != "string" || doc.Data[1].Attributes["detailed-type"] != "number" {
 		t.Errorf("number types = %+v", doc.Data[1].Attributes)
+	}
+}
+
+func TestStateVersionOutputByID(t *testing.T) {
+	state := `{"version":4,"outputs":{"a_name":{"value":"demo","type":"string","sensitive":true},"size":{"value":2,"type":"number","sensitive":false}}}`
+	q := &stubQuerier{
+		workspace: store.Workspace{ID: "ws-1", Name: "dev", OrganizationID: "org-1"},
+	}
+	handler, backend := newTestAPIWithStorage(t, q)
+	layout := tfstate.NewLayout("local")
+	if err := backend.Put(context.Background(), layout.CurrentState("org-1", "ws-1"), strings.NewReader(state), int64(len(state)), "application/json"); err != nil {
+		t.Fatalf("put current state: %v", err)
+	}
+
+	for _, name := range []string{"a_name", "size"} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/state-version-outputs/"+stateVersionOutputID("ws-1", name), nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d; body = %s", name, rec.Code, rec.Body.String())
+		}
+		var doc struct {
+			Data struct {
+				ID         string         `json:"id"`
+				Type       string         `json:"type"`
+				Attributes map[string]any `json:"attributes"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+			t.Fatalf("%s: decode: %v", name, err)
+		}
+		if doc.Data.ID != stateVersionOutputID("ws-1", name) || doc.Data.Type != "state-version-outputs" {
+			t.Errorf("%s: data = %+v", name, doc.Data)
+		}
+		if doc.Data.Attributes["name"] != name {
+			t.Errorf("%s: attributes = %+v", name, doc.Data.Attributes)
+		}
+	}
+}
+
+func TestStateVersionOutputByIDUnknown(t *testing.T) {
+	state := `{"version":4,"outputs":{"a_name":{"value":"demo","type":"string","sensitive":true}}}`
+	q := &stubQuerier{
+		workspace: store.Workspace{ID: "ws-1", Name: "dev", OrganizationID: "org-1"},
+	}
+	handler, backend := newTestAPIWithStorage(t, q)
+	layout := tfstate.NewLayout("local")
+	if err := backend.Put(context.Background(), layout.CurrentState("org-1", "ws-1"), strings.NewReader(state), int64(len(state)), "application/json"); err != nil {
+		t.Fatalf("put current state: %v", err)
+	}
+
+	paths := []string{
+		"/state-version-outputs/not-a-wsout-id",
+		"/state-version-outputs/wsout-not-base64!",
+		"/state-version-outputs/wsout-",
+		"/state-version-outputs/" + stateVersionOutputID("ws-1", "missing"),
+	}
+	for _, path := range paths {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s: status = %d, want 404; body = %s", path, rec.Code, rec.Body.String())
+		}
+	}
+
+	missing, _ := newTestAPIWithStorage(t, &stubQuerier{workspaceErr: pgx.ErrNoRows})
+	rec := httptest.NewRecorder()
+	missing.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/state-version-outputs/"+stateVersionOutputID("ws-other", "a_name"), nil))
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("unknown workspace: status = %d, want 404; body = %s", rec.Code, rec.Body.String())
 	}
 }
 
