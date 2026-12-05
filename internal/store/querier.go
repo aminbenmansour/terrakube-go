@@ -13,6 +13,9 @@ import (
 type Querier interface {
 	AddNotificationConfigurationTemplate(ctx context.Context, arg AddNotificationConfigurationTemplateParams) error
 	ApproveJob(ctx context.Context, arg ApproveJobParams) (Job, error)
+	// A cancelled run leaves no step pending or running, matching upstream's
+	// deleteJobContext, so the run page does not show work that will never happen.
+	CancelOpenSteps(ctx context.Context, jobID int64) error
 	ClaimCliAuthCode(ctx context.Context, id string) (int64, error)
 	// Claims one finished run that a webhook started and whose commit status has
 	// not been published. The update is the claim, so replicas never both post.
@@ -356,6 +359,10 @@ type Querier interface {
 	// "failed" row is held for a short grace period: a lost API-to-executor
 	// response flips the job to failed briefly before the executor's own callback
 	// corrects it, and the dispatcher drops the row if the live status moved on.
+	//
+	// A cancelled job stays cancelled: the update matches no row, and the final
+	// SELECT returns nothing, so a caller that had already loaded the job cannot
+	// write its stale status over a cancel committed while it was dispatching.
 	UpdateJobStatus(ctx context.Context, arg UpdateJobStatusParams) (Job, error)
 	UpdateModule(ctx context.Context, arg UpdateModuleParams) (Module, error)
 	UpdateModuleVersion(ctx context.Context, arg UpdateModuleVersionParams) (ModuleVersion, error)

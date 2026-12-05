@@ -66,6 +66,19 @@ func (q *Queries) ApproveJob(ctx context.Context, arg ApproveJobParams) (Job, er
 	return i, err
 }
 
+const cancelOpenSteps = `-- name: CancelOpenSteps :exec
+UPDATE step
+SET status = 'cancelled'
+WHERE job_id = $1 AND status IN ('pending', 'running')
+`
+
+// A cancelled run leaves no step pending or running, matching upstream's
+// deleteJobContext, so the run page does not show work that will never happen.
+func (q *Queries) CancelOpenSteps(ctx context.Context, jobID int64) error {
+	_, err := q.db.Exec(ctx, cancelOpenSteps, jobID)
+	return err
+}
+
 const claimJobCommitStatus = `-- name: ClaimJobCommitStatus :one
 UPDATE job
 SET commit_status_date = now(),
@@ -1325,6 +1338,8 @@ WITH updated AS (
     SET status = $2,
         updated_date = now()
     WHERE job.id = $1
+      AND (LOWER(job.status) NOT IN ('cancelled', 'canceled')
+           OR LOWER($2) IN ('cancelled', 'canceled'))
     RETURNING job.id, job.workspace_id, job.status
 ), event AS (
     INSERT INTO run_trigger_event (id, job_id, status)
@@ -1369,7 +1384,7 @@ WITH updated AS (
     ON CONFLICT DO NOTHING
     RETURNING id
 )
-SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version FROM job WHERE job.id = $1
+SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version FROM job WHERE job.id = $1 AND EXISTS (SELECT 1 FROM updated)
 `
 
 type UpdateJobStatusParams struct {
@@ -1389,6 +1404,10 @@ type UpdateJobStatusParams struct {
 // "failed" row is held for a short grace period: a lost API-to-executor
 // response flips the job to failed briefly before the executor's own callback
 // corrects it, and the dispatcher drops the row if the live status moved on.
+//
+// A cancelled job stays cancelled: the update matches no row, and the final
+// SELECT returns nothing, so a caller that had already loaded the job cannot
+// write its stale status over a cancel committed while it was dispatching.
 func (q *Queries) UpdateJobStatus(ctx context.Context, arg UpdateJobStatusParams) (Job, error) {
 	row := q.db.QueryRow(ctx, updateJobStatus, arg.ID, arg.Status)
 	var i Job
