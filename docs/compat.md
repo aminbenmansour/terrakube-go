@@ -1134,8 +1134,13 @@ resources are `applied` with their elapsed seconds, an in-flight resource on a
 failed apply is `errored`, the rest are `not-started` (or `interrupted` for a
 cancellation), and a successful apply marks everything applied. Output changes
 stay plan-only. Live apply progress is not derived, so a running apply keeps
-showing its log. The context write endpoints and the context SSE stream are not
-served. The OPA binary follows upstream's `OpaBinaryService`:
+showing its log. `GET /context/v1/{jobId}/stream` is served as SSE: it pushes
+each derivable plan view as soon as the archived plan JSON is readable and the
+apply view once the apply step is terminal, in the run page's
+`{phase, changes, jobDiagnostics}` shape, with a heartbeat, an `end` event on a
+terminal run or after five minutes, and the same access rules as the read. The
+context write endpoints are not served. The OPA binary follows
+upstream's `OpaBinaryService`:
 the policy set's `opa_version` (default `1.20.2`, the leading `v` optional and
 anything but a semantic version rejected) is resolved from
 `~/.terrakube/bin/opa/<version>/<os>_<arch>/opa`, then from the object-storage
