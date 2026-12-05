@@ -612,10 +612,51 @@ Divergence: upstream's v1 receiver does not compare the payload repository, does
 not deduplicate, and reports an unknown webhook as `500`; this receiver
 acknowledges unknown ids and mismatches with `200` for the provider's sake, as
 the issue requires. GitHub pull-request changed files are not fetched from the
-API, so only the branch and path patterns present in the payload are used; PR
-comment commands (`terrakube plan`/`apply`) are not handled yet, and
-`pr_number`/`pr_apply_enabled` are not stored on the run because the Go `job`
-table does not model them. Bitbucket deliveries are acknowledged without a run.
+API, so only the branch and path patterns present in the payload are used.
+Bitbucket deliveries are acknowledged without a run.
+
+### Pull-request comment commands
+
+Source: `WebhookService.handlePrCommentCommand` and `PrCommentService` in
+2.34.3, plus `job.pr_number`/`pr_comment_id`/`command_comment_id`/
+`pr_apply_enabled`/`pr_comment_error`.
+
+A GitHub `issue_comment` with `action=created` on an issue that has a
+`pull_request`, or a GitLab `note` whose `noteable_type` is `MergeRequest`,
+whose body is `terrakube plan` or `terrakube apply` (trimmed, case-insensitive,
+followed by end or a space) is reduced to a `PULL_REQUEST` delivery with
+`IsComment` set, the PR/MR number and the commanding comment id. GitHub's
+payload lacks the branch and head commit, so they (and the changed files) are
+read from `GET /pulls/{n}` and `/pulls/{n}/files`; GitLab's note carries the
+source branch and `last_commit`. A comment matches only a trigger with
+`pr_workflow_enabled`; the command then overrides the trigger event.
+
+`terrakube plan` starts a run with the matching trigger's template,
+`auto_apply=false`. `terrakube apply` requires both `pr_workflow_enabled` and
+`pr_apply_enabled`, uses the workspace's `default_template`, sets
+`auto_apply=true`, locks the workspace with the description
+`Locked by PR #<n> apply`, and records `command_comment_id`; when apply is
+disabled the pull request receives a notice instead of a run. The result
+dispatcher clears that lock once the apply comment is posted, and only when the
+description still matches, so a manual lock is left alone. A pull-request
+(non-comment) delivery records `pr_number` only when its trigger opted into the
+workflow.
+
+`internal/prcomment` claims terminal PR runs that have no result comment
+(`pr_comment_id IS NULL`; the `posting` claim is reclaimable after five
+minutes and a failure retried after ten) and posts the result with the
+workspace's VCS connection. A plan comment updates the most recent previous
+plan comment on the same PR (same workspace, `auto_apply=false`) instead of
+posting a new one; an apply comment is always new. The comment has upstream's
+shape: `## Terrakube Plan Output` / `## Terrakube Apply Output`, workspace,
+status, run link, the Terraform summary line, the resource-changes table read
+from the archived plan JSON (capped at 50 rows), the structured policy
+guardrails table, and the console output in a `<details>` block truncated at
+60000 characters. `pr_comment_error` records the last failure. GitHub and
+GitLab are supported; Bitbucket result comments are not. Divergence: the
+command comment is not reacted to with 👀/✅/❌ as upstream's
+`acknowledgeReceipt`/`acknowledgeCompletion` do, and commit statuses are not
+sent.
 
 ### Webhook receiver — `/webhook/v2`
 
@@ -1570,6 +1611,11 @@ data can be imported and the UI's assumptions hold. Core tables implemented in
 `migrations/0035_repo_webhook.sql` adds upstream's shared repository hook
 tables `repo_webhook` and `repo_webhook_delivery` (the latter is an internal
 dispatch ledger, not a JSON:API resource).
+
+`migrations/0036_job_pr_workflow.sql` adds upstream's pull-request workflow
+columns to `job`: `pr_number`, `pr_comment_id`, `command_comment_id`,
+`pr_apply_enabled` and `pr_comment_error`, plus a partial index over terminal
+PR runs awaiting a result comment.
 
 `migrations/0004_remote_content.sql` adds `job.override_source` and
 `job.override_branch` (upstream stores the CLI configuration tarball URL there
