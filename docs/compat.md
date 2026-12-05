@@ -543,16 +543,23 @@ creates the one webhook a workspace may have, `PATCH`/`DELETE
 these as JSON:API atomic operations to `/operations`; the hrefs are the same
 paths and the webhook update addresses its collection href with the id in
 `data`. Creating or changing a trigger registers the repository hook with the
-GitHub or GitLab API in the connection's `api_url` (default
-`https://api.github.com` or `https://gitlab.com/api/v4`) using the stored
-access token: GitHub `POST/PATCH /repos/:owner/:repo/hooks`, GitLab
-`POST/PUT /projects/:id/hooks` after resolving the id by encoded path. The
-callback is `<TERRAKUBE_PUBLIC_URL>/webhook/v1/:webhookId`; the secret is
+provider API in the connection's `api_url` (default
+`https://api.github.com`, `https://gitlab.com/api/v4`, `https://api.bitbucket.org/2.0`
+or `https://dev.azure.com`) using the stored access token: GitHub
+`POST/PATCH /repos/:owner/:repo/hooks`, GitLab `POST/PUT /projects/:id/hooks`
+after resolving the id by encoded path, Bitbucket Cloud
+`POST/PUT /repositories/:owner/:repo/hooks`, and Azure DevOps one
+`POST /_apis/hooks/subscriptions` per event type. The callback is
+`<TERRAKUBE_PUBLIC_URL>/webhook/v1/:webhookId`; the secret is
 `base64(workspace id)`, upstream's derivation, and is sent to the provider
 only, never returned. GitHub subscribes every trigger's event plus
 `issue_comment` when PR workflow is on; GitLab enables push, merge request and
-release events, plus note events for PR workflow. The provider's id is stored
-in `remoteHookId` and deleting the webhook deletes the hook. A trigger needs a
+release events, plus note events for PR workflow; Bitbucket subscribes
+`repo:push`, the pull-request events and `pullrequest:comment_created` when the
+workflow is on; Azure maps them to `git.push`, the pull-request events and the
+pull-request comment event. Azure stores the comma-separated subscription ids
+in `remoteHookId`. The provider's id is stored in `remoteHookId` and deleting
+the webhook deletes the hook. A trigger needs a
 `branch`, `path`, `templateId` from the workspace's organization and a known
 `event`/`pathType`, else `400` (a template from another organization is `403`,
 upstream's permission check). A provider refusal answers `424` with its
@@ -568,16 +575,16 @@ subscription, and deleting the last migrated webhook removes the shared hook
 and its row. The registration is driven by the webhook save rather than a
 periodic sync job. Bitbucket Cloud registers the same shared hook
 (`POST|PUT {apiUrl}/repositories/{owner}/{repo}/hooks` with the per-repository
-secret in the body); Bitbucket Server and Azure DevOps connections answer `422`
-instead of registering. A failed provider update on an existing webhook keeps
-the saved trigger rows rather than rolling back (upstream runs the whole save in
-one transaction).
+secret in the body) and Azure DevOps its shared service-hook subscriptions;
+Bitbucket Server connections answer `422` instead. A failed provider update on
+an existing webhook keeps the saved trigger rows rather than rolling back
+(upstream runs the whole save in one transaction).
 
 ### Webhook receiver — `/webhook/v1`
 
 Source: `plugin/vcs/controller/WebHookController.java`, `WebhookService.java`,
-`WebhookEventMatcher.java`, `WebhookServiceBase.java` and the GitHub/GitLab
-webhook services in 2.34.3.
+`WebhookEventMatcher.java`, `WebhookServiceBase.java` and the
+GitHub/GitLab/Bitbucket/Azure DevOps webhook services in 2.34.3.
 
 `POST /webhook/v1/:webhookId` is public and is the callback registered for the
 per-workspace hook. The caller is authenticated by the provider signature over
@@ -695,7 +702,8 @@ debugging and retry. Unlike upstream, dispatch is synchronous and there is no
 retry poller, so a provider retry is a new delivery; the ledger is not exposed
 through JSON:API or GraphQL. Bitbucket and Azure DevOps shared hooks are a
 divergence: upstream registers shared hooks for GitHub and GitLab only. Azure
-DevOps service hooks are registered by hand (token only).
+DevOps subscriptions are recreated on every save because their event set
+cannot be changed in place, and their `httpHeaders` carries the shared secret.
 
 ### Terraform login — `/oauth`
 
@@ -1396,7 +1404,8 @@ calls it directly (`Workspaces/Create.tsx`). We mount the same two routes.
   `{id, name}`. GitHub lists `@me` (`"<login> (personal)"`) then `/user/orgs`;
   GitLab lists `@me` (`"My Projects"`) then its groups (`membership=true`);
   Bitbucket Cloud lists the member workspaces and Bitbucket Server its
-  projects.
+  projects; Azure DevOps lists the account names from the profile and
+  accounts APIs.
 - `GET /vcs/v1/:vcsId/repositories?group=<g>&search=<s>&page=<n>` returns
   `{items, hasMore, page}` with
   `{name, fullName, group, url, privateRepo, defaultBranch}`. `group` is
@@ -1420,9 +1429,14 @@ calls it directly (`Workspaces/Create.tsx`). We mount the same two routes.
 Divergences and limits: a rejected or revoked credential answers the useful
 status the provider gave (`401`, `403`, `404`, `429`, `502` for a 5xx or an
 unreachable host) with the provider's message, where upstream logs and answers
-`500` or an empty list. `AZURE_DEVOPS`, `AZURE_SP_MI` and `PUBLIC`
-answer `422` with a message (upstream answers `422` with an empty page), so the
-wizard falls back to entering the repository URL by hand. Bitbucket Cloud and
+`500` or an empty list. `AZURE_SP_MI` and `PUBLIC` answer `422` with a
+message (upstream answers `422` with an empty page), so the wizard falls back
+to entering the repository URL by hand. Azure DevOps Services discovery needs
+an OAuth/PAT token (managed identity is not implemented); groups are the
+account names from the profile and accounts APIs, repositories read
+`/:org/_apis/git/repositories?api-version=7.0` (search and paging run client
+side, as upstream does), and branches read `/:org/:project/refs?filter=heads/`
+for a `organization/project/repository` full name. Bitbucket Cloud and
 Bitbucket Server are both stored as `BITBUCKET` and told apart by `apiUrl`
 (`/rest/api/1.0` means Server); their webhook registration is Cloud-only.
 
