@@ -612,7 +612,10 @@ expressions, and a changed file must match one of its comma-separated `path`
 patterns (`REGEX` full match, `PATTERN` with `*` spanning directories and `?`
 one character). A pull request payload carries no file list, so its branch alone
 decides; Bitbucket push and pull-request payloads carry a diff link, whose
-`diff --git` headers supply the changed files.
+`diff --git` headers supply the changed files, and when a matching trigger
+filters on paths the changed files of a pull request are read from the provider
+API (GitHub `/files`, GitLab `/changes`, Bitbucket's diff, Azure's latest
+iteration) before the trigger is chosen.
 
 A matching trigger starts the normal run: `via` is `Github`, `Gitlab`,
 `Bitbucket` or `AzureDevops`, `status=pending`, `refresh`, `plan_changes`, the
@@ -630,10 +633,8 @@ so the provider's retry is processed.
 Divergence: upstream's v1 receiver does not compare the payload repository, does
 not deduplicate, and reports an unknown webhook as `500`; this receiver
 acknowledges unknown ids and mismatches with `200` for the provider's sake, as
-the issue requires. GitHub pull-request changed files are not fetched from the
-API, so only the branch and path patterns present in the payload are used.
-Bitbucket Server webhooks are not registered (Cloud only); a delivery from one
-is still parsed if it reaches a registered callback.
+the issue requires. Bitbucket Server webhooks are not registered (Cloud only);
+a delivery from one is still parsed if it reaches a registered callback.
 
 ### Pull-request comment commands
 

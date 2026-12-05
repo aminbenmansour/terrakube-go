@@ -298,13 +298,73 @@ func (a *azure) pullRequest(ctx context.Context, sourceURL string, number int) (
 	if _, err := getJSON(ctx, rawURL, a.token, a.headers(), &pull); err != nil {
 		return PullRequestInfo{}, err
 	}
-	// File changes are not read here: an Azure delivery already names the
-	// branch, and PR-comment commands are placed by branch alone.
-	return PullRequestInfo{
+	// File changes are read from the latest iteration so path filters work on
+	// pull-request triggers, whose payload omits them.
+	info := PullRequestInfo{
 		Branch:     azureBranch(pull.SourceRefName),
 		BaseBranch: azureBranch(pull.TargetRefName),
 		Commit:     pull.LastMergeSourceCommit.CommitID,
-	}, nil
+	}
+	info.Files = a.pullRequestFiles(ctx, repo, repositoryID, number)
+	return info, nil
+}
+
+// pullRequestFiles pages the latest iteration's changes. Azure echoes the next
+// page in the body; both values are zero once there are no more pages.
+func (a *azure) pullRequestFiles(ctx context.Context, repo *azureRepo, repositoryID string, number int) []string {
+	iterationsURL := fmt.Sprintf("%s/%s/_apis/git/repositories/%s/pullRequests/%d/iterations?api-version=%s",
+		repo.orgBaseURL, url.PathEscape(repo.project), url.PathEscape(repositoryID), number, azureAPIVersion)
+	var iterations struct {
+		Value []struct {
+			ID int `json:"id"`
+		} `json:"value"`
+	}
+	if _, err := getJSON(ctx, iterationsURL, a.token, a.headers(), &iterations); err != nil {
+		return nil
+	}
+	latest := -1
+	for _, iteration := range iterations.Value {
+		if iteration.ID > latest {
+			latest = iteration.ID
+		}
+	}
+	if latest < 0 {
+		return nil
+	}
+
+	var files []string
+	top, skip := 100, 0
+	for page := 0; page < 100; page++ {
+		changesURL := fmt.Sprintf(
+			"%s/%s/_apis/git/repositories/%s/pullRequests/%d/iterations/%d/changes?$top=%d&$skip=%d&api-version=%s",
+			repo.orgBaseURL, url.PathEscape(repo.project), url.PathEscape(repositoryID), number, latest,
+			top, skip, azureAPIVersion)
+		var changes struct {
+			ChangeEntries []struct {
+				Item struct {
+					Path          string `json:"path"`
+					IsFolder      bool   `json:"isFolder"`
+					GitObjectType string `json:"gitObjectType"`
+				} `json:"item"`
+			} `json:"changeEntries"`
+			NextTop  int `json:"nextTop"`
+			NextSkip int `json:"nextSkip"`
+		}
+		if _, err := getJSON(ctx, changesURL, a.token, a.headers(), &changes); err != nil {
+			break
+		}
+		for _, change := range changes.ChangeEntries {
+			if change.Item.IsFolder || change.Item.GitObjectType == "tree" || change.Item.Path == "" {
+				continue
+			}
+			files = append(files, strings.TrimPrefix(change.Item.Path, "/"))
+		}
+		if changes.NextTop == 0 && changes.NextSkip == 0 {
+			break
+		}
+		top, skip = changes.NextTop, changes.NextSkip
+	}
+	return files
 }
 
 // postComment and updateComment stay unsupported, as upstream's Azure DevOps
