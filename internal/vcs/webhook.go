@@ -123,6 +123,12 @@ func (g *github) removeWebhook(ctx context.Context, sourceURL, remoteID string) 
 }
 
 func githubOwnerAndRepo(sourceURL string) (string, string, error) {
+	return ownerAndRepo(sourceURL, "GitHub")
+}
+
+// ownerAndRepo reads the first two path segments of a GitHub, Bitbucket or
+// Bitbucket Server repository URL.
+func ownerAndRepo(sourceURL, providerName string) (string, string, error) {
 	parsed, err := url.Parse(strings.TrimSpace(sourceURL))
 	if err != nil {
 		return "", "", failed(http.StatusUnprocessableEntity, "The workspace source URL is invalid: %v", err)
@@ -131,7 +137,7 @@ func githubOwnerAndRepo(sourceURL string) (string, string, error) {
 	segments := strings.Split(path, "/")
 	if len(segments) < 2 || segments[0] == "" || segments[1] == "" {
 		return "", "", failed(http.StatusUnprocessableEntity,
-			"The workspace source URL does not name a GitHub repository (expected https://host/owner/repository)")
+			"The workspace source URL does not name a %s repository (expected https://host/owner/repository)", providerName)
 	}
 	return segments[0], segments[1], nil
 }
