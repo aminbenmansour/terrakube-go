@@ -103,41 +103,52 @@ func NewContext(deps Deps) http.Handler {
 	r := chi.NewRouter()
 	r.Use(h.authenticate)
 	r.Get("/{jobID}", h.getContext)
+	r.Get("/{jobID}/stream", h.streamContext)
 	return r
 }
 
-func (h *Handler) getContext(w http.ResponseWriter, r *http.Request) {
+// jobForRead loads the job and enforces the same access rules as the log
+// endpoints, answering the failure itself.
+func (h *Handler) jobForRead(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 	jobID, err := strconv.ParseInt(chi.URLParam(r, "jobID"), 10, 64)
 	if err != nil {
 		http.Error(w, "not found", http.StatusNotFound)
-		return
+		return store.Job{}, false
 	}
 	job, err := h.deps.Store.GetJob(r.Context(), jobID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.Error(w, "not found", http.StatusNotFound)
-		return
+		return store.Job{}, false
 	}
 	if err != nil {
 		h.deps.Logger.Error("load job for context", "job_id", jobID, "error", err)
 		h.writeContextUnavailable(w)
-		return
+		return store.Job{}, false
 	}
 	if claims, ok := internalauth.ClaimsFromContext(r.Context()); ok {
 		if !internalMayRead(claims, job) {
 			http.Error(w, "forbidden", http.StatusForbidden)
-			return
+			return store.Job{}, false
 		}
 	} else if identity, ok := internalauth.IdentityFromContext(r.Context()); ok {
 		allowed, err := h.userMayRead(r.Context(), identity, job)
 		if err != nil {
 			h.deps.Logger.Error("resolve context access", "job_id", job.ID, "error", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
-			return
+			return store.Job{}, false
 		}
 		if !allowed {
 			http.Error(w, "forbidden", http.StatusForbidden)
-			return
+			return store.Job{}, false
 		}
+	}
+	return job, true
+}
+
+func (h *Handler) getContext(w http.ResponseWriter, r *http.Request) {
+	job, ok := h.jobForRead(w, r)
+	if !ok {
+		return
 	}
 
 	evaluations, err := h.deps.Store.ListPolicyEvaluationsByJob(r.Context(), job.ID)
