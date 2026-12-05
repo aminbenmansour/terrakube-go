@@ -337,6 +337,10 @@ func (a *API) discardRun(w http.ResponseWriter, r *http.Request) {
 		ID:            ws.ID,
 		LastJobStatus: "cancelled",
 	})
+	if err := a.deps.Store.CancelOpenSteps(r.Context(), job.ID); err != nil {
+		a.internalError(w, "cancel open steps", err)
+		return
+	}
 	a.writeRun(r.Context(), w, http.StatusOK, updated, ws, r.URL.Query().Get("include"))
 }
 

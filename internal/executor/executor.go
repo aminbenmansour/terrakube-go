@@ -307,6 +307,9 @@ func (e *Executor) failExhausted(ctx context.Context, jobID int64, cause error) 
 		ID:     jobID,
 		Status: "failed",
 	}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return
+		}
 		e.deps.Logger.Error("could not mark job failed after retries", "job_id", jobID, "error", err)
 		return
 	}
@@ -497,6 +500,9 @@ func (e *Executor) waitForApproval(ctx context.Context, job store.Job, ws store.
 		ID:     job.ID,
 		Status: "waitingApproval",
 	}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errJobCancelled
+		}
 		return err
 	}
 	e.setWorkspaceLastJob(ctx, ws, "waitingApproval")
@@ -508,6 +514,11 @@ func (e *Executor) finishJob(ctx context.Context, job store.Job, ws store.Worksp
 		ID:     job.ID,
 		Status: status,
 	}); err != nil {
+		// A cancel that landed after the loop's last read wins: the run is
+		// already stored as cancelled and must not be completed over it.
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errJobCancelled
+		}
 		return err
 	}
 	e.setWorkspaceLastJob(ctx, ws, status)
@@ -524,6 +535,9 @@ func (e *Executor) failJob(ctx context.Context, job store.Job, ws store.Workspac
 		ID:     job.ID,
 		Status: "failed",
 	}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errJobCancelled
+		}
 		return err
 	}
 	e.setWorkspaceLastJob(ctx, ws, "failed")

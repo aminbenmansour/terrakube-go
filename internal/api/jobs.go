@@ -1,18 +1,29 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/aminbenmansour/terrakube-go/internal/jsonapi"
 	"github.com/aminbenmansour/terrakube-go/internal/policy"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
+
+// isCancelledStatus reports a terminal cancel, whichever spelling stored it.
+func isCancelledStatus(status string) bool {
+	switch strings.ToLower(status) {
+	case "cancelled", "canceled":
+		return true
+	}
+	return false
+}
 
 // jobStatuses are the values upstream's Job.status enum accepts. It is
 // case-sensitive: "CANCELLED" is rejected with 400 by a live 2.34.3.
@@ -118,6 +129,14 @@ func (a *API) updateJob(w http.ResponseWriter, r *http.Request) {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Value", "Invalid value: "+status)
 		return
 	}
+	// A cancelled job stays cancelled. The executor may have been handed the run
+	// just before the cancel and still reports it running and then finished;
+	// accepting that would bring the cancelled run back.
+	if isCancelledStatus(job.Status) && !isCancelledStatus(status) {
+		jsonapi.WriteError(w, http.StatusConflict, "Conflict", "Job "+strconv.FormatInt(job.ID, 10)+
+			" is cancelled and cannot be moved to status '"+status+"'.")
+		return
+	}
 	if status == "approved" && job.Status != "waitingApproval" {
 		jsonapi.WriteError(w, http.StatusConflict, "Conflict",
 			"Job "+strconv.FormatInt(job.ID, 10)+" cannot be approved from status '"+job.Status+"': only a job that is waiting for approval can be approved.")
@@ -138,10 +157,23 @@ func (a *API) updateJob(w http.ResponseWriter, r *http.Request) {
 	// The same call the TFE discard action makes, so jobstatus.Wrap publishes the
 	// change to the GraphQL subscriptions.
 	if _, err := a.deps.Store.UpdateJobStatus(r.Context(), store.UpdateJobStatusParams{ID: job.ID, Status: status}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			// A cancel committed between the load above and this update; the
+			// conditional update refused to overwrite it.
+			jsonapi.WriteError(w, http.StatusConflict, "Conflict", "Job "+strconv.FormatInt(job.ID, 10)+
+				" is cancelled and cannot be moved to status '"+status+"'.")
+			return
+		}
 		if !a.writeStoreError(w, "update job status", err) {
 			a.internalError(w, "update job status", err)
 		}
 		return
+	}
+	if isCancelledStatus(status) {
+		if err := a.deps.Store.CancelOpenSteps(r.Context(), job.ID); err != nil {
+			a.internalError(w, "cancel open steps", err)
+			return
+		}
 	}
 	_ = a.deps.Store.SetWorkspaceLastJob(r.Context(), store.SetWorkspaceLastJobParams{
 		ID:            job.WorkspaceID,
