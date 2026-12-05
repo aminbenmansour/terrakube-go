@@ -104,6 +104,8 @@ func NewContext(deps Deps) http.Handler {
 	r.Use(h.authenticate)
 	r.Get("/{jobID}", h.getContext)
 	r.Get("/{jobID}/stream", h.streamContext)
+	r.Post("/{jobID}", h.saveContext)
+	r.Post("/{jobID}/patch", h.patchContext)
 	return r
 }
 
@@ -149,6 +151,21 @@ func (h *Handler) getContext(w http.ResponseWriter, r *http.Request) {
 	job, ok := h.jobForRead(w, r)
 	if !ok {
 		return
+	}
+
+	// An upstream executor publishes the whole document; when one is stored it
+	// is the authority and is returned sanitized. This executor writes none, so
+	// the derived document below serves its runs.
+	if stored, exists, err := h.storedContext(r.Context(), job.ID); err == nil && exists {
+		if sanitized, err := sanitizeContextDocument(stored); err == nil {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(sanitized)
+			return
+		} else {
+			h.deps.Logger.Warn("sanitize stored context", "job_id", job.ID, "error", err)
+		}
+	} else if err != nil {
+		h.deps.Logger.Warn("read stored context", "job_id", job.ID, "error", err)
 	}
 
 	evaluations, err := h.deps.Store.ListPolicyEvaluationsByJob(r.Context(), job.ID)

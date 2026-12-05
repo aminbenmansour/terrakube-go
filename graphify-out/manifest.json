@@ -378,9 +378,9 @@
     "semantic_hash": ""
   },
   "internal/tfstate/layout.go": {
-    "mtime": 1796347906.6133814,
-    "seen": 1796347967.3639996,
-    "ast_hash": "12a0924855130fa9696984b67b6bfa77",
+    "mtime": 1796494853.664467,
+    "seen": 1796495034.3999166,
+    "ast_hash": "6eb3c90f9eebc906ae0bbb92c379888d",
     "semantic_hash": ""
   },
   "internal/tfstate/layout_test.go": {
@@ -540,9 +540,9 @@
     "semantic_hash": ""
   },
   "docs/compat.md": {
-    "mtime": 1796431914.5917988,
-    "seen": 1796431958.133396,
-    "ast_hash": "efa4deb2b34fa11b7e16b727ff15cbeb",
+    "mtime": 1796494980.1371331,
+    "seen": 1796495034.404967,
+    "ast_hash": "2b19f09e0f98478d7dc4f6a298c24e31",
     "semantic_hash": ""
   },
   "internal/executor/executor.go": {
@@ -4182,9 +4182,9 @@
     "semantic_hash": ""
   },
   "internal/tfoutput/context.go": {
-    "mtime": 1796431836.1794243,
-    "seen": 1796431958.1294124,
-    "ast_hash": "c442fd47b6fc32b4a4c38d7b5173675b",
+    "mtime": 1796494889.0864146,
+    "seen": 1796495034.399413,
+    "ast_hash": "284ebcc7053df582a589af84abbaf55c",
     "semantic_hash": ""
   },
   "internal/tfoutput/context_test.go": {
@@ -4410,15 +4410,27 @@
     "semantic_hash": ""
   },
   "internal/tfoutput/stream.go": {
-    "mtime": 1796431860.656543,
-    "seen": 1796431958.1296391,
+    "mtime": 1796432258.2551205,
+    "seen": 1796495034.3996737,
     "ast_hash": "8e55ea7cc006f694cd912df20304d65c",
     "semantic_hash": ""
   },
   "internal/tfoutput/stream_test.go": {
-    "mtime": 1796431895.3547115,
-    "seen": 1796431958.1296904,
+    "mtime": 1796432258.256677,
+    "seen": 1796495034.3997273,
     "ast_hash": "4e1d79eaf89ac162951e187cccc9a662",
+    "semantic_hash": ""
+  },
+  "internal/tfoutput/context_write.go": {
+    "mtime": 1796494878.5833385,
+    "seen": 1796495034.3994677,
+    "ast_hash": "5b82237db5e18e1fe5c329cfab0a7904",
+    "semantic_hash": ""
+  },
+  "internal/tfoutput/context_write_test.go": {
+    "mtime": 1796494947.8452432,
+    "seen": 1796495034.3994732,
+    "ast_hash": "d4fa0fbc2d7f4ae8d867b51e54b4a6a9",
     "semantic_hash": ""
   },
   "e2e/ui/package-lock.json": {
