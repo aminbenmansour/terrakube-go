@@ -49,8 +49,13 @@ type stubStore struct {
 
 func newStubStore(provider string) *stubStore {
 	source := "https://github.com/acme/infra.git"
-	if provider == "GITLAB" {
+	switch provider {
+	case "GITLAB":
 		source = "https://gitlab.com/acme/infra.git"
+	case "BITBUCKET":
+		source = "https://bitbucket.org/acme/infra.git"
+	case "AZURE_DEVOPS":
+		source = "https://dev.azure.com/acme/infra/_git/infra"
 	}
 	vcsID := testVCSSID
 	return &stubStore{

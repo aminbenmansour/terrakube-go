@@ -566,10 +566,12 @@ secret, and the provider id is stored on the `repo_webhook` row rather than the
 workspace's. The union of the migrated workspaces' triggers decides the
 subscription, and deleting the last migrated webhook removes the shared hook
 and its row. The registration is driven by the webhook save rather than a
-periodic sync job. Bitbucket and Azure DevOps connections answer `422` instead
-of registering (GitHub and GitLab are implemented). A failed provider update on
-an existing webhook keeps the saved trigger rows rather than rolling back
-(upstream runs the whole save in one transaction).
+periodic sync job. Bitbucket Cloud registers the same shared hook
+(`POST|PUT {apiUrl}/repositories/{owner}/{repo}/hooks` with the per-repository
+secret in the body); Bitbucket Server and Azure DevOps connections answer `422`
+instead of registering. A failed provider update on an existing webhook keeps
+the saved trigger rows rather than rolling back (upstream runs the whole save in
+one transaction).
 
 ### Webhook receiver — `/webhook/v1`
 
@@ -581,27 +583,37 @@ webhook services in 2.34.3.
 per-workspace hook. The caller is authenticated by the provider signature over
 the raw body, using `base64(workspace id)` as the secret (the value `#147`
 registers): GitHub sends `X-Hub-Signature-256: sha256=<hex HMAC-SHA256>`;
-GitLab sends `X-Gitlab-Token: <secret>`. A missing or wrong signature is `401`
-and creates nothing.
+GitLab sends `X-Gitlab-Token: <secret>`; Bitbucket sends
+`X-Hub-Signature: sha256=<hex HMAC-SHA256>`. Azure DevOps sends
+`X-Terrakube-Token: <secret>`, because its service hooks cannot sign. A missing
+or wrong signature is `401` and creates nothing.
 
 A verified delivery is reduced to `PUSH`, `PULL_REQUEST` or `RELEASE` from the
-`X-GitHub-Event` header or GitLab's `object_kind` (push/tag_push, merge_request
-open/update/reopen, release create); `ping` and events we do not model are
-acknowledged without a run. The payload repository (`repository.clone_url` /
-`html_url`, `project.git_http_url` / `web_url`) must match the workspace
-`source` after normalising scheme, credentials and `.git`, otherwise the
-delivery is acknowledged without a run. Triggers are checked in ascending
-`priority`: the event must equal the trigger's `event`, the branch must fully
-match one of its comma-separated regular expressions, and a changed file must
-match one of its comma-separated `path` patterns (`REGEX` full match, `PATTERN`
-with `*` spanning directories and `?` one character). A pull request payload
-carries no file list, so its branch alone decides.
+`X-GitHub-Event` header, GitLab's `object_kind` (push/tag_push, merge_request
+open/update/reopen, release create), Bitbucket's `X-Event-Key` (`repo:push`,
+`pullrequest:created|updated|comment_created`) or Azure DevOps's `eventType`
+(`git.push`, `git.pullrequest.created|updated`,
+`ms.vss-code.git-pullrequest-comment-event`); `ping` and events we do not model
+are acknowledged without a run. The payload repository (`repository.clone_url` /
+`html_url`, `project.git_http_url` / `web_url`, Bitbucket's
+`repository.links.html.href`, Azure's `resource.repository.webUrl` /
+`remoteUrl`) must match the workspace `source` after normalising scheme,
+credentials and `.git`, otherwise the delivery is acknowledged without a run.
+Triggers are checked in ascending `priority`: the event must equal the trigger's
+`event`, the branch must fully match one of its comma-separated regular
+expressions, and a changed file must match one of its comma-separated `path`
+patterns (`REGEX` full match, `PATTERN` with `*` spanning directories and `?`
+one character). A pull request payload carries no file list, so its branch alone
+decides; Bitbucket push and pull-request payloads carry a diff link, whose
+`diff --git` headers supply the changed files.
 
-A matching trigger starts the normal run: `via` is `Github` or `Gitlab`,
-`status=pending`, `refresh`, `plan_changes`, the trigger template and its `tcl`,
-the delivery commit in `commit_id` and the branch in `override_branch`
-(`refs/tags/:tag` for a release), followed by the plan, approval and apply
-steps and the executor queue. The provider delivery id (`X-GitHub-Delivery`,
+A matching trigger starts the normal run: `via` is `Github`, `Gitlab`,
+`Bitbucket` or `AzureDevops`, `status=pending`, `refresh`, `plan_changes`, the
+trigger template and its `tcl`, the delivery commit in `commit_id` and the
+branch in `override_branch` (`refs/tags/:tag` for a release), followed by the
+plan, approval and apply steps and the executor queue. Bitbucket's author is the
+push commit's email (`Name <email>`), Azure's the `pushedBy`/`createdBy`
+display name. The provider delivery id (`X-GitHub-Delivery`,
 `X-Gitlab-Event-UUID`, `Idempotency-Key`, or the SHA-256 of the body when none
 is sent) is stored in `webhook_delivery`; a repeat is answered `200` without a
 second run, matching upstream's v2 delivery dedupe. Accepted deliveries are
@@ -613,7 +625,8 @@ not deduplicate, and reports an unknown webhook as `500`; this receiver
 acknowledges unknown ids and mismatches with `200` for the provider's sake, as
 the issue requires. GitHub pull-request changed files are not fetched from the
 API, so only the branch and path patterns present in the payload are used.
-Bitbucket deliveries are acknowledged without a run.
+Bitbucket Server webhooks are not registered (Cloud only); a delivery from one
+is still parsed if it reaches a registered callback.
 
 ### Pull-request comment commands
 
@@ -622,13 +635,14 @@ Source: `WebhookService.handlePrCommentCommand` and `PrCommentService` in
 `pr_apply_enabled`/`pr_comment_error`.
 
 A GitHub `issue_comment` with `action=created` on an issue that has a
-`pull_request`, or a GitLab `note` whose `noteable_type` is `MergeRequest`,
-whose body is `terrakube plan` or `terrakube apply` (trimmed, case-insensitive,
-followed by end or a space) is reduced to a `PULL_REQUEST` delivery with
-`IsComment` set, the PR/MR number and the commanding comment id. GitHub's
-payload lacks the branch and head commit, so they (and the changed files) are
-read from `GET /pulls/{n}` and `/pulls/{n}/files`; GitLab's note carries the
-source branch and `last_commit`. A comment matches only a trigger with
+`pull_request`, a GitLab `note` whose `noteable_type` is `MergeRequest`, or a
+Bitbucket `pullrequest:comment_created`, whose body is `terrakube plan` or
+`terrakube apply` (trimmed, case-insensitive, followed by end or a space) is
+reduced to a `PULL_REQUEST` delivery with `IsComment` set, the PR/MR number and
+the commanding comment id. GitHub's payload lacks the branch and head commit, so
+they (and the changed files) are read from `GET /pulls/{n}` and
+`/pulls/{n}/files`; GitLab's note and Bitbucket's comment carry the source
+branch and commit. A comment matches only a trigger with
 `pr_workflow_enabled`; the command then overrides the trigger event.
 
 `terrakube plan` starts a run with the matching trigger's template,
@@ -652,8 +666,9 @@ shape: `## Terrakube Plan Output` / `## Terrakube Apply Output`, workspace,
 status, run link, the Terraform summary line, the resource-changes table read
 from the archived plan JSON (capped at 50 rows), the structured policy
 guardrails table, and the console output in a `<details>` block truncated at
-60000 characters. `pr_comment_error` records the last failure. GitHub and
-GitLab are supported; Bitbucket result comments are not. Divergence: the
+60000 characters. `pr_comment_error` records the last failure. GitHub, GitLab
+and Bitbucket Cloud are supported; Azure DevOps result comments are not.
+Divergence: the
 command comment is not reacted to with 👀/✅/❌ as upstream's
 `acknowledgeReceipt`/`acknowledgeCompletion` do, and commit statuses are not
 sent.
@@ -666,20 +681,21 @@ Source: `plugin/vcs/RepoWebhookService.java`, `WebHookController.java` and the
 `POST /webhook/v2/:repoWebhookId` is the callback registered for the shared
 repository hook. The caller is authenticated with the row's `webhook_secret`:
 GitHub's `X-Hub-Signature-256` HMAC over the raw body, GitLab's
-`X-Gitlab-Token`, or Azure DevOps's `X-Terrakube-Token`; a missing or wrong
-value is `401`. The payload is reduced to the same `PUSH`/`PULL_REQUEST`/
-`RELEASE` delivery as v1 and its repository must equal the shared hook's
-normalized URL. Every workspace whose `webhook` row is `migrated_v2` on that
-repository is checked in turn and each matching trigger starts its own run, so
-one delivery can start runs in several workspaces.
+`X-Gitlab-Token`, Bitbucket's `X-Hub-Signature`, or Azure DevOps's
+`X-Terrakube-Token`; a missing or wrong value is `401`. The payload is reduced
+to the same `PUSH`/`PULL_REQUEST`/`RELEASE` delivery as v1 and its repository
+must equal the shared hook's normalized URL. Every workspace whose `webhook` row
+is `migrated_v2` on that repository is checked in turn and each matching
+trigger starts its own run, so one delivery can start runs in several
+workspaces.
 
 Each accepted delivery is stored in `repo_webhook_delivery` with the payload and
 headers, its status set to `DISPATCHED` (or `FAILED` with `last_error`), for
 debugging and retry. Unlike upstream, dispatch is synchronous and there is no
 retry poller, so a provider retry is a new delivery; the ledger is not exposed
-through JSON:API or GraphQL. Azure DevOps payload parsing is not implemented:
-after token verification its deliveries are acknowledged without a run.
-Bitbucket shared hooks are not registered.
+through JSON:API or GraphQL. Bitbucket and Azure DevOps shared hooks are a
+divergence: upstream registers shared hooks for GitHub and GitLab only. Azure
+DevOps service hooks are registered by hand (token only).
 
 ### Terraform login — `/oauth`
 
@@ -1378,7 +1394,9 @@ calls it directly (`Workspaces/Create.tsx`). We mount the same two routes.
 
 - `GET /vcs/v1/:vcsId/groups` returns a raw (non-JSON:API) array of
   `{id, name}`. GitHub lists `@me` (`"<login> (personal)"`) then `/user/orgs`;
-  GitLab lists `@me` (`"My Projects"`) then its groups (`membership=true`).
+  GitLab lists `@me` (`"My Projects"`) then its groups (`membership=true`);
+  Bitbucket Cloud lists the member workspaces and Bitbucket Server its
+  projects.
 - `GET /vcs/v1/:vcsId/repositories?group=<g>&search=<s>&page=<n>` returns
   `{items, hasMore, page}` with
   `{name, fullName, group, url, privateRepo, defaultBranch}`. `group` is
@@ -1388,7 +1406,12 @@ calls it directly (`Workspaces/Create.tsx`). We mount the same two routes.
   `"<s> in:name"` (plus `user:<group>`), and `hasMore` comes from
   `total_count`. For GitLab, `@me` reads `/projects?owned=true` and any other
   group reads `/groups/:group/projects?include_subgroups=true`; `hasMore`
-  comes from `X-Next-Page`. `defaultBranch` is null when the provider omits it.
+  comes from `X-Next-Page`. For Bitbucket Cloud, groups are the member
+  workspaces (`/workspaces?role=member`) and repositories read
+  `/repositories/:workspace` (`sort=name`, `q=name~...`), `hasMore` from the
+  `next` link; Bitbucket Server groups are `/projects` and repositories
+  `/projects/:key/repos` with `start`/`limit` paging. `defaultBranch` is null
+  when the provider omits it.
 - Reads require `manageVcs` or `manageWorkspace` in the connection's
   organization, which is what upstream's
   `VcsRepositoryAccessService.hasViewPermission` checks. A malformed id is
@@ -1397,9 +1420,11 @@ calls it directly (`Workspaces/Create.tsx`). We mount the same two routes.
 Divergences and limits: a rejected or revoked credential answers the useful
 status the provider gave (`401`, `403`, `404`, `429`, `502` for a 5xx or an
 unreachable host) with the provider's message, where upstream logs and answers
-`500` or an empty list. `BITBUCKET`, `AZURE_DEVOPS`, `AZURE_SP_MI` and `PUBLIC`
+`500` or an empty list. `AZURE_DEVOPS`, `AZURE_SP_MI` and `PUBLIC`
 answer `422` with a message (upstream answers `422` with an empty page), so the
-wizard falls back to entering the repository URL by hand.
+wizard falls back to entering the repository URL by hand. Bitbucket Cloud and
+Bitbucket Server are both stored as `BITBUCKET` and told apart by `apiUrl`
+(`/rest/api/1.0` means Server); their webhook registration is Cloud-only.
 
 A `GITHUB` connection with a private key and no access token is a GitHub App:
 the stored client id is the App id and the private key signs a new RS256 app JWT

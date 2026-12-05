@@ -77,7 +77,7 @@ func (r *Receiver) acceptShared(ctx context.Context, repoWebhookID string, heade
 	)
 	switch connection.VcsType {
 	case vcsprovider.TypeGitHub:
-		if !verifyGitHubSignature(repoWebhook.WebhookSecret, body, headers.Get("X-Hub-Signature-256")) {
+		if !verifyHubSignature(repoWebhook.WebhookSecret, body, headers.Get("X-Hub-Signature-256")) {
 			return http.StatusUnauthorized, nil
 		}
 		delivery, handled = parseGitHub(strings.ToLower(headers.Get("X-GitHub-Event")), body)
@@ -90,11 +90,15 @@ func (r *Receiver) acceptShared(ctx context.Context, repoWebhookID string, heade
 		if !constantTimeEqual(headers.Get("X-Terrakube-Token"), repoWebhook.WebhookSecret) {
 			return http.StatusUnauthorized, nil
 		}
-		// Azure DevOps payload dispatch is not implemented yet.
-		return http.StatusOK, nil
+		delivery, handled = parseAzure(body)
+	case vcsprovider.TypeBitbucket:
+		if !verifyHubSignature(repoWebhook.WebhookSecret, body, headers.Get("X-Hub-Signature")) {
+			return http.StatusUnauthorized, nil
+		}
+		delivery, handled = parseBitbucket(strings.ToLower(headers.Get("X-Event-Key")), body)
 	default:
-		// Bitbucket registration and payload dispatch are not implemented, so
-		// no delivery for them can be genuine.
+		// A provider this receiver does not model cannot be registered, so no
+		// delivery for it can be genuine.
 		return http.StatusOK, nil
 	}
 	if !handled || delivery.Event == eventPing || delivery.Event == "" {
@@ -104,6 +108,7 @@ func (r *Receiver) acceptShared(ctx context.Context, repoWebhookID string, heade
 		"https://"+repoWebhook.RepositoryUrl, &delivery) {
 		return http.StatusOK, nil
 	}
+	resolveDiffFiles(ctx, connectionFor(connection, r.deps.VCSAllowLocal), &delivery)
 	if NormalizeRepository(delivery.Repository) == "" ||
 		NormalizeRepository(delivery.Repository) != NormalizeRepository(repoWebhook.RepositoryUrl) {
 		r.deps.Logger.Info("shared webhook repository does not match the delivery",

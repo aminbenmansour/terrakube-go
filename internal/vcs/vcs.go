@@ -17,8 +17,9 @@ import (
 
 // Upstream's VcsType values this package can discover.
 const (
-	TypeGitHub = "GITHUB"
-	TypeGitLab = "GITLAB"
+	TypeGitHub    = "GITHUB"
+	TypeGitLab    = "GITLAB"
+	TypeBitbucket = "BITBUCKET"
 )
 
 const (
@@ -176,6 +177,8 @@ func providerFor(connection Connection) (provider, error) {
 				"This GitLab connection has no access token; connect it with OAuth or store a token")
 		}
 		return &gitlab{base: base, token: connection.AccessToken}, nil
+	case TypeBitbucket:
+		return newBitbucket(base, connection)
 	default:
 		return nil, failed(http.StatusUnprocessableEntity,
 			"Repository discovery is not supported for this VCS connection type")
@@ -190,6 +193,8 @@ func baseURL(connection Connection) string {
 	switch connection.Type {
 	case TypeGitLab:
 		return "https://gitlab.com/api/v4"
+	case TypeBitbucket:
+		return "https://api.bitbucket.org/2.0"
 	default:
 		return "https://api.github.com"
 	}

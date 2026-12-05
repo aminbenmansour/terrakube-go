@@ -1,0 +1,152 @@
+package webhook
+
+import (
+	"encoding/base64"
+	"net/http"
+	"testing"
+
+	"github.com/aminbenmansour/terrakube-go/internal/store"
+)
+
+const azurePushBody = `{"eventType":"git.push","resource":{` +
+	`"refUpdates":[{"name":"refs/heads/main","newObjectId":"abc123"}],` +
+	`"repository":{"webUrl":"https://dev.azure.com/acme/infra/_git/infra"},` +
+	`"pushedBy":{"displayName":"Alice"},` +
+	`"commits":[{"commitId":"abc123","changes":[{"item":{"path":"/modules/vpc/main.tf"}}]}]}}`
+
+const testBitbucketPushBody = `{"repository":{"full_name":"acme/infra",` +
+	`"links":{"html":{"href":"https://bitbucket.org/acme/infra"}}},` +
+	`"push":{"changes":[{"new":{"name":"main","type":"branch",` +
+	`"target":{"hash":"abc123","author":{"raw":"Alice <alice@example.com>"}}}}]},` +
+	`"actor":{"display_name":"Alice"}}`
+
+func TestBitbucketPushStartsRun(t *testing.T) {
+	stub := newStubStore("BITBUCKET")
+	queue := &stubQueue{}
+	handler := New(Deps{Store: stub, Queue: queue})
+
+	status := post(t, handler, testBitbucketPushBody, map[string]string{
+		"X-Event-Key":     "repo:push",
+		"X-Hub-Signature": githubSignature(testWSID, testBitbucketPushBody),
+	})
+	if status != http.StatusOK {
+		t.Fatalf("status = %d", status)
+	}
+	if stub.job.Via != "Bitbucket" || stub.job.Status != "pending" || len(queue.queued) != 1 {
+		t.Fatalf("job = %+v, queued = %v", stub.job, queue.queued)
+	}
+	if stub.job.OverrideBranch == nil || *stub.job.OverrideBranch != "main" {
+		t.Fatalf("override branch = %v", stub.job.OverrideBranch)
+	}
+	if stub.job.CommitID == nil || *stub.job.CommitID != "abc123" {
+		t.Fatalf("commit = %v", stub.job.CommitID)
+	}
+	// The commit author's email wins over the actor's display name.
+	if stub.job.CreatedBy == nil || *stub.job.CreatedBy != "alice@example.com" {
+		t.Fatalf("created by = %v", stub.job.CreatedBy)
+	}
+}
+
+func TestBitbucketBadSignatureIsRejected(t *testing.T) {
+	stub := newStubStore("BITBUCKET")
+	handler := New(Deps{Store: stub, Queue: &stubQueue{}})
+	status := post(t, handler, testBitbucketPushBody, map[string]string{
+		"X-Event-Key":     "repo:push",
+		"X-Hub-Signature": githubSignature("someone-else", testBitbucketPushBody),
+	})
+	if status != http.StatusUnauthorized || stub.job.WorkspaceID != "" {
+		t.Fatalf("status = %d, job = %+v", status, stub.job)
+	}
+}
+
+func TestBitbucketCommentStartsPlan(t *testing.T) {
+	body := `{"repository":{"full_name":"acme/infra",` +
+		`"links":{"html":{"href":"https://bitbucket.org/acme/infra"}}},` +
+		`"pullrequest":{"id":42,"source":{"branch":{"name":"feature"},"commit":{"hash":"def456"}},` +
+		`"destination":{"branch":{"name":"main"}}},` +
+		`"comment":{"id":1,"content":{"raw":"terrakube plan"},` +
+		`"user":{"display_name":"Alice"}}}`
+	stub := newStubStore("BITBUCKET")
+	stub.events = []store.WebhookEvent{prTrigger(true, true)}
+	queue := &stubQueue{}
+	handler := New(Deps{Store: stub, Queue: queue})
+
+	status := post(t, handler, body, map[string]string{
+		"X-Event-Key":     "pullrequest:comment_created",
+		"X-Hub-Signature": githubSignature(testWSID, body),
+	})
+	if status != http.StatusOK || len(queue.queued) != 1 {
+		t.Fatalf("status = %d, queued = %v", status, queue.queued)
+	}
+	if stub.prDetails == nil || stub.prDetails.PrNumber == nil || *stub.prDetails.PrNumber != 42 {
+		t.Fatalf("pr details = %+v", stub.prDetails)
+	}
+	if stub.job.OverrideBranch == nil || *stub.job.OverrideBranch != "feature" {
+		t.Fatalf("override branch = %v", stub.job.OverrideBranch)
+	}
+}
+
+func TestAzurePushStartsRun(t *testing.T) {
+	stub := newStubStore("AZURE_DEVOPS")
+	queue := &stubQueue{}
+	handler := New(Deps{Store: stub, Queue: queue})
+
+	status := post(t, handler, azurePushBody, map[string]string{
+		"X-Terrakube-Token": base64.StdEncoding.EncodeToString([]byte(testWSID)),
+	})
+	if status != http.StatusOK {
+		t.Fatalf("status = %d", status)
+	}
+	if stub.job.Via != "AzureDevops" || len(queue.queued) != 1 {
+		t.Fatalf("job = %+v, queued = %v", stub.job, queue.queued)
+	}
+	if stub.job.OverrideBranch == nil || *stub.job.OverrideBranch != "main" {
+		t.Fatalf("override branch = %v", stub.job.OverrideBranch)
+	}
+	if stub.job.CreatedBy == nil || *stub.job.CreatedBy != "Alice" {
+		t.Fatalf("created by = %v", stub.job.CreatedBy)
+	}
+}
+
+func TestAzureWrongTokenIsRejected(t *testing.T) {
+	stub := newStubStore("AZURE_DEVOPS")
+	handler := New(Deps{Store: stub, Queue: &stubQueue{}})
+	status := post(t, handler, `{"eventType":"git.push","resource":{}}`,
+		map[string]string{"X-Terrakube-Token": "wrong"})
+	if status != http.StatusUnauthorized || stub.job.WorkspaceID != "" {
+		t.Fatalf("status = %d, job = %+v", status, stub.job)
+	}
+}
+
+func TestSharedBitbucketPushStartsRun(t *testing.T) {
+	stub := newSharedStub("BITBUCKET")
+	queue := &stubQueue{}
+	handler := NewShared(Deps{Store: stub, Queue: queue})
+
+	status := postShared(t, handler, testBitbucketPushBody, map[string]string{
+		"X-Event-Key":     "repo:push",
+		"X-Hub-Signature": sharedSignature(stub.repoWebhook.WebhookSecret, testBitbucketPushBody),
+	})
+	if status != http.StatusOK || len(queue.queued) != 1 {
+		t.Fatalf("status = %d, queued = %v", status, queue.queued)
+	}
+	if stub.job.Via != "Bitbucket" {
+		t.Fatalf("via = %q", stub.job.Via)
+	}
+}
+
+func TestSharedAzurePushStartsRun(t *testing.T) {
+	stub := newSharedStub("AZURE_DEVOPS")
+	queue := &stubQueue{}
+	handler := NewShared(Deps{Store: stub, Queue: queue})
+
+	status := postShared(t, handler, azurePushBody, map[string]string{
+		"X-Terrakube-Token": stub.repoWebhook.WebhookSecret,
+	})
+	if status != http.StatusOK || len(queue.queued) != 1 {
+		t.Fatalf("status = %d, queued = %v", status, queue.queued)
+	}
+	if stub.job.Via != "AzureDevops" {
+		t.Fatalf("via = %q", stub.job.Via)
+	}
+}

@@ -285,3 +285,291 @@ func trimDedupe(files []string) []string {
 	}
 	return kept
 }
+
+// bitbucketPayload is the subset of a Bitbucket Cloud hook payload the
+// receiver reads.
+type bitbucketPayload struct {
+	Push *struct {
+		Changes []struct {
+			New struct {
+				Name   string `json:"name"`
+				Type   string `json:"type"`
+				Target struct {
+					Hash   string `json:"hash"`
+					Author struct {
+						Raw string `json:"raw"`
+					} `json:"author"`
+				} `json:"target"`
+			} `json:"new"`
+			Links struct {
+				Diff struct {
+					Href string `json:"href"`
+				} `json:"diff"`
+			} `json:"links"`
+		} `json:"changes"`
+	} `json:"push"`
+	PullRequest *bitbucketPullRequest `json:"pullrequest"`
+	Comment     *struct {
+		ID      json.Number `json:"id"`
+		Content struct {
+			Raw string `json:"raw"`
+		} `json:"content"`
+		User struct {
+			DisplayName string `json:"display_name"`
+		} `json:"user"`
+	} `json:"comment"`
+	Repository struct {
+		FullName string `json:"full_name"`
+		Links    struct {
+			HTML struct {
+				Href string `json:"href"`
+			} `json:"html"`
+		} `json:"links"`
+	} `json:"repository"`
+	Actor struct {
+		DisplayName string `json:"display_name"`
+	} `json:"actor"`
+}
+
+type bitbucketPullRequest struct {
+	ID          int          `json:"id"`
+	Source      bitbucketRef `json:"source"`
+	Destination bitbucketRef `json:"destination"`
+	Links       struct {
+		Diff struct {
+			Href string `json:"href"`
+		} `json:"diff"`
+	} `json:"links"`
+}
+
+type bitbucketRef struct {
+	Branch struct {
+		Name string `json:"name"`
+	} `json:"branch"`
+	Commit struct {
+		Hash string `json:"hash"`
+	} `json:"commit"`
+}
+
+// parseBitbucket maps a Bitbucket Cloud hook event and payload to a delivery.
+// The event key is the X-Event-Key header.
+func parseBitbucket(event string, body []byte) (delivery Delivery, handled bool) {
+	var payload bitbucketPayload
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return Delivery{}, false
+	}
+	delivery.Repository = payload.Repository.Links.HTML.Href
+	delivery.Actor = payload.Actor.DisplayName
+
+	switch event {
+	case "repo:push":
+		if payload.Push == nil || len(payload.Push.Changes) == 0 {
+			return Delivery{}, false
+		}
+		// shortcut: only the first change of a multi-branch push is used, as
+		// upstream does; split it if a push must start runs for several refs.
+		change := payload.Push.Changes[0]
+		delivery.Commit = change.New.Target.Hash
+		if change.New.Type == "tag" {
+			delivery.Event = eventRelease
+			delivery.ReleaseTag = change.New.Name
+			delivery.Branch = change.New.Name
+		} else {
+			delivery.Event = eventPush
+			delivery.Branch = change.New.Name
+		}
+		if email := authorEmail(change.New.Target.Author.Raw); email != "" {
+			delivery.Actor = email
+		}
+		delivery.DiffURL = change.Links.Diff.Href
+		return delivery, true
+	case "pullrequest:created", "pullrequest:updated":
+		if payload.PullRequest == nil {
+			return Delivery{}, false
+		}
+		delivery.Event = eventPullRequest
+		delivery.PullRequestNumber = payload.PullRequest.ID
+		delivery.Branch = payload.PullRequest.Source.Branch.Name
+		delivery.Commit = payload.PullRequest.Source.Commit.Hash
+		delivery.DiffURL = payload.PullRequest.Links.Diff.Href
+		return delivery, true
+	case "pullrequest:comment_created":
+		if payload.PullRequest == nil || payload.Comment == nil {
+			return Delivery{}, false
+		}
+		body := strings.TrimSpace(payload.Comment.Content.Raw)
+		command := terrakubeCommand(body)
+		if command == "" {
+			return Delivery{}, false
+		}
+		delivery.Event = eventPullRequest
+		delivery.IsComment = true
+		delivery.CommentCommand = command
+		delivery.CommentID = payload.Comment.ID.String()
+		delivery.CommentBody = body
+		delivery.PullRequestNumber = payload.PullRequest.ID
+		delivery.Branch = payload.PullRequest.Source.Branch.Name
+		delivery.Commit = payload.PullRequest.Source.Commit.Hash
+		delivery.DiffURL = payload.PullRequest.Links.Diff.Href
+		if payload.Comment.User.DisplayName != "" {
+			delivery.Actor = payload.Comment.User.DisplayName
+		}
+		return delivery, true
+	default:
+		return Delivery{}, false
+	}
+}
+
+// authorEmail extracts the address from Bitbucket's "Name <email>" author.
+func authorEmail(raw string) string {
+	open := strings.Index(raw, "<")
+	close := strings.Index(raw, ">")
+	if open < 0 || close <= open {
+		return ""
+	}
+	return strings.TrimSpace(raw[open+1 : close])
+}
+
+// azurePayload is the subset of an Azure DevOps service hook payload the
+// receiver reads. Every event wraps its own document in resource.
+type azurePayload struct {
+	EventType string `json:"eventType"`
+	Resource  struct {
+		RefUpdates []struct {
+			Name        string `json:"name"`
+			OldObjectID string `json:"oldObjectId"`
+			NewObjectID string `json:"newObjectId"`
+		} `json:"refUpdates"`
+		Repository azureRepository `json:"repository"`
+		PushedBy   azureUser       `json:"pushedBy"`
+		CreatedBy  azureUser       `json:"createdBy"`
+		Commits    []struct {
+			CommitID string `json:"commitId"`
+			Changes  []struct {
+				Item struct {
+					Path string `json:"path"`
+				} `json:"item"`
+			} `json:"changes"`
+		} `json:"commits"`
+		PullRequestID         int    `json:"pullRequestId"`
+		SourceRefName         string `json:"sourceRefName"`
+		TargetRefName         string `json:"targetRefName"`
+		LastMergeSourceCommit struct {
+			CommitID string `json:"commitId"`
+		} `json:"lastMergeSourceCommit"`
+		Comment struct {
+			Content string    `json:"content"`
+			Author  azureUser `json:"author"`
+		} `json:"comment"`
+		PullRequest struct {
+			PullRequestID         int    `json:"pullRequestId"`
+			SourceRefName         string `json:"sourceRefName"`
+			TargetRefName         string `json:"targetRefName"`
+			LastMergeSourceCommit struct {
+				CommitID string `json:"commitId"`
+			} `json:"lastMergeSourceCommit"`
+			Repository azureRepository `json:"repository"`
+		} `json:"pullRequest"`
+	} `json:"resource"`
+}
+
+type azureRepository struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	WebURL    string `json:"webUrl"`
+	RemoteURL string `json:"remoteUrl"`
+}
+
+type azureUser struct {
+	DisplayName string `json:"displayName"`
+	UniqueName  string `json:"uniqueName"`
+}
+
+func (u azureUser) name() string {
+	if u.DisplayName != "" {
+		return u.DisplayName
+	}
+	return u.UniqueName
+}
+
+// parseAzure maps an Azure DevOps service hook payload to a delivery. Changed
+// files are read from the payload's commit list when it carries one; the API
+// is not called, so a path filter falls back to the branch when it is absent.
+func parseAzure(body []byte) (delivery Delivery, handled bool) {
+	var payload azurePayload
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return Delivery{}, false
+	}
+	resource := payload.Resource
+	delivery.Repository = resource.Repository.WebURL
+	if delivery.Repository == "" {
+		delivery.Repository = resource.Repository.RemoteURL
+	}
+
+	switch payload.EventType {
+	case "git.push":
+		if len(resource.RefUpdates) == 0 {
+			return Delivery{}, false
+		}
+		ref := resource.RefUpdates[0]
+		simplified := strings.TrimPrefix(strings.TrimPrefix(ref.Name, "refs/heads/"), "refs/tags/")
+		if strings.HasPrefix(ref.Name, "refs/tags/") {
+			delivery.Event = eventRelease
+			delivery.ReleaseTag = simplified
+			delivery.Branch = simplified
+		} else {
+			delivery.Event = eventPush
+			delivery.Branch = simplified
+		}
+		delivery.Commit = ref.NewObjectID
+		if delivery.Commit == "" && len(resource.Commits) > 0 {
+			delivery.Commit = resource.Commits[len(resource.Commits)-1].CommitID
+		}
+		delivery.Actor = resource.PushedBy.name()
+		for _, commit := range resource.Commits {
+			for _, change := range commit.Changes {
+				delivery.Files = append(delivery.Files, strings.TrimPrefix(change.Item.Path, "/"))
+			}
+		}
+		return delivery, true
+	case "git.pullrequest.created", "git.pullrequest.updated":
+		if resource.PullRequestID == 0 {
+			return Delivery{}, false
+		}
+		delivery.Event = eventPullRequest
+		delivery.PullRequestNumber = resource.PullRequestID
+		delivery.Branch = azureBranch(resource.SourceRefName)
+		delivery.Commit = resource.LastMergeSourceCommit.CommitID
+		delivery.Actor = resource.CreatedBy.name()
+		return delivery, true
+	case "ms.vss-code.git-pullrequest-comment-event":
+		comment := strings.TrimSpace(resource.Comment.Content)
+		command := terrakubeCommand(comment)
+		if command == "" || resource.PullRequest.PullRequestID == 0 {
+			return Delivery{}, false
+		}
+		delivery.Event = eventPullRequest
+		delivery.IsComment = true
+		delivery.CommentCommand = command
+		delivery.CommentBody = comment
+		delivery.PullRequestNumber = resource.PullRequest.PullRequestID
+		delivery.Branch = azureBranch(resource.PullRequest.SourceRefName)
+		delivery.Commit = resource.PullRequest.LastMergeSourceCommit.CommitID
+		delivery.Actor = resource.Comment.Author.name()
+		if delivery.Repository == "" {
+			delivery.Repository = resource.PullRequest.Repository.WebURL
+			if delivery.Repository == "" {
+				delivery.Repository = resource.PullRequest.Repository.RemoteURL
+			}
+		}
+		return delivery, true
+	default:
+		return Delivery{}, false
+	}
+}
+
+// azureBranch strips the full ref prefix Azure sends.
+func azureBranch(ref string) string {
+	ref = strings.TrimPrefix(ref, "refs/heads/")
+	return strings.TrimPrefix(ref, "refs/tags/")
+}
