@@ -1070,8 +1070,8 @@ violation), `warning_rules`, the soft/hard and shadow violation counts, and
 `policy_compliance_status` becomes `COMPLIANT` or `NON_COMPLIANT`. The
 `policy_evaluation` and `policy_override` tables mirror upstream's
 `changelog-2.34.0-opa-policy.xml`; the `policy_override` columns and the
-`policy_evaluation` row join are in place, but the override endpoint is not
-wired yet.
+`policy_evaluation` row join are in place, and the override action is served
+(below).
 
 Approval is gated by the stored evaluations on every path: `POST
 /runs/{id}/actions/apply`, the REST `PATCH /job/{id}` with `status=approved`, and
@@ -1415,7 +1415,9 @@ never returned or logged.
   read, the pending body and access checks; `plan_test.go` covers the derived
   structured plan, sensitivity redaction, output changes, the no-change marker,
   the archived plan's diagnostics, the apply view derived from the step log and
-  the outputs read from the archived state.
+  the outputs read from the archived state; `context_write_test.go` covers
+  stored-document sanitization, revision protection, patch ordering and the
+  write guards; `stream_test.go` covers the live plan/apply events.
 - `internal/registry/hcl_test.go` and `inspect_test.go` cover the module
   details scanner (templates, heredocs, escapes, nesting) and archive
   inspection (submodules, README, size limits); `internal/api/registry_inspect_test.go`
