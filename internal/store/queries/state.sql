@@ -280,3 +280,22 @@ RETURNING *;
 UPDATE step
 SET output = $2
 WHERE id = $1;
+
+-- name: ClaimJobCommitStatus :one
+-- Claims one finished run that a webhook started and whose commit status has
+-- not been published. The update is the claim, so replicas never both post.
+UPDATE job
+SET commit_status_date = now(),
+    updated_date = now()
+WHERE id = (
+    SELECT id FROM job
+    WHERE commit_status_date IS NULL
+      AND commit_id IS NOT NULL AND commit_id <> ''
+      AND UPPER(via) NOT IN ('UI', 'CLI', 'SCHEDULE')
+      AND LOWER(status) IN ('completed', 'nochanges', 'failed', 'cancelled',
+                            'canceled', 'rejected')
+    ORDER BY id
+    LIMIT 1
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING *;
