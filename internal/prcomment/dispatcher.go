@@ -185,7 +185,7 @@ func (d *Dispatcher) render(ctx context.Context, job store.Job, workspace store.
 	if err != nil {
 		return "", fmt.Errorf("list steps: %w", err)
 	}
-	output := d.stepOutput(ctx, job, steps)
+	output := stepOutput(ctx, d.Storage, d.Layout, d.logger(), job, steps)
 	table := d.changesTable(ctx, job, steps)
 	policy := d.policySummary(ctx, job.ID)
 	link := d.jobLink(job)
@@ -309,10 +309,10 @@ func actionIcon(action string) string {
 // stepOutput prefers the newest step whose console text carries a recognizable
 // plan/apply summary, so a custom template's later notification or cost step is
 // not mistaken for the Terraform step.
-func (d *Dispatcher) stepOutput(ctx context.Context, job store.Job, steps []store.Step) string {
+func stepOutput(ctx context.Context, backend storage.Backend, layout tfstate.Layout, logger *slog.Logger, job store.Job, steps []store.Step) string {
 	last := ""
 	for index := len(steps) - 1; index >= 0; index-- {
-		text := d.readStep(ctx, job, steps[index])
+		text := readStep(ctx, backend, layout, logger, job, steps[index])
 		if last == "" {
 			last = text
 		}
@@ -323,16 +323,16 @@ func (d *Dispatcher) stepOutput(ctx context.Context, job store.Job, steps []stor
 	return last
 }
 
-func (d *Dispatcher) readStep(ctx context.Context, job store.Job, step store.Step) string {
-	if d.Storage != nil {
-		key := d.Layout.Output(job.OrganizationID, job.ID, step.ID)
-		if reader, err := d.Storage.Get(ctx, key); err == nil {
+func readStep(ctx context.Context, backend storage.Backend, layout tfstate.Layout, logger *slog.Logger, job store.Job, step store.Step) string {
+	if backend != nil {
+		key := layout.Output(job.OrganizationID, job.ID, step.ID)
+		if reader, err := backend.Get(ctx, key); err == nil {
 			defer reader.Close()
 			if data, err := io.ReadAll(io.LimitReader(reader, maxStepOutput)); err == nil {
 				return string(data)
 			}
 		} else if !errors.Is(err, storage.ErrNotFound) {
-			d.logger().Warn("read archived step log", "job_id", job.ID, "step_id", step.ID, "error", err)
+			logger.Warn("read archived step log", "job_id", job.ID, "step_id", step.ID, "error", err)
 		}
 	}
 	if step.Output != nil {
@@ -375,11 +375,20 @@ func policyStatus(evaluation store.ListPolicyEvaluationsByJobRow) string {
 }
 
 func (d *Dispatcher) jobLink(job store.Job) string {
-	if d.PublicURL == "" {
+	url := jobURL(d.PublicURL, job)
+	if url == "" {
 		return fmt.Sprintf("#%d", job.ID)
 	}
-	return fmt.Sprintf("[#%d](%s/organizations/%s/workspaces/%s/runs/%d)",
-		job.ID, d.PublicURL, job.OrganizationID, job.WorkspaceID, job.ID)
+	return fmt.Sprintf("[#%d](%s)", job.ID, url)
+}
+
+// jobURL is the UI page of a run, or empty when no public URL is configured.
+func jobURL(publicURL string, job store.Job) string {
+	if publicURL == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s/organizations/%s/workspaces/%s/runs/%d",
+		publicURL, job.OrganizationID, job.WorkspaceID, job.ID)
 }
 
 func formatPlan(job store.Job, workspace store.Workspace, output, table, policy, link string) string {

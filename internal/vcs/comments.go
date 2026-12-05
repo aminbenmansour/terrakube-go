@@ -210,3 +210,11 @@ func (a *githubApp) updateComment(ctx context.Context, sourceURL string, number 
 	}
 	return (&github{base: a.base, token: token}).updateComment(ctx, sourceURL, number, commentID, body)
 }
+
+func (a *githubApp) commitStatus(ctx context.Context, sourceURL string, status RunStatus) error {
+	token, err := a.repositoryToken(ctx, sourceURL)
+	if err != nil {
+		return err
+	}
+	return (&github{base: a.base, token: token}).commitStatus(ctx, sourceURL, status)
+}

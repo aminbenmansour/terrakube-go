@@ -371,6 +371,10 @@ func run() error {
 	prComments := prcomment.New(querier, storeBackend, tfstate.NewLayout(cfg.Storage.Type),
 		cfg.PublicURL, cfg.VCSAllowLocal, logger)
 	go prComments.Run(ctx)
+	// Finished webhook runs also publish a commit status, as upstream does.
+	commitStatuses := prcomment.NewStatus(querier, storeBackend, tfstate.NewLayout(cfg.Storage.Type),
+		cfg.PublicURL, cfg.VCSAllowLocal, logger)
+	go commitStatuses.Run(ctx)
 	if cfg.ModuleRefreshInterval > 0 {
 		refresher := registry.NewRefresher(querier, logger)
 		refresher.Interval = cfg.ModuleRefreshInterval

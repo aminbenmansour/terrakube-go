@@ -151,6 +151,7 @@ type provider interface {
 	pullRequest(context.Context, string, int) (PullRequestInfo, error)
 	postComment(context.Context, string, int, string) (string, error)
 	updateComment(context.Context, string, int, string, string) error
+	commitStatus(context.Context, string, RunStatus) error
 }
 
 func providerFor(connection Connection) (provider, error) {
