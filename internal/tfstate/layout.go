@@ -53,6 +53,12 @@ func (l Layout) Output(organizationID string, jobID int64, stepID string) string
 	return fmt.Sprintf("tfoutput/%s/%d/%s.tfoutput", organizationID, jobID, stepID)
 }
 
+// Context is the stored /context/v1 document for a job, upstream's
+// tfoutput/context/<jobId>/context.json object.
+func (l Layout) Context(jobID int64) string {
+	return fmt.Sprintf("tfoutput/context/%d/context.json", jobID)
+}
+
 // Content is the uploaded Terraform configuration tarball for a
 // configuration version. Upstream uses the same key for local and S3 storage.
 func (l Layout) Content(contentID string) string {
