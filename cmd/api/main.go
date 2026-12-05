@@ -28,6 +28,7 @@ import (
 	"github.com/aminbenmansour/terrakube-go/internal/logging"
 	"github.com/aminbenmansour/terrakube-go/internal/notification"
 	"github.com/aminbenmansour/terrakube-go/internal/pat"
+	"github.com/aminbenmansour/terrakube-go/internal/prcomment"
 	"github.com/aminbenmansour/terrakube-go/internal/queue"
 	"github.com/aminbenmansour/terrakube-go/internal/registry"
 	"github.com/aminbenmansour/terrakube-go/internal/releases"
@@ -220,14 +221,16 @@ func run() error {
 		CORSOrigins: cfg.CORSOrigins,
 	}))
 	handler.Mount("/webhook/v1", webhook.New(webhook.Deps{
-		Store:  querier,
-		Queue:  q,
-		Logger: logger,
+		Store:         querier,
+		Queue:         q,
+		Logger:        logger,
+		VCSAllowLocal: cfg.VCSAllowLocal,
 	}))
 	handler.Mount("/webhook/v2", webhook.NewShared(webhook.Deps{
-		Store:  querier,
-		Queue:  q,
-		Logger: logger,
+		Store:         querier,
+		Queue:         q,
+		Logger:        logger,
+		VCSAllowLocal: cfg.VCSAllowLocal,
 	}))
 	handler.Mount("/vcs/v1", api.NewVCS(api.Deps{
 		Store:       querier,
@@ -363,6 +366,11 @@ func run() error {
 	notifications := notification.NewDispatcher(querier, notification.NewDeliverer(true), cfg.PublicURL, logger)
 	notifications.Metrics = metrics
 	go notifications.Run(ctx)
+	// The claim is a conditional update with SKIP LOCKED, so every replica can
+	// post pull-request results without a leader lock.
+	prComments := prcomment.New(querier, storeBackend, tfstate.NewLayout(cfg.Storage.Type),
+		cfg.PublicURL, cfg.VCSAllowLocal, logger)
+	go prComments.Run(ctx)
 	if cfg.ModuleRefreshInterval > 0 {
 		refresher := registry.NewRefresher(querier, logger)
 		refresher.Interval = cfg.ModuleRefreshInterval
