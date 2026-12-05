@@ -116,7 +116,7 @@ func (r *Receiver) accept(ctx context.Context, webhookID string, headers http.He
 	)
 	switch vcsRow.VcsType {
 	case vcsprovider.TypeGitHub:
-		if !verifyGitHubSignature(secret, body, headers.Get("X-Hub-Signature-256")) {
+		if !verifyHubSignature(secret, body, headers.Get("X-Hub-Signature-256")) {
 			return http.StatusUnauthorized, nil
 		}
 		delivery, handled = parseGitHub(strings.ToLower(headers.Get("X-GitHub-Event")), body)
@@ -125,9 +125,19 @@ func (r *Receiver) accept(ctx context.Context, webhookID string, headers http.He
 			return http.StatusUnauthorized, nil
 		}
 		delivery, handled = parseGitLab(body)
+	case vcsprovider.TypeBitbucket:
+		if !verifyHubSignature(secret, body, headers.Get("X-Hub-Signature")) {
+			return http.StatusUnauthorized, nil
+		}
+		delivery, handled = parseBitbucket(strings.ToLower(headers.Get("X-Event-Key")), body)
+	case "AZURE_DEVOPS", "AZURE_SP_MI":
+		if subtle.ConstantTimeCompare([]byte(headers.Get("X-Terrakube-Token")), []byte(secret)) != 1 {
+			return http.StatusUnauthorized, nil
+		}
+		delivery, handled = parseAzure(body)
 	default:
-		// Bitbucket and Azure DevOps registration is not implemented, so no
-		// delivery for them can be genuine.
+		// Subversion and any provider this receiver does not model cannot be
+		// registered, so no delivery for them can be genuine.
 		return http.StatusOK, nil
 	}
 	if !handled || delivery.Event == eventPing || delivery.Event == "" {
@@ -136,6 +146,7 @@ func (r *Receiver) accept(ctx context.Context, webhookID string, headers http.He
 	if !r.resolveCommentPullRequest(ctx, connection, strValue(workspace.Source), &delivery) {
 		return http.StatusOK, nil
 	}
+	resolveDiffFiles(ctx, connection, &delivery)
 	if NormalizeRepository(delivery.Repository) == "" ||
 		NormalizeRepository(delivery.Repository) != NormalizeRepository(strValue(workspace.Source)) {
 		r.deps.Logger.Info("webhook repository does not match the workspace source",
@@ -197,6 +208,15 @@ func (r *Receiver) resolveCommentPullRequest(ctx context.Context, connection vcs
 	delivery.Commit = info.Commit
 	delivery.Files = info.Files
 	return true
+}
+
+// resolveDiffFiles appends the changed-file list a provider diff link names.
+// A failed read leaves the list empty, so the branch alone decides.
+func resolveDiffFiles(ctx context.Context, connection vcsprovider.Connection, delivery *Delivery) {
+	if delivery.DiffURL == "" {
+		return
+	}
+	delivery.Files = append(delivery.Files, vcsprovider.DiffFiles(ctx, connection, delivery.DiffURL)...)
 }
 
 // applyPRWorkflow records the PR on the delivery only when the trigger opted
@@ -382,7 +402,7 @@ func (r *Receiver) startRun(ctx context.Context, workspace store.Workspace, prov
 	return nil
 }
 
-func verifyGitHubSignature(secret string, body []byte, signature string) bool {
+func verifyHubSignature(secret string, body []byte, signature string) bool {
 	if signature == "" {
 		return false
 	}

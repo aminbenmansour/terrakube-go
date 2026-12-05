@@ -25,6 +25,9 @@ type Delivery struct {
 	CommentBody       string
 	PrApplyEnabled    bool
 	AutoApply         bool
+	// DiffURL is a provider diff link a Bitbucket payload carries; the
+	// receiver reads it for the changed-file list.
+	DiffURL string
 }
 
 // terrakubeCommand recognizes the two pull-request comment commands. It is
@@ -107,6 +110,10 @@ func viaFor(provider string) string {
 		return "Github"
 	case "GITLAB":
 		return "Gitlab"
+	case "BITBUCKET":
+		return "Bitbucket"
+	case "AZURE_DEVOPS", "AZURE_SP_MI":
+		return "AzureDevops"
 	default:
 		return provider
 	}
