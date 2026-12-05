@@ -159,6 +159,7 @@ func (r *Receiver) accept(ctx context.Context, webhookID string, headers http.He
 	if err != nil {
 		return http.StatusInternalServerError, err
 	}
+	r.resolvePullRequestFiles(ctx, connection, strValue(workspace.Source), events, &delivery)
 	trigger, ok := matchTrigger(events, delivery)
 	if !ok {
 		r.deps.Logger.Info("no webhook trigger matches the delivery",
@@ -217,6 +218,39 @@ func resolveDiffFiles(ctx context.Context, connection vcsprovider.Connection, de
 		return
 	}
 	delivery.Files = append(delivery.Files, vcsprovider.DiffFiles(ctx, connection, delivery.DiffURL)...)
+}
+
+// resolvePullRequestFiles fills a pull-request delivery's changed-file list
+// from the provider API, but only when a candidate trigger filters on paths:
+// most payloads omit the files, and the call needs the workspace credential.
+func (r *Receiver) resolvePullRequestFiles(ctx context.Context, connection vcsprovider.Connection, sourceURL string, events []store.WebhookEvent, delivery *Delivery) {
+	if delivery.PullRequestNumber <= 0 || len(delivery.Files) > 0 || !filtersOnPaths(events, *delivery) {
+		return
+	}
+	info, err := vcsprovider.PullRequest(ctx, connection, sourceURL, delivery.PullRequestNumber)
+	if err != nil {
+		r.deps.Logger.Warn("resolve pull request files",
+			"pr", delivery.PullRequestNumber, "error", err)
+		return
+	}
+	if delivery.Branch == "" {
+		delivery.Branch = info.Branch
+	}
+	if delivery.Commit == "" {
+		delivery.Commit = info.Commit
+	}
+	delivery.Files = info.Files
+}
+
+// filtersOnPaths reports whether any trigger that could match the delivery has
+// a path pattern, making the API call worthwhile.
+func filtersOnPaths(events []store.WebhookEvent, delivery Delivery) bool {
+	for _, event := range events {
+		if event.Event == delivery.Event && strings.TrimSpace(event.Path) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // applyPRWorkflow records the PR on the delivery only when the trigger opted

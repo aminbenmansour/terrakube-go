@@ -173,6 +173,7 @@ func (r *Receiver) dispatchToWorkspaces(ctx context.Context, repoWebhook store.R
 		if err != nil {
 			return started, err
 		}
+		r.resolvePullRequestFiles(ctx, providerConnection, "https://"+repoWebhook.RepositoryUrl, events, &delivery)
 		trigger, ok := matchTrigger(events, delivery)
 		if !ok {
 			continue

@@ -2,7 +2,10 @@ package webhook
 
 import (
 	"encoding/base64"
+	"io"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/aminbenmansour/terrakube-go/internal/store"
@@ -66,7 +69,18 @@ func TestBitbucketCommentStartsPlan(t *testing.T) {
 		`"destination":{"branch":{"name":"main"}}},` +
 		`"comment":{"id":1,"content":{"raw":"terrakube plan"},` +
 		`"user":{"display_name":"Alice"}}}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/pullrequests/42") {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, `{"source":{"branch":{"name":"feature"},"commit":{"hash":"def456"}},`+
+			`"destination":{"branch":{"name":"main"}},"links":{"diff":{"href":""}}}`)
+	}))
+	t.Cleanup(server.Close)
+
 	stub := newStubStore("BITBUCKET")
+	stub.apiURL = server.URL
 	stub.events = []store.WebhookEvent{prTrigger(true, true)}
 	queue := &stubQueue{}
 	handler := New(Deps{Store: stub, Queue: queue})

@@ -177,7 +177,22 @@ func TestGitHubCommentWithoutPRWorkflowIsIgnored(t *testing.T) {
 }
 
 func TestGitLabNoteStartsPRRun(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/merge_requests/9/changes"):
+			_, _ = io.WriteString(w, `{"changes":[{"old_path":"main.tf","new_path":"main.tf"}]}`)
+		case strings.HasSuffix(r.URL.Path, "/merge_requests/9"):
+			_, _ = io.WriteString(w, `{"source_branch":"feature","target_branch":"main","sha":"sha9"}`)
+		case strings.Contains(r.URL.Path, "/projects/"):
+			_, _ = io.WriteString(w, `{"id":123}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+
 	stub := newStubStore("GITLAB")
+	stub.apiURL = server.URL + "/api/v4"
 	stub.events = []store.WebhookEvent{prTrigger(true, false)}
 	queue := &stubQueue{}
 	body := `{"object_kind":"note","user":{"username":"alice"},` +
@@ -220,5 +235,52 @@ func TestTerrakubeCommandParsing(t *testing.T) {
 		if got := terrakubeCommand(body); got != want {
 			t.Errorf("terrakubeCommand(%q) = %q, want %q", body, got, want)
 		}
+	}
+}
+
+func TestPullRequestPathFilterReadsFilesFromTheAPI(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/merge_requests/9/changes"):
+			_, _ = io.WriteString(w, `{"changes":[{"old_path":"modules/vpc/main.tf","new_path":"modules/vpc/main.tf"}]}`)
+		case strings.HasSuffix(r.URL.Path, "/merge_requests/9"):
+			_, _ = io.WriteString(w, `{"source_branch":"feature","target_branch":"main","sha":"sha9"}`)
+		case strings.Contains(r.URL.Path, "/projects/"):
+			_, _ = io.WriteString(w, `{"id":123}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	stub := newStubStore("GITLAB")
+	stub.apiURL = server.URL + "/api/v4"
+	trigger := prTrigger(true, false)
+	trigger.Path = "modules/**"
+	trigger.PathType = "PATTERN"
+	stub.events = []store.WebhookEvent{trigger}
+	queue := &stubQueue{}
+	body := `{"object_kind":"note","user":{"username":"alice"},` +
+		`"project":{"git_http_url":"https://gitlab.com/acme/infra.git"},` +
+		`"object_attributes":{"id":42,"note":"terrakube plan","noteable_type":"MergeRequest"},` +
+		`"merge_request":{"iid":9,"source_branch":"feature","target_branch":"main","last_commit":{"id":"sha9"}}}`
+
+	status := post(t, New(Deps{Store: stub, Queue: queue, VCSAllowLocal: true}), body, map[string]string{
+		"X-Gitlab-Token": base64.StdEncoding.EncodeToString([]byte(testWSID)),
+	})
+	if status != http.StatusOK || len(queue.queued) != 1 {
+		t.Fatalf("status = %d, queued = %v", status, queue.queued)
+	}
+
+	// A file outside the pattern still matches the branch, so nothing runs.
+	stub = newStubStore("GITLAB")
+	stub.apiURL = server.URL + "/api/v4"
+	trigger.Path = "other/**"
+	stub.events = []store.WebhookEvent{trigger}
+	queue = &stubQueue{}
+	if status := post(t, New(Deps{Store: stub, Queue: queue, VCSAllowLocal: true}), body, map[string]string{
+		"X-Gitlab-Token": base64.StdEncoding.EncodeToString([]byte(testWSID)),
+	}); status != http.StatusOK || len(queue.queued) != 0 {
+		t.Fatalf("unmatched status = %d, queued = %v", status, queue.queued)
 	}
 }
