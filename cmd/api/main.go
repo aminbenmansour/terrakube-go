@@ -20,6 +20,7 @@ import (
 	"github.com/aminbenmansour/terrakube-go/internal/config"
 	"github.com/aminbenmansour/terrakube-go/internal/db"
 	"github.com/aminbenmansour/terrakube-go/internal/drift"
+	"github.com/aminbenmansour/terrakube-go/internal/execution"
 	"github.com/aminbenmansour/terrakube-go/internal/federated"
 	graphqlapi "github.com/aminbenmansour/terrakube-go/internal/graphql"
 	"github.com/aminbenmansour/terrakube-go/internal/httpapi"
@@ -305,6 +306,15 @@ func run() error {
 	}
 	handler.Mount("/tfoutput/v1", tfoutput.New(jobOutputDeps))
 	handler.Mount("/context/v1", tfoutput.NewContext(jobOutputDeps))
+	executionDeps := execution.Deps{
+		Store:        querier,
+		Logger:       logger,
+		AuthToken:    cfg.AuthToken,
+		InternalAuth: internalAuth,
+		Verifiers:    verifiers,
+	}
+	handler.Mount("/version/v1", execution.NewVersion(executionDeps))
+	handler.Mount("/execution/v1", execution.NewCapabilities(executionDeps))
 	handler.Mount("/tfstate/v1", tfstate.New(tfstate.Deps{
 		Store:             querier,
 		Storage:           storeBackend,
