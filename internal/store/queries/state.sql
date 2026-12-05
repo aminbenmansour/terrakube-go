@@ -299,3 +299,15 @@ WHERE id = (
     FOR UPDATE SKIP LOCKED
 )
 RETURNING *;
+
+-- name: PinJobResolvedVersion :execrows
+-- Pins the version an active job resolved from its workspace constraint. Only
+-- the first version wins, and only while the job is still active, matching
+-- upstream's conditional update.
+UPDATE job
+SET resolved_terraform_version = $3,
+    updated_date = now()
+WHERE id = $1
+  AND organization_id = $2
+  AND status IN ('pending', 'waitingApproval', 'approved', 'queue', 'running')
+  AND (resolved_terraform_version IS NULL OR resolved_terraform_version = $3);
