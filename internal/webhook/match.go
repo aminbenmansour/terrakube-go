@@ -14,6 +14,11 @@ func matchTrigger(events []store.WebhookEvent, delivery Delivery) (store.Webhook
 		if event.Event != delivery.Event {
 			continue
 		}
+		// A comment command reuses the pull-request triggers, but only when
+		// the workspace opted into the PR workflow.
+		if delivery.IsComment && !event.PrWorkflowEnabled {
+			continue
+		}
 		if !matchBranch(delivery.Branch, event.Branch) {
 			continue
 		}

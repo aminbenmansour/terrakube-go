@@ -16,6 +16,30 @@ type Delivery struct {
 	Actor      string
 	Files      []string
 	ReleaseTag string
+
+	// A pull-request run records the PR and the comment it was commanded by.
+	PullRequestNumber int
+	IsComment         bool
+	CommentCommand    string
+	CommentID         string
+	CommentBody       string
+	PrApplyEnabled    bool
+	AutoApply         bool
+}
+
+// terrakubeCommand recognizes the two pull-request comment commands. It is
+// upstream's parseTerrakubeCommand: the command is the first words of the
+// comment, case-insensitively.
+func terrakubeCommand(body string) string {
+	lower := strings.ToLower(strings.TrimSpace(body))
+	switch {
+	case lower == "terrakube plan" || strings.HasPrefix(lower, "terrakube plan "):
+		return "plan"
+	case lower == "terrakube apply" || strings.HasPrefix(lower, "terrakube apply "):
+		return "apply"
+	default:
+		return ""
+	}
 }
 
 const (

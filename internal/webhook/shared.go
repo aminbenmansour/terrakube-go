@@ -100,6 +100,10 @@ func (r *Receiver) acceptShared(ctx context.Context, repoWebhookID string, heade
 	if !handled || delivery.Event == eventPing || delivery.Event == "" {
 		return http.StatusOK, nil
 	}
+	if !r.resolveCommentPullRequest(ctx, connectionFor(connection, r.deps.VCSAllowLocal),
+		"https://"+repoWebhook.RepositoryUrl, &delivery) {
+		return http.StatusOK, nil
+	}
 	if NormalizeRepository(delivery.Repository) == "" ||
 		NormalizeRepository(delivery.Repository) != NormalizeRepository(repoWebhook.RepositoryUrl) {
 		r.deps.Logger.Info("shared webhook repository does not match the delivery",
@@ -120,7 +124,7 @@ func (r *Receiver) acceptShared(ctx context.Context, repoWebhookID string, heade
 		return http.StatusInternalServerError, err
 	}
 
-	started, dispatchErr := r.dispatchToWorkspaces(ctx, repoWebhook, connection.VcsType, delivery)
+	started, dispatchErr := r.dispatchToWorkspaces(ctx, repoWebhook, connection, delivery)
 	status := "DISPATCHED"
 	lastError := ""
 	if dispatchErr != nil {
@@ -142,11 +146,12 @@ func (r *Receiver) acceptShared(ctx context.Context, repoWebhookID string, heade
 
 // dispatchToWorkspaces starts the matching run in each migrated workspace on
 // the repository. A workspace without a trigger for the delivery is skipped.
-func (r *Receiver) dispatchToWorkspaces(ctx context.Context, repoWebhook store.RepoWebhook, provider string, delivery Delivery) (int, error) {
+func (r *Receiver) dispatchToWorkspaces(ctx context.Context, repoWebhook store.RepoWebhook, connection store.Vc, delivery Delivery) (int, error) {
 	workspaces, err := r.deps.Store.ListWorkspacesWithMigratedWebhook(ctx)
 	if err != nil {
 		return 0, err
 	}
+	providerConnection := connectionFor(connection, r.deps.VCSAllowLocal)
 	started := 0
 	for _, workspace := range workspaces {
 		if NormalizeRepository(strValue(workspace.Source)) != NormalizeRepository(repoWebhook.RepositoryUrl) {
@@ -167,10 +172,13 @@ func (r *Receiver) dispatchToWorkspaces(ctx context.Context, repoWebhook store.R
 		if !ok {
 			continue
 		}
-		if err := r.startRun(ctx, workspace, provider, trigger, delivery); err != nil {
+		ran, err := r.dispatch(ctx, workspace, connection.VcsType, trigger, applyPRWorkflow(delivery, trigger), providerConnection)
+		if err != nil {
 			return started, err
 		}
-		started++
+		if ran {
+			started++
+		}
 	}
 	return started, nil
 }
