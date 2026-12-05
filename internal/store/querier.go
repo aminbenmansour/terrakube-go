@@ -56,6 +56,8 @@ type Querier interface {
 	CreateProvider(ctx context.Context, arg CreateProviderParams) (Provider, error)
 	CreateProviderVersion(ctx context.Context, arg CreateProviderVersionParams) (Version, error)
 	CreateReference(ctx context.Context, arg CreateReferenceParams) (Reference, error)
+	CreateRepoWebhook(ctx context.Context, arg CreateRepoWebhookParams) (RepoWebhook, error)
+	CreateRepoWebhookDelivery(ctx context.Context, arg CreateRepoWebhookDeliveryParams) (RepoWebhookDelivery, error)
 	CreateRunTrigger(ctx context.Context, arg CreateRunTriggerParams) (WorkspaceRunTrigger, error)
 	CreateSSHKey(ctx context.Context, arg CreateSSHKeyParams) (Ssh, error)
 	CreateSchedule(ctx context.Context, arg CreateScheduleParams) (Schedule, error)
@@ -98,6 +100,7 @@ type Querier interface {
 	DeleteProvider(ctx context.Context, id string) error
 	DeleteProviderVersion(ctx context.Context, id string) error
 	DeleteReference(ctx context.Context, id string) error
+	DeleteRepoWebhook(ctx context.Context, id string) error
 	DeleteRunTrigger(ctx context.Context, id string) error
 	DeleteSSHKey(ctx context.Context, id string) error
 	DeleteSchedule(ctx context.Context, id string) error
@@ -161,6 +164,11 @@ type Querier interface {
 	GetProviderVersion(ctx context.Context, id string) (Version, error)
 	GetProviderVersionByNumber(ctx context.Context, arg GetProviderVersionByNumberParams) (Version, error)
 	GetReference(ctx context.Context, id string) (Reference, error)
+	// The shared repository webhook (upstream 2.31): one provider hook per
+	// normalized repository URL, registered once for every workspace whose webhook
+	// row is migrated_v2.
+	GetRepoWebhook(ctx context.Context, id string) (RepoWebhook, error)
+	GetRepoWebhookByURL(ctx context.Context, repositoryUrl string) (RepoWebhook, error)
 	GetRunTrigger(ctx context.Context, id string) (WorkspaceRunTrigger, error)
 	GetSSHKey(ctx context.Context, id string) (Ssh, error)
 	GetSchedule(ctx context.Context, id string) (Schedule, error)
@@ -272,6 +280,7 @@ type Querier interface {
 	ListWorkspaceTagsByWorkspace(ctx context.Context, workspaceID string) ([]Workspacetag, error)
 	ListWorkspacesByOrganization(ctx context.Context, organizationID string) ([]Workspace, error)
 	ListWorkspacesByProject(ctx context.Context, projectID *string) ([]Workspace, error)
+	ListWorkspacesWithMigratedWebhook(ctx context.Context) ([]Workspace, error)
 	NotificationOutboxExistsForWorkspace(ctx context.Context, arg NotificationOutboxExistsForWorkspaceParams) (bool, error)
 	// Retention sweeps for bookkeeping tables that would otherwise grow forever.
 	// The API's leader runs them daily, mirroring upstream's notification outbox,
@@ -344,6 +353,8 @@ type Querier interface {
 	UpdateProjectAccess(ctx context.Context, arg UpdateProjectAccessParams) (ProjectAccess, error)
 	UpdateProvider(ctx context.Context, arg UpdateProviderParams) (Provider, error)
 	UpdateProviderVersion(ctx context.Context, arg UpdateProviderVersionParams) (Version, error)
+	UpdateRepoWebhookDeliveryStatus(ctx context.Context, arg UpdateRepoWebhookDeliveryStatusParams) error
+	UpdateRepoWebhookRemoteHook(ctx context.Context, arg UpdateRepoWebhookRemoteHookParams) (RepoWebhook, error)
 	UpdateRunTrigger(ctx context.Context, arg UpdateRunTriggerParams) (WorkspaceRunTrigger, error)
 	UpdateSSHKey(ctx context.Context, arg UpdateSSHKeyParams) (Ssh, error)
 	UpdateSchedule(ctx context.Context, arg UpdateScheduleParams) (Schedule, error)

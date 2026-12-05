@@ -426,6 +426,34 @@ type Reference struct {
 	CollectionID string             `json:"collection_id"`
 }
 
+type RepoWebhook struct {
+	ID            string             `json:"id"`
+	RepositoryUrl string             `json:"repository_url"`
+	RemoteHookID  *string            `json:"remote_hook_id"`
+	WebhookSecret string             `json:"webhook_secret"`
+	VcsID         *string            `json:"vcs_id"`
+	CreatedDate   pgtype.Timestamptz `json:"created_date"`
+	UpdatedDate   pgtype.Timestamptz `json:"updated_date"`
+	CreatedBy     *string            `json:"created_by"`
+	UpdatedBy     *string            `json:"updated_by"`
+}
+
+type RepoWebhookDelivery struct {
+	ID            string             `json:"id"`
+	RepoWebhookID string             `json:"repo_webhook_id"`
+	Payload       *string            `json:"payload"`
+	Headers       *string            `json:"headers"`
+	Status        string             `json:"status"`
+	AttemptCount  int32              `json:"attempt_count"`
+	LastAttemptAt pgtype.Timestamptz `json:"last_attempt_at"`
+	NextAttemptAt pgtype.Timestamptz `json:"next_attempt_at"`
+	LastError     *string            `json:"last_error"`
+	CreatedDate   pgtype.Timestamptz `json:"created_date"`
+	UpdatedDate   pgtype.Timestamptz `json:"updated_date"`
+	CreatedBy     *string            `json:"created_by"`
+	UpdatedBy     *string            `json:"updated_by"`
+}
+
 type RunTriggerEvent struct {
 	ID            string             `json:"id"`
 	JobID         int64              `json:"job_id"`

@@ -47,6 +47,7 @@ type stubQuerier struct {
 	projectAccess         []store.ProjectAccess
 	webhooks              []store.Webhook
 	webhookEvents         []store.WebhookEvent
+	repoWebhooks          []store.RepoWebhook
 	notifications         []store.NotificationConfiguration
 	triggers              []store.NotificationTrigger
 	notificationTemplates map[string][]string

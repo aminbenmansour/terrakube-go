@@ -559,13 +559,17 @@ upstream's permission check). A provider refusal answers `424` with its
 message (the UI's "VCS connection can't manage webhooks" copy), and a batch
 that fails this way leaves no newly created webhook behind.
 
-Divergence: `migratedV2=true` is stored and clears any per-workspace hook, as
-upstream does, but the shared repository webhook and its sync job are not
-implemented yet, so no shared hook is registered. Bitbucket and Azure DevOps
-connections answer `422` instead of registering (GitHub and GitLab are
-implemented). A failed provider update on an existing webhook keeps the saved
-trigger rows rather than rolling back (upstream runs the whole save in one
-transaction).
+Divergence: `migratedV2=true` registers one shared repository hook for every
+migrated workspace on the same normalized repository, at
+`<TERRAKUBE_PUBLIC_URL>/webhook/v2/:repoWebhookId` with a per-repository random
+secret, and the provider id is stored on the `repo_webhook` row rather than the
+workspace's. The union of the migrated workspaces' triggers decides the
+subscription, and deleting the last migrated webhook removes the shared hook
+and its row. The registration is driven by the webhook save rather than a
+periodic sync job. Bitbucket and Azure DevOps connections answer `422` instead
+of registering (GitHub and GitLab are implemented). A failed provider update on
+an existing webhook keeps the saved trigger rows rather than rolling back
+(upstream runs the whole save in one transaction).
 
 ### Webhook receiver — `/webhook/v1`
 
@@ -611,9 +615,30 @@ the issue requires. GitHub pull-request changed files are not fetched from the
 API, so only the branch and path patterns present in the payload are used; PR
 comment commands (`terrakube plan`/`apply`) are not handled yet, and
 `pr_number`/`pr_apply_enabled` are not stored on the run because the Go `job`
-table does not model them. Bitbucket and Azure DevOps deliveries are
-acknowledged without a run, and the `/webhook/v2` shared repository endpoint is
-not implemented.
+table does not model them. Bitbucket deliveries are acknowledged without a run.
+
+### Webhook receiver — `/webhook/v2`
+
+Source: `plugin/vcs/RepoWebhookService.java`, `WebHookController.java` and the
+`repo_webhook`/`repo_webhook_delivery` tables in 2.34.3.
+
+`POST /webhook/v2/:repoWebhookId` is the callback registered for the shared
+repository hook. The caller is authenticated with the row's `webhook_secret`:
+GitHub's `X-Hub-Signature-256` HMAC over the raw body, GitLab's
+`X-Gitlab-Token`, or Azure DevOps's `X-Terrakube-Token`; a missing or wrong
+value is `401`. The payload is reduced to the same `PUSH`/`PULL_REQUEST`/
+`RELEASE` delivery as v1 and its repository must equal the shared hook's
+normalized URL. Every workspace whose `webhook` row is `migrated_v2` on that
+repository is checked in turn and each matching trigger starts its own run, so
+one delivery can start runs in several workspaces.
+
+Each accepted delivery is stored in `repo_webhook_delivery` with the payload and
+headers, its status set to `DISPATCHED` (or `FAILED` with `last_error`), for
+debugging and retry. Unlike upstream, dispatch is synchronous and there is no
+retry poller, so a provider retry is a new delivery; the ledger is not exposed
+through JSON:API or GraphQL. Azure DevOps payload parsing is not implemented:
+after token verification its deliveries are acknowledged without a run.
+Bitbucket shared hooks are not registered.
 
 ### Terraform login — `/oauth`
 
@@ -1522,6 +1547,10 @@ data can be imported and the UI's assumptions hold. Core tables implemented in
 `migrations/0029_provider_module.sql` adds upstream's `provider`, `version`,
 `implementation`, `module` and `module_version` tables. `module` omits
 `github_app_token_id` (no GitHub App credentials in this implementation).
+
+`migrations/0035_repo_webhook.sql` adds upstream's shared repository hook
+tables `repo_webhook` and `repo_webhook_delivery` (the latter is an internal
+dispatch ledger, not a JSON:API resource).
 
 `migrations/0004_remote_content.sql` adds `job.override_source` and
 `job.override_branch` (upstream stores the CLI configuration tarball URL there
