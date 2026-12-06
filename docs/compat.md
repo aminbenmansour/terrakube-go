@@ -1151,9 +1151,11 @@ patch and delete at `/policy_exemption/:id`. Attributes are `ruleId`,
 `ticketReference`, `justification`, `expiresAt` and the audit fields;
 relationships are `organization`, `policySet`, `workspace` and `project`.
 `include=policySet,workspace,project` fills `included`. `ruleId`,
-`ticketReference`, `justification`, `organization` and `policySet` are required
-(`409` when missing); the workspace and project must belong to the exemption's
-organization (`403` otherwise).
+`ticketReference`, `justification`, `organization` and `policySet` are required.
+A missing or blank `ticketReference` answers `400` `ticketReference is
+required`; a missing `ruleId` or `justification` answers `400` with upstream's
+missing-value detail; a missing relationship still answers `409`. The workspace
+and project must belong to the exemption's organization (`403` otherwise).
 
 Policy evaluation runs in the executor after a successful plan. The attached
 sets are resolved cumulatively, as upstream's `PolicyResolutionService` does:

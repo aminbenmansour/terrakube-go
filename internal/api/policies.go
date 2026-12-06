@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -733,8 +734,16 @@ func (a *API) createPolicyExemption(w http.ResponseWriter, r *http.Request) {
 		jsonapi.WriteError(w, http.StatusForbidden, "Forbidden", "Policy set does not belong to the organization")
 		return
 	}
-	if attrs.RuleID == nil || attrs.TicketReference == nil || attrs.Justification == nil {
-		dataIntegrityConflict(w)
+	if attrs.TicketReference == nil || strings.TrimSpace(*attrs.TicketReference) == "" {
+		policyExemptionAttrError(w, "ticketReference")
+		return
+	}
+	if attrs.RuleID == nil {
+		policyExemptionAttrError(w, "ruleId")
+		return
+	}
+	if attrs.Justification == nil {
+		policyExemptionAttrError(w, "justification")
 		return
 	}
 	links, ok := policyLinks(w, data, map[string]*string{"workspace": nil, "project": nil})
@@ -786,8 +795,8 @@ func (a *API) updatePolicyExemption(w http.ResponseWriter, r *http.Request) {
 	for name, value := range map[string]*string{
 		"ruleId": attrs.RuleID, "ticketReference": attrs.TicketReference, "justification": attrs.Justification,
 	} {
-		if jsonapi.HasAttribute(data, name) && value == nil {
-			dataIntegrityConflict(w)
+		if jsonapi.HasAttribute(data, name) && (value == nil || (name == "ticketReference" && strings.TrimSpace(*value) == "")) {
+			policyExemptionAttrError(w, name)
 			return
 		}
 	}
@@ -1042,6 +1051,16 @@ func policyLinks(w http.ResponseWriter, data *jsonapi.RequestData, current map[s
 		links[name] = &id
 	}
 	return links, true
+}
+
+// policyExemptionAttrError mirrors upstream: ticketReference is @NotBlank, the
+// other required columns are NOT NULL, and both answer 400, not a 409 conflict.
+func policyExemptionAttrError(w http.ResponseWriter, name string) {
+	if name == "ticketReference" {
+		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Value", "ticketReference is required")
+		return
+	}
+	jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Value", "A required value is missing or a value is not allowed.")
 }
 
 func requiredRelationshipID(w http.ResponseWriter, data *jsonapi.RequestData, name string) (string, bool) {

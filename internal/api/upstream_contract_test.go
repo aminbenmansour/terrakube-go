@@ -1057,6 +1057,9 @@ var replayedCaptures = map[string]replay{
 		target: "policy-query",
 		idFrom: "policy-set-create",
 		method: http.MethodPost,
+		// Upstream 2.34.3 answered 409 from the NOT NULL constraint; #3929
+		// reports a missing required value as 400 instead.
+		status: http.StatusBadRequest,
 		body:   `{"data":{"type":"policy_exemption","attributes":{"ticketReference":"CAPTURE-2","justification":"x"},"relationships":{"organization":{"data":{"type":"organization","id":"` + capturedRelOrg + `"}},"policySet":{"data":{"type":"policy_set","id":"{id}"}}}}}`,
 	},
 	"policy-exemption-delete": {
