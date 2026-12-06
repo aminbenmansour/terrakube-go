@@ -409,8 +409,20 @@ func TestPolicyExemptionRoutes(t *testing.T) {
 
 	rec = policyServe(t, q, http.MethodPost, "/policy_exemption",
 		`{"data":{"type":"policy_exemption","attributes":{"ticketReference":"SEC-2","justification":"x"},"relationships":{"organization":{"data":{"type":"organization","id":"`+policyOrgID+`"}},"policySet":{"data":{"type":"policy_set","id":"`+policySetID+`"}}}}}`)
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("missing rule id = %d/%s, want 409", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("missing rule id = %d/%s, want 400", rec.Code, rec.Body.String())
+	}
+
+	rec = policyServe(t, q, http.MethodPost, "/policy_exemption",
+		`{"data":{"type":"policy_exemption","attributes":{"ruleId":"rule-1","justification":"x"},"relationships":{"organization":{"data":{"type":"organization","id":"`+policyOrgID+`"}},"policySet":{"data":{"type":"policy_set","id":"`+policySetID+`"}}}}}`)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "ticketReference is required") {
+		t.Fatalf("missing ticket = %d/%s, want 400 naming ticketReference", rec.Code, rec.Body.String())
+	}
+
+	rec = policyServe(t, q, http.MethodPost, "/policy_exemption",
+		`{"data":{"type":"policy_exemption","attributes":{"ruleId":"rule-1","ticketReference":"  ","justification":"x"},"relationships":{"organization":{"data":{"type":"organization","id":"`+policyOrgID+`"}},"policySet":{"data":{"type":"policy_set","id":"`+policySetID+`"}}}}}`)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "ticketReference is required") {
+		t.Fatalf("blank ticket = %d/%s, want 400 naming ticketReference", rec.Code, rec.Body.String())
 	}
 
 	body := `{"data":{"type":"policy_exemption","attributes":{"ruleId":"rule-1","ticketReference":"SEC-1","justification":"test","expiresAt":"2030-01-01T00:00:00Z"},"relationships":{"organization":{"data":{"type":"organization","id":"` + policyOrgID + `"}},"policySet":{"data":{"type":"policy_set","id":"` + policySetID + `"}},"workspace":{"data":{"type":"workspace","id":"` + policyWSID + `"}}}}}`
