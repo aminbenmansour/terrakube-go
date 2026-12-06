@@ -1009,6 +1009,9 @@ func TestCreateAndGetStateVersion(t *testing.T) {
 	if q.job.Status != "completed" || q.step.Name == nil || *q.step.Name != "Dummy State Uploaded" {
 		t.Errorf("dummy job/step = %+v / %+v", q.job, q.step)
 	}
+	if q.workspace.LastJobStatus != "completed" {
+		t.Errorf("workspace last job status = %q, want completed", q.workspace.LastJobStatus)
+	}
 
 	raw, err := backend.Get(context.Background(), tfstate.NewLayout("local").RawState("org-1", "ws-1", doc.Data.ID))
 	if err != nil {
@@ -1060,6 +1063,9 @@ func TestCreateStateVersionPendingUpload(t *testing.T) {
 	}
 	if q.createdArchive == nil {
 		t.Fatal("no archive created")
+	}
+	if q.workspace.LastJobStatus != "completed" {
+		t.Errorf("workspace last job status = %q, want completed", q.workspace.LastJobStatus)
 	}
 }
 

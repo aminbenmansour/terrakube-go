@@ -170,6 +170,17 @@ func (a *API) createStateVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The dummy job is created already finished, so it bypasses every status
+	// change hook. Upstream refreshes the workspace explicitly after a CLI state
+	// upload so the workspace stops showing the previous run (#3920).
+	// shortcut: an older unfinished run is not preserved here; every other status
+	// update in this codebase overwrites the column the same way, and matching
+	// upstream's queue-aware refresh is the #3727 work.
+	_ = a.deps.Store.SetWorkspaceLastJob(r.Context(), store.SetWorkspaceLastJobParams{
+		ID:            ws.ID,
+		LastJobStatus: "completed",
+	})
+
 	resource, err := a.stateVersionResource(r, history, ws)
 	if err != nil {
 		a.internalError(w, "load state version", err)
