@@ -233,6 +233,12 @@ func run() error {
 		Logger:        logger,
 		VCSAllowLocal: cfg.VCSAllowLocal,
 	}))
+	handler.Mount("/registry/v1", api.NewPublicRegistry(api.Deps{
+		Logger:      logger,
+		AuthToken:   cfg.AuthToken,
+		Verifiers:   verifiers,
+		CORSOrigins: cfg.CORSOrigins,
+	}))
 	handler.Mount("/vcs/v1", api.NewVCS(api.Deps{
 		Store:       querier,
 		Logger:      logger,
