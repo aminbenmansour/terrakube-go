@@ -278,11 +278,18 @@ func TestUnknownUserTokenIsRejected(t *testing.T) {
 }
 
 func TestWriteDataSplitsMultilineOutput(t *testing.T) {
-	rec := httptest.NewRecorder()
-	writeData(rec, "1-0", "first\nsecond\n")
-	want := "id: 1-0\ndata: first\ndata: second\n\n"
-	if rec.Body.String() != want {
-		t.Fatalf("frame = %q, want %q", rec.Body.String(), want)
+	for _, tc := range []struct{ name, output, want string }{
+		{"newlines", "first\nsecond\n", "id: 1-0\ndata: first\ndata: second\n\n"},
+		{"crlf", "first\r\nsecond\r\n", "id: 1-0\ndata: first\ndata: second\n\n"},
+		{"lone cr", "first\rsecond", "id: 1-0\ndata: first\ndata: second\n\n"},
+		{"leading spaces", "  + create\n", "id: 1-0\ndata:   + create\n\n"},
+		{"empty", "", "id: 1-0\ndata: \n\n"},
+	} {
+		rec := httptest.NewRecorder()
+		writeData(rec, "1-0", tc.output)
+		if rec.Body.String() != tc.want {
+			t.Errorf("%s: frame = %q, want %q", tc.name, rec.Body.String(), tc.want)
+		}
 	}
 }
 
