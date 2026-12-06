@@ -277,7 +277,10 @@ step does not, and finishing the job emits `event: end` with
 
 Live records use the Redis stream named after the job ID with the fields
 `stepId` and `output` (one log line per record), matching the upstream
-executor. Final step output is uploaded to
+executor. A record's line breaks (`\r\n`, `\r` or `\n`) are normalized to
+`\n` before each line becomes its own `data:` field, so a client that, per the
+SSE spec, strips one space after `data:` and ends a line at `\r` recovers the
+text exactly, leading spaces included. Final step output is uploaded to
 `tfoutput/{orgId}/{jobId}/{stepId}.tfoutput`, and the plain endpoint serves
 that object for finished steps before falling back to `step.output`. This
 implementation also keeps the text inline in `step.output`; upstream stores a
