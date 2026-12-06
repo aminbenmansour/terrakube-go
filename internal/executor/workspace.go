@@ -386,7 +386,27 @@ func (e *Executor) environment(ctx context.Context, job store.Job, ws store.Work
 			env = append(env, "TF_VAR_"+variable.VariableKey+"="+variable.VariableValue)
 		}
 	}
-	return env, secrets, nil
+
+	// The HTTP backend override knows only `address`, so -backend-config
+	// arguments written for the workspace's own backend type are rejected by
+	// terraform init. Name what was dropped, never the values (#3858).
+	const cliArgsInit = "TF_CLI_ARGS_init="
+	filtered := env[:0]
+	for _, entry := range env {
+		if strings.HasPrefix(entry, cliArgsInit) {
+			stripped, removed := stripBackendConfigArguments(strings.TrimPrefix(entry, cliArgsInit))
+			if len(removed) > 0 {
+				e.deps.Logger.Warn("ignoring -backend-config arguments of TF_CLI_ARGS_init: state is kept by the Terrakube HTTP backend, which does not accept them",
+					"job_id", job.ID, "arguments", strings.Join(removed, ", "))
+				if stripped == "" {
+					continue
+				}
+				entry = cliArgsInit + stripped
+			}
+		}
+		filtered = append(filtered, entry)
+	}
+	return filtered, secrets, nil
 }
 
 // cleanupStaleWorkspaces removes job directories left behind by a crashed or

@@ -1587,7 +1587,11 @@ running.
 - **Backend**: the executor writes `terrakube_override.tf` containing only the
   HTTP backend `address` at
   `{TERRAKUBE_PUBLIC_URL}/tfstate/v1/organization/{orgId}/workspace/{wsId}/backend/terraform.tfstate`.
-  It does not configure locking, matching upstream.
+  It does not configure locking, matching upstream. Because the HTTP backend
+  only knows `address`, the executor drops the `-backend-config` arguments of a
+  workspace's `TF_CLI_ARGS_init` before Terraform runs (`=`, separate-value and
+  double-dash forms, read with shell quoting) and logs a warning naming the keys
+  or files, never the values. Other `TF_CLI_ARGS_*` variables are untouched.
 - **Variables**: `ENV` variables become plain environment entries; `TERRAFORM`
   variables become `TF_VAR_*`. Incomplete variables are skipped. Values are
   encrypted at rest (see Database).
