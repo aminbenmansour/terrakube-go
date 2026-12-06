@@ -1106,6 +1106,21 @@ The provider registry protocol is served by the API at
   URLs stored on the implementation row; the API does not proxy or verify
   them. Terraform checks `shasum` and the signature itself.
 
+The UI's module and provider browser searches the public registry through
+`/registry/v1` (`PublicRegistryProxyController`), on the API origin and with
+the caller's token: `GET /providers?q=&limit=` (default 20),
+`GET /modules?q=&limit=`, `GET /providers/{namespace}/{name}[/{version}]`,
+`GET /providers/{namespace}/{name}/versions` and
+`GET /providers/{namespace}/{name}/{version}/download/{os}/{arch}`. Requests go
+to `https://registry.terraform.io` (overridable in tests), with a 30-second
+timeout and a 16 MB response cap. Provider search asks the v2 API
+(`/v2/providers?filter[name]=`) and maps the JSON:API answer to the v1 shape the
+UI expects (`providers`, `meta` with `limit`, `current_offset`, `next_offset`,
+relative provider logos made absolute); the other calls pass the upstream body
+through. An upstream 4xx is passed through (an unknown provider stays `404`);
+an upstream 5xx or a network failure answers **502**
+`{"error":"The public registry is unavailable. Try again later."}`.
+
 `policy_set` is the Settings > Policies list and editor: list, get, create,
 patch and delete at `/policy_set` (root-level, as the UI calls it), with
 attachments at `.../policy_set/:id/attachments[/:attachmentID]` and parameters
