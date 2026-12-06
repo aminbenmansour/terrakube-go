@@ -62,6 +62,9 @@ type Deps struct {
 	// InternalTokenSecret signs module download tickets, upstream's
 	// io.terrakube.token.internal. Empty leaves archive downloads bearer-only.
 	InternalTokenSecret string
+	// RegistryURL is the public registry /registry/v1 proxies. Empty uses
+	// https://registry.terraform.io; tests point it at a local server.
+	RegistryURL string
 }
 
 // API holds the HTTP handlers.
