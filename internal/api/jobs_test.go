@@ -17,12 +17,13 @@ import (
 // jobstatus wrapper publishes) - a stub that answers blindly would hide both.
 type jobStub struct {
 	store.Querier
-	jobs        []store.Job
-	steps       []store.Step
-	workspaces  []store.Workspace
-	evaluations []store.ListPolicyEvaluationsByJobRow
-	lastJob     string
-	err         error
+	jobs           []store.Job
+	steps          []store.Step
+	workspaces     []store.Workspace
+	evaluations    []store.ListPolicyEvaluationsByJobRow
+	lastJob        string
+	cancelledSteps []int64
+	err            error
 }
 
 func (s *jobStub) ListPolicyEvaluationsByJob(context.Context, int64) ([]store.ListPolicyEvaluationsByJobRow, error) {
@@ -63,10 +64,23 @@ func (s *jobStub) UpdateJobStatus(_ context.Context, arg store.UpdateJobStatusPa
 		if job.ID != arg.ID {
 			continue
 		}
+		if isCancelledStatus(job.Status) && !isCancelledStatus(arg.Status) {
+			return store.Job{}, pgx.ErrNoRows
+		}
 		s.jobs[i].Status = arg.Status
 		return s.jobs[i], nil
 	}
 	return store.Job{}, pgx.ErrNoRows
+}
+
+func (s *jobStub) CancelOpenSteps(_ context.Context, jobID int64) error {
+	s.cancelledSteps = append(s.cancelledSteps, jobID)
+	for i := range s.steps {
+		if s.steps[i].JobID == jobID && (s.steps[i].Status == nil || *s.steps[i].Status == "pending" || *s.steps[i].Status == "running") {
+			s.steps[i].Status = strPtr("cancelled")
+		}
+	}
+	return nil
 }
 
 func (s *jobStub) SetWorkspaceLastJob(_ context.Context, arg store.SetWorkspaceLastJobParams) error {
@@ -206,6 +220,56 @@ func TestJobCancelIsNoContentAndReachesTheStatusPath(t *testing.T) {
 	}
 	if s.lastJob != "cancelled" {
 		t.Errorf("workspace last job = %q, want cancelled", s.lastJob)
+	}
+	if len(s.cancelledSteps) != 1 || s.cancelledSteps[0] != jobID {
+		t.Errorf("cancelled steps = %v, want job %d", s.cancelledSteps, jobID)
+	}
+}
+
+func TestJobCancelMarksOpenStepsCancelled(t *testing.T) {
+	s := newJobStub()
+	running := "running"
+	pending := "pending"
+	s.steps = append(s.steps,
+		store.Step{ID: "step-running", JobID: jobID, StepNumber: 2, Status: &running},
+		store.Step{ID: "step-pending", JobID: jobID, StepNumber: 3, Status: &pending},
+	)
+	rec := serveJob(t, s, http.MethodPatch, "/organization/"+jobOrg+"/job/7",
+		`{"data":{"type":"job","id":"7","attributes":{"status":"cancelled"}}}`)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204; body = %s", rec.Code, rec.Body.String())
+	}
+	for _, step := range s.steps {
+		if step.ID == "step-running" || step.ID == "step-pending" {
+			if step.Status == nil || *step.Status != "cancelled" {
+				t.Errorf("%s status = %v, want cancelled", step.ID, step.Status)
+			}
+		}
+	}
+	if step := s.steps[0]; step.Status == nil || *step.Status != "completed" {
+		t.Errorf("completed step = %v, want it left alone", step.Status)
+	}
+}
+
+func TestCancelledJobCannotBeMovedOn(t *testing.T) {
+	s := newJobStub()
+	s.jobs[0].Status = "cancelled"
+	for _, status := range []string{"running", "completed", "failed", "approved"} {
+		rec := serveJob(t, s, http.MethodPatch, "/organization/"+jobOrg+"/job/7",
+			`{"data":{"type":"job","id":"7","attributes":{"status":"`+status+`"}}}`)
+		if rec.Code != http.StatusConflict {
+			t.Fatalf("%s: status = %d, want 409; body = %s", status, rec.Code, rec.Body.String())
+		}
+		var doc nestedDocument
+		if err := decodeJSON(rec, &doc); err != nil {
+			t.Fatalf("%s: decode: %v", status, err)
+		}
+		if len(doc.Errors) == 0 || !strings.Contains(doc.Errors[0].Detail, "is cancelled and cannot be moved") {
+			t.Errorf("%s: errors = %v", status, doc.Errors)
+		}
+	}
+	if s.jobs[0].Status != "cancelled" {
+		t.Errorf("job status = %q, want cancelled", s.jobs[0].Status)
 	}
 }
 

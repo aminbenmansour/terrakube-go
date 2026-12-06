@@ -150,7 +150,11 @@ or `completed` jobs. It completes the approval step, records `approved_by` and
 `approved_at`, sets the job back to `pending` and re-queues it so the executor
 can apply the saved plan. Discard is accepted only while the job still holds the
 queue (`pending`, `approved`, `waitingApproval`, `queue`, `running`); it sets
-`cancelled`, which the CLI renders as `unknown`.
+`cancelled`, which the CLI renders as `unknown`. A cancelled run is terminal:
+upstream refuses to move it to another status with **409**, and so does this
+API, both for the REST `PATCH /job/{id}` and for an executor that was handed the
+run just before the cancel. Cancelling also marks every `pending` or `running`
+step `cancelled`, as upstream's `deleteJobContext` does.
 
 Plan and apply `log-read-url` values embed an HMAC capability token instead of
 an `Authorization` header, mirroring upstream's encrypted plan-id token. The CLI
@@ -1627,7 +1631,10 @@ running.
   would re-run the step.
 - **Cancellation**: while a command runs the executor polls the job status. A
   discard or cancel kills the command's process group, marks the current step
-  `cancelled` and leaves the API's `cancelled` job status intact.
+  `cancelled` and leaves the API's `cancelled` job status intact. Status writes
+  are conditional: none moves a job away from `cancelled`, so an executor that
+  lost the race to a cancel before it started stops without running a step, and
+  one finishing at that moment reports no completion over the cancel.
 - **Resume**: a reclaimed job treats a `running` step as the next step, so a
   crashed executor resumes the interrupted step instead of finishing early.
 - **Binary**: `TERRAKUBE_EXECUTOR_BINARY` overrides the CLI. Otherwise

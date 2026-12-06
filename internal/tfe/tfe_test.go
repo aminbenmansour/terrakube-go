@@ -220,6 +220,10 @@ func (s *stubQuerier) UpdateJobStatus(_ context.Context, arg store.UpdateJobStat
 	return s.job, nil
 }
 
+func (s *stubQuerier) CancelOpenSteps(context.Context, int64) error {
+	return nil
+}
+
 func (s *stubQuerier) SetJobOverrideSource(_ context.Context, arg store.SetJobOverrideSourceParams) (store.Job, error) {
 	s.job.OverrideSource = arg.OverrideSource
 	s.job.OverrideBranch = arg.OverrideBranch

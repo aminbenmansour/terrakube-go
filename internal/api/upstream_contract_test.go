@@ -1555,11 +1555,25 @@ func (s *stubQuerier) ListStepsByJob(_ context.Context, jobID int64) ([]store.St
 func (s *stubQuerier) UpdateJobStatus(_ context.Context, arg store.UpdateJobStatusParams) (store.Job, error) {
 	for i, job := range s.jobs {
 		if job.ID == arg.ID {
+			if isCancelledStatus(job.Status) && !isCancelledStatus(arg.Status) {
+				return store.Job{}, pgx.ErrNoRows
+			}
 			s.jobs[i].Status = arg.Status
 			return s.jobs[i], nil
 		}
 	}
 	return store.Job{}, pgx.ErrNoRows
+}
+
+func (s *stubQuerier) CancelOpenSteps(_ context.Context, jobID int64) error {
+	for i := range s.steps {
+		status := s.steps[i].Status
+		if s.steps[i].JobID == jobID && (status == nil || *status == "pending" || *status == "running") {
+			cancelled := "cancelled"
+			s.steps[i].Status = &cancelled
+		}
+	}
+	return s.err
 }
 
 func (s *stubQuerier) SetWorkspaceLastJob(context.Context, store.SetWorkspaceLastJobParams) error {

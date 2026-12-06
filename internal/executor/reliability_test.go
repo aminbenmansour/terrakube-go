@@ -205,6 +205,19 @@ func TestRunPlanStopsWhenJobIsCancelled(t *testing.T) {
 	}
 }
 
+func TestStartStepStopsWhenCancelWinsTheRace(t *testing.T) {
+	st := &reliabilityStore{job: store.Job{ID: 7, Status: "running"}, refusedUpdate: true}
+	e := newTestExecutor(st, &fakeQueue{})
+
+	started := e.startStep(context.Background(), st.job, store.Step{ID: "step-1", JobID: 7, StepNumber: 1})
+	if started {
+		t.Fatal("startStep started a job whose cancel won the race")
+	}
+	if len(st.updateStepStatusCalls) != 0 {
+		t.Fatalf("step updates = %+v, want none", st.updateStepStatusCalls)
+	}
+}
+
 func jobMessage(id string, jobID int64, attempt int) queue.Message {
 	return queue.Message{ID: id, Values: map[string]any{
 		"job_id":  jobID,
@@ -282,6 +295,7 @@ type reliabilityStore struct {
 
 	updateJobStatusCalls  []store.UpdateJobStatusParams
 	updateStepStatusCalls []store.UpdateStepStatusParams
+	refusedUpdate         bool
 	createHistoryCalls    []store.CreateHistoryParams
 }
 
@@ -315,6 +329,9 @@ func (s *reliabilityStore) UpdateJobStatus(_ context.Context, arg store.UpdateJo
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.updateJobStatusCalls = append(s.updateJobStatusCalls, arg)
+	if s.refusedUpdate && !isCancelledStatus(arg.Status) {
+		return store.Job{}, pgx.ErrNoRows
+	}
 	s.job.Status = arg.Status
 	return s.job, nil
 }

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/aminbenmansour/terrakube-go/internal/storage"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
@@ -169,6 +171,11 @@ func (e *Executor) startStep(ctx context.Context, job store.Job, step store.Step
 		ID:     job.ID,
 		Status: "running",
 	}); err != nil {
+		// The conditional update refuses to move a cancelled job, which also
+		// closes the gap between the read above and this write.
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false
+		}
 		e.deps.Logger.Warn("could not mark job running", "job_id", job.ID, "error", err)
 	}
 	if _, err := e.deps.Store.UpdateStepStatus(ctx, store.UpdateStepStatusParams{
