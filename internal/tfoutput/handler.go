@@ -333,10 +333,14 @@ func writeEvent(w http.ResponseWriter, event, data string) {
 	_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, data)
 }
 
-// writeData writes one SSE data frame. Multi-line output is split into several
-// data fields so a raw newline never breaks the framing.
+// writeData writes one SSE data frame. An SSE client ends a line at \r, \n or
+// \r\n and strips one space after "data:", so normalize every line break to
+// \n first; otherwise a CRLF in a log tears the frame apart and the rest of the
+// line is dropped.
 func writeData(w http.ResponseWriter, id, output string) {
 	_, _ = fmt.Fprintf(w, "id: %s\n", id)
+	output = strings.ReplaceAll(output, "\r\n", "\n")
+	output = strings.ReplaceAll(output, "\r", "\n")
 	for _, line := range strings.Split(strings.TrimSuffix(output, "\n"), "\n") {
 		_, _ = fmt.Fprintf(w, "data: %s\n", line)
 	}
