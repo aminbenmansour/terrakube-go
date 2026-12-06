@@ -284,9 +284,16 @@ func renderChangesTable(changes []planResourceChange) string {
 			builder.WriteString(fmt.Sprintf("| | _%d more resources - see full output below_ | |\n", len(rows)-index))
 			break
 		}
-		builder.WriteString(fmt.Sprintf("| %s | `%s` | %s |\n", row.icon, row.address, row.action))
+		builder.WriteString(fmt.Sprintf("| %s | `%s` | %s |\n", row.icon, escapeTableCell(row.address), row.action))
 	}
 	return builder.String()
+}
+
+// escapeTableCell keeps a "|" in a resource address, such as a for_each key
+// like grants["WH|ROLE"], from splitting the markdown row. GitHub and GitLab
+// split cells on "|" even inside a code span.
+func escapeTableCell(value string) string {
+	return strings.ReplaceAll(value, "|", "\\|")
 }
 
 func actionIcon(action string) string {

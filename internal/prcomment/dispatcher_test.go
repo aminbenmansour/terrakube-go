@@ -313,6 +313,7 @@ func TestChangesTableRendersActionsAndSkipsNoOps(t *testing.T) {
 		planChangeFor("a.delete", []string{"delete"}, false),
 		planChangeFor("a.replace", []string{"delete", "create"}, false),
 		planChangeFor("a.import", []string{"no-op"}, true),
+		planChangeFor(`snowflake_grant.grants["WH|ANALYST"]`, []string{"create"}, false),
 		planChangeFor("a.unchanged", []string{"no-op"}, false),
 	})
 	for _, want := range []string{
@@ -325,6 +326,12 @@ func TestChangesTableRendersActionsAndSkipsNoOps(t *testing.T) {
 		if !strings.Contains(table, want) {
 			t.Errorf("table missing %q:\n%s", want, table)
 		}
+	}
+	if !strings.Contains(table, `| 🟢 | `+"`"+`snowflake_grant.grants["WH\|ANALYST"]`+"`"+` | create |`) {
+		t.Errorf("pipe in an address was not escaped:\n%s", table)
+	}
+	if strings.Contains(table, `WH|ANALYST`) {
+		t.Errorf("address still splits the cell:\n%s", table)
 	}
 	if strings.Contains(table, "a.unchanged") {
 		t.Errorf("no-op resource rendered:\n%s", table)

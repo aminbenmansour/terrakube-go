@@ -693,7 +693,9 @@ shape: `## Terrakube Plan Output` / `## Terrakube Apply Output`, workspace,
 status, run link, the Terraform summary line, the resource-changes table read
 from the archived plan JSON (capped at 50 rows), the structured policy
 guardrails table, and the console output in a `<details>` block truncated at
-60000 characters. `pr_comment_error` records the last failure. GitHub, GitLab
+60000 characters. A `|` in a table value is escaped as `\|`, so a `for_each`
+key such as `grants["WH|ROLE"]` stays in its cell. `pr_comment_error` records
+the last failure. GitHub, GitLab
 and Bitbucket Cloud are supported; Azure DevOps result comments are not.
 Divergence: the
 command comment is not reacted to with 👀/✅/❌ as upstream's

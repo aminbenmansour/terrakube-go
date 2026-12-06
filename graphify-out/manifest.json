@@ -540,9 +540,9 @@
     "semantic_hash": ""
   },
   "docs/compat.md": {
-    "mtime": 1796522480.5205848,
-    "seen": 1796522499.72809,
-    "ast_hash": "cd4704e4b424d29f0c7cceedfa1a18a9",
+    "mtime": 1796522805.8127456,
+    "seen": 1796522819.3336053,
+    "ast_hash": "b7ed1deed0ccb655580026e06455668d",
     "semantic_hash": ""
   },
   "internal/executor/executor.go": {
@@ -570,8 +570,8 @@
     "semantic_hash": ""
   },
   "internal/executor/workspace.go": {
-    "mtime": 1796522455.7714007,
-    "seen": 1796522499.7241096,
+    "mtime": 1796522727.426139,
+    "seen": 1796522819.329058,
     "ast_hash": "4bba2b561506a5473fd2414c27e1cda2",
     "semantic_hash": ""
   },
@@ -4434,15 +4434,15 @@
     "semantic_hash": ""
   },
   "internal/prcomment/dispatcher.go": {
-    "mtime": 1796504636.574686,
-    "seen": 1796505078.2647183,
-    "ast_hash": "99a98c4bdfc2250100284b2e4df4dabc",
+    "mtime": 1796522796.743427,
+    "seen": 1796522819.3297422,
+    "ast_hash": "74bb1c192238fb2de435ab0ec01fead1",
     "semantic_hash": ""
   },
   "internal/prcomment/dispatcher_test.go": {
-    "mtime": 1796504738.9656758,
-    "seen": 1796505078.2647257,
-    "ast_hash": "9c54403d547da810f76edf5a67be1aef",
+    "mtime": 1796522796.7437203,
+    "seen": 1796522819.3297434,
+    "ast_hash": "ece7550c21a4fc08626a5e28d7356568",
     "semantic_hash": ""
   },
   "internal/vcs/comments.go": {
@@ -4566,14 +4566,14 @@
     "semantic_hash": ""
   },
   "internal/executor/backendconfig.go": {
-    "mtime": 1796522439.1262798,
-    "seen": 1796522499.7238636,
+    "mtime": 1796522727.426013,
+    "seen": 1796522819.3287153,
     "ast_hash": "f3b7bfc43d1e91783a8bc60ebe9eba31",
     "semantic_hash": ""
   },
   "internal/executor/backendconfig_test.go": {
-    "mtime": 1796522468.4114947,
-    "seen": 1796522499.7238662,
+    "mtime": 1796522727.4260552,
+    "seen": 1796522819.3287222,
     "ast_hash": "015386c4c45a1f0558cdfde21a5966c4",
     "semantic_hash": ""
   },
