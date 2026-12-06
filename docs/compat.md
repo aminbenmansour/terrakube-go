@@ -1802,6 +1802,10 @@ Implemented so far (`internal/graphql`, backed by gqlgen):
   access for a split-origin deployment. Verified against a real 2.34.3 build:
   single-origin serving passes `scripts/ui-smoke.sh`, and the split-origin
   container answers GraphQL queries with the UI's origin echoed.
+- **Run deep links.** `GET /app/{organization}/{workspace}/runs/{jobId}` answers
+  `302` to `<public URL>/app/{organization}/{workspace}/runs/{id}`, stripping the
+  older `run-` prefix from the job id, as upstream's `RedirectController` does.
+  It is unauthenticated (upstream `permitAll`) and reads no rows.
 - **Release indexes.** `GET /terraform/index.json` and `GET /tofu/index.json`
   answer the version lists the workspace form offers, as upstream's
   `TerraformJsonController` and `TofuJsonController` do. They are unauthenticated

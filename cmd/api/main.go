@@ -361,6 +361,10 @@ func run() error {
 	releasesDeps.URL = cfg.TofuReleasesURL
 	handler.Get("/tofu/index.json", releases.Handler(releasesDeps))
 
+	// Upstream's RedirectController: a run deep link under /app, including one
+	// whose id still carries the old "run-" prefix, lands on the UI's run page.
+	handler.Get("/app/{organizationName}/{workspaceName}/runs/{jobId}", ui.AppRedirect(cfg.PublicURL))
+
 	// The UI is mounted last so every API path wins over the catch-all SPA
 	// fallback. Serving it from the API keeps it on one origin, which is why no
 	// CORS exception is needed.
