@@ -540,9 +540,9 @@
     "semantic_hash": ""
   },
   "docs/compat.md": {
-    "mtime": 1796522805.8127456,
-    "seen": 1796522819.3336053,
-    "ast_hash": "b7ed1deed0ccb655580026e06455668d",
+    "mtime": 1796772904.2456362,
+    "seen": 1796772947.846993,
+    "ast_hash": "bc47c27a4a261b9e6ed451e6e055278a",
     "semantic_hash": ""
   },
   "internal/executor/executor.go": {
@@ -4434,14 +4434,14 @@
     "semantic_hash": ""
   },
   "internal/prcomment/dispatcher.go": {
-    "mtime": 1796522796.743427,
-    "seen": 1796522819.3297422,
+    "mtime": 1796523024.5319128,
+    "seen": 1796772947.843471,
     "ast_hash": "74bb1c192238fb2de435ab0ec01fead1",
     "semantic_hash": ""
   },
   "internal/prcomment/dispatcher_test.go": {
-    "mtime": 1796522796.7437203,
-    "seen": 1796522819.3297434,
+    "mtime": 1796523024.5319843,
+    "seen": 1796772947.8434732,
     "ast_hash": "ece7550c21a4fc08626a5e28d7356568",
     "semantic_hash": ""
   },
@@ -4506,15 +4506,15 @@
     "semantic_hash": ""
   },
   "internal/vcs/status.go": {
-    "mtime": 1796504644.4238863,
-    "seen": 1796505078.2748415,
-    "ast_hash": "af2f30b3020ef9bde397cb70f5dc4a1b",
+    "mtime": 1796523072.4329624,
+    "seen": 1796772947.8458726,
+    "ast_hash": "b6981b131c140f1374f793d1031c5eab",
     "semantic_hash": ""
   },
   "internal/vcs/status_test.go": {
-    "mtime": 1796504765.9367332,
-    "seen": 1796505078.2748485,
-    "ast_hash": "8cc6bf907d8a7f3263cd8f23d596b68a",
+    "mtime": 1796523072.4330368,
+    "seen": 1796772947.8458736,
+    "ast_hash": "6f0c9191d0e4bb970a11f77fe52a88cf",
     "semantic_hash": ""
   },
   "migrations/0037_job_commit_status.sql": {

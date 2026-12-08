@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestGitHubCommitStatus(t *testing.T) {
@@ -77,6 +78,64 @@ func TestGitLabCommitStatus(t *testing.T) {
 	if body["state"] != "failed" || body["name"] != "ctx" ||
 		body["description"] != "Your task has failed." {
 		t.Fatalf("body = %v", body)
+	}
+}
+
+func TestGitLabCommitStatusRetriesTransientErrors(t *testing.T) {
+	previous := commitStatusRetryDelay
+	commitStatusRetryDelay = time.Millisecond
+	t.Cleanup(func() { commitStatusRetryDelay = previous })
+
+	statusCalls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.Contains(r.URL.Path, "/projects/") && !strings.Contains(r.URL.Path, "/statuses/"):
+			_, _ = io.WriteString(w, `{"id":42}`)
+		case strings.HasSuffix(r.URL.Path, "/statuses/sha-retry"):
+			statusCalls++
+			if statusCalls < 3 {
+				http.Error(w, `{"message":"boom"}`, http.StatusInternalServerError)
+				return
+			}
+			_, _ = io.WriteString(w, `{}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	connection := Connection{Type: TypeGitLab, APIURL: server.URL, AccessToken: "gl-token", AllowLocal: true}
+	if err := SendCommitStatus(context.Background(), connection, server.URL+"/acme/infra",
+		RunStatus{Commit: "sha-retry", State: "completed"}); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	if statusCalls != 3 {
+		t.Fatalf("status calls = %d, want 3", statusCalls)
+	}
+}
+
+func TestGitLabCommitStatusDoesNotRetryAClientError(t *testing.T) {
+	statusCalls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.Contains(r.URL.Path, "/projects/") && !strings.Contains(r.URL.Path, "/statuses/"):
+			_, _ = io.WriteString(w, `{"id":42}`)
+		case strings.HasSuffix(r.URL.Path, "/statuses/sha-denied"):
+			statusCalls++
+			http.Error(w, `{"message":"denied"}`, http.StatusForbidden)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	connection := Connection{Type: TypeGitLab, APIURL: server.URL, AccessToken: "gl-token", AllowLocal: true}
+	if err := SendCommitStatus(context.Background(), connection, server.URL+"/acme/infra",
+		RunStatus{Commit: "sha-denied", State: "completed"}); err == nil {
+		t.Fatal("a 403 must fail")
+	}
+	if statusCalls != 1 {
+		t.Fatalf("status calls = %d, want 1", statusCalls)
 	}
 }
 
