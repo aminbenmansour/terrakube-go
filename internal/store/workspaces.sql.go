@@ -568,3 +568,47 @@ func (q *Queries) UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams
 	)
 	return i, err
 }
+
+const workspaceNameTaken = `-- name: WorkspaceNameTaken :one
+SELECT EXISTS (
+    SELECT 1 FROM workspace
+    WHERE organization_id = $1
+      AND lower(name) = lower($2)
+      AND deleted = false
+)
+`
+
+type WorkspaceNameTakenParams struct {
+	OrganizationID string `json:"organization_id"`
+	Name           string `json:"name"`
+}
+
+func (q *Queries) WorkspaceNameTaken(ctx context.Context, arg WorkspaceNameTakenParams) (bool, error) {
+	row := q.db.QueryRow(ctx, workspaceNameTaken, arg.OrganizationID, arg.Name)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const workspaceNameTakenByOther = `-- name: WorkspaceNameTakenByOther :one
+SELECT EXISTS (
+    SELECT 1 FROM workspace
+    WHERE organization_id = $1
+      AND lower(name) = lower($2)
+      AND deleted = false
+      AND id <> $3
+)
+`
+
+type WorkspaceNameTakenByOtherParams struct {
+	OrganizationID string `json:"organization_id"`
+	Name           string `json:"name"`
+	ID             string `json:"id"`
+}
+
+func (q *Queries) WorkspaceNameTakenByOther(ctx context.Context, arg WorkspaceNameTakenByOtherParams) (bool, error) {
+	row := q.db.QueryRow(ctx, workspaceNameTakenByOther, arg.OrganizationID, arg.Name, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}

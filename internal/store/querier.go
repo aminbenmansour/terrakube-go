@@ -295,6 +295,8 @@ type Querier interface {
 	ListWorkspacesByProject(ctx context.Context, projectID *string) ([]Workspace, error)
 	ListWorkspacesWithMigratedWebhook(ctx context.Context) ([]Workspace, error)
 	NotificationOutboxExistsForWorkspace(ctx context.Context, arg NotificationOutboxExistsForWorkspaceParams) (bool, error)
+	OrganizationNameTaken(ctx context.Context, name string) (bool, error)
+	OrganizationNameTakenByOther(ctx context.Context, arg OrganizationNameTakenByOtherParams) (bool, error)
 	// Pins the version an active job resolved from its workspace constraint. Only
 	// the first version wins, and only while the job is still active, matching
 	// upstream's conditional update.
@@ -394,6 +396,8 @@ type Querier interface {
 	UpdateWorkspacePolicyCompliance(ctx context.Context, arg UpdateWorkspacePolicyComplianceParams) error
 	UpdateWorkspaceTagValue(ctx context.Context, arg UpdateWorkspaceTagValueParams) (Workspacetag, error)
 	UpsertPolicyEvaluation(ctx context.Context, arg UpsertPolicyEvaluationParams) (PolicyEvaluation, error)
+	WorkspaceNameTaken(ctx context.Context, arg WorkspaceNameTakenParams) (bool, error)
+	WorkspaceNameTakenByOther(ctx context.Context, arg WorkspaceNameTakenByOtherParams) (bool, error)
 }
 
 var _ Querier = (*Queries)(nil)
