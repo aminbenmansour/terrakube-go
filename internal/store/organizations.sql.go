@@ -90,6 +90,38 @@ func (q *Queries) GetOrganizationByName(ctx context.Context, name string) (Organ
 	return i, err
 }
 
+const organizationNameTaken = `-- name: OrganizationNameTaken :one
+SELECT EXISTS (
+    SELECT 1 FROM organization WHERE lower(name) = lower($1)
+)
+`
+
+func (q *Queries) OrganizationNameTaken(ctx context.Context, name string) (bool, error) {
+	row := q.db.QueryRow(ctx, organizationNameTaken, name)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const organizationNameTakenByOther = `-- name: OrganizationNameTakenByOther :one
+SELECT EXISTS (
+    SELECT 1 FROM organization
+    WHERE lower(name) = lower($1) AND id <> $2
+)
+`
+
+type OrganizationNameTakenByOtherParams struct {
+	Name string `json:"name"`
+	ID   string `json:"id"`
+}
+
+func (q *Queries) OrganizationNameTakenByOther(ctx context.Context, arg OrganizationNameTakenByOtherParams) (bool, error) {
+	row := q.db.QueryRow(ctx, organizationNameTakenByOther, arg.Name, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const updateOrganization = `-- name: UpdateOrganization :one
 UPDATE organization
 SET name = $2,

@@ -62,6 +62,8 @@ type stubQuerier struct {
 	updatedRunTrigger     *store.UpdateRunTriggerParams
 	deletedRunTriggers    []string
 	err                   error
+	orgNameTaken          bool
+	workspaceNameTaken    bool
 	created               *store.CreateOrganizationParams
 	orgSorts              []store.SortKey
 	orgLimit              *int64
@@ -250,6 +252,22 @@ func (s *stubQuerier) GetOrganization(context.Context, string) (store.Organizati
 func (s *stubQuerier) CreateOrganization(_ context.Context, arg store.CreateOrganizationParams) (store.Organization, error) {
 	s.created = &arg
 	return s.org, s.err
+}
+
+func (s *stubQuerier) OrganizationNameTaken(context.Context, string) (bool, error) {
+	return s.orgNameTaken, nil
+}
+
+func (s *stubQuerier) OrganizationNameTakenByOther(context.Context, store.OrganizationNameTakenByOtherParams) (bool, error) {
+	return s.orgNameTaken, nil
+}
+
+func (s *stubQuerier) WorkspaceNameTaken(context.Context, store.WorkspaceNameTakenParams) (bool, error) {
+	return s.workspaceNameTaken, nil
+}
+
+func (s *stubQuerier) WorkspaceNameTakenByOther(context.Context, store.WorkspaceNameTakenByOtherParams) (bool, error) {
+	return s.workspaceNameTaken, nil
 }
 
 func newTestAPI(t *testing.T, q store.Querier) http.Handler {

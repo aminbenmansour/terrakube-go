@@ -345,6 +345,14 @@ Query conventions:
   Enterprise; `TERRAKUBE_VCS_ALLOW_LOCAL=true` also permits loopback and
   link-local provider URLs for a development stack.
 
+Organization names are unique across the instance and workspace names within an
+organization, both ignoring case: creating `ACME` while `Acme` exists, or
+renaming a row to a case variant of another row, answers **409** with upstream's
+`An organization named … already exists.` or `A workspace named … already exists
+in this organization.` A rename that only changes the row's own case is allowed,
+and a soft-deleted workspace no longer holds its name. The TFE workspace create
+still returns an exact-name match as before; a case variant is the 409.
+
 Our initial implementation targets the resources needed by the CLI workflow and
 the UI's core screens. Anything missing is filled in against the upstream spec.
 

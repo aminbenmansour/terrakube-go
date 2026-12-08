@@ -75,3 +75,20 @@ RETURNING *;
 
 -- name: SoftDeleteWorkspace :exec
 UPDATE workspace SET deleted = true, updated_date = now() WHERE id = $1;
+
+-- name: WorkspaceNameTaken :one
+SELECT EXISTS (
+    SELECT 1 FROM workspace
+    WHERE organization_id = sqlc.arg(organization_id)
+      AND lower(name) = lower(sqlc.arg(name))
+      AND deleted = false
+);
+
+-- name: WorkspaceNameTakenByOther :one
+SELECT EXISTS (
+    SELECT 1 FROM workspace
+    WHERE organization_id = sqlc.arg(organization_id)
+      AND lower(name) = lower(sqlc.arg(name))
+      AND deleted = false
+      AND id <> sqlc.arg(id)
+);

@@ -1,7 +1,10 @@
 package api
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -145,5 +148,64 @@ func TestProjectWorkspaceListSortsAndFilters(t *testing.T) {
 				t.Errorf("names = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestWorkspaceNamesAreUniqueIgnoringCase(t *testing.T) {
+	q := store.New(dbtest.Pool(t))
+	org := createListOrganization(t, q, "case-workspaces")
+	otherOrg := createListOrganization(t, q, "case-workspaces-other")
+	createWorkspace := func(organizationID, name string) store.Workspace {
+		t.Helper()
+		ws, err := q.CreateWorkspace(t.Context(), store.CreateWorkspaceParams{
+			ID: uuid.NewString(), Name: name, IacType: "terraform", OrganizationID: organizationID,
+		})
+		if err != nil {
+			t.Fatalf("create workspace %q: %v", name, err)
+		}
+		return ws
+	}
+	payments := createWorkspace(org.ID, "Payments")
+	handler := newTestAPI(t, q)
+
+	post := func(organizationID, name string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/organization/"+organizationID+"/workspace",
+			strings.NewReader(`{"data":{"type":"workspace","attributes":{"name":"`+name+`"}}}`))
+		req.Header.Set("Content-Type", "application/vnd.api+json")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := post(org.ID, "payments"); rec.Code != http.StatusConflict {
+		t.Fatalf("create case variant status = %d, want 409; body = %s", rec.Code, rec.Body.String())
+	}
+	// The same name is free in another organization.
+	if rec := post(otherOrg.ID, "payments"); rec.Code != http.StatusCreated {
+		t.Fatalf("create in another organization status = %d, want 201; body = %s", rec.Code, rec.Body.String())
+	}
+
+	patch := func(id, name string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPatch, "/organization/"+org.ID+"/workspace/"+id,
+			strings.NewReader(`{"data":{"type":"workspace","id":"`+id+`","attributes":{"name":"`+name+`"}}}`))
+		req.Header.Set("Content-Type", "application/vnd.api+json")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec
+	}
+	ledger := createWorkspace(org.ID, "Ledger")
+	if rec := patch(ledger.ID, "PAYMENTS"); rec.Code != http.StatusConflict {
+		t.Fatalf("rename to case variant status = %d, want 409; body = %s", rec.Code, rec.Body.String())
+	}
+	// A rename that only changes the row's own case is not a conflict.
+	if rec := patch(payments.ID, "PAYMENTS"); rec.Code != http.StatusNoContent {
+		t.Fatalf("case-only rename of self status = %d, want 204; body = %s", rec.Code, rec.Body.String())
+	}
+
+	// A soft-deleted workspace no longer holds its name.
+	if err := q.SoftDeleteWorkspace(t.Context(), payments.ID); err != nil {
+		t.Fatalf("soft delete: %v", err)
+	}
+	if rec := post(org.ID, "Payments"); rec.Code != http.StatusCreated {
+		t.Fatalf("reuse soft-deleted name status = %d, want 201; body = %s", rec.Code, rec.Body.String())
 	}
 }

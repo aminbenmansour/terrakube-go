@@ -124,6 +124,9 @@ func (a *API) createOrganization(w http.ResponseWriter, r *http.Request) {
 		jsonapi.WriteUnprocessable(w, http.StatusUnprocessableEntity, "Missing Attribute", "name is required.", "name")
 		return
 	}
+	if !a.organizationNameFree(w, r, *attrs.Name, "") {
+		return
+	}
 
 	executionMode := "remote"
 	if attrs.ExecutionMode != nil && *attrs.ExecutionMode != "" {
@@ -178,6 +181,9 @@ func (a *API) updateOrganization(w http.ResponseWriter, r *http.Request) {
 			jsonapi.WriteUnprocessable(w, http.StatusUnprocessableEntity, "Invalid Attribute", "name must not be empty.", "name")
 			return
 		}
+		if !a.organizationNameFree(w, r, *attrs.Name, org.ID) {
+			return
+		}
 		name = *attrs.Name
 	}
 	description := org.Description
@@ -230,6 +236,28 @@ func (a *API) deleteOrganization(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// organizationNameFree reports whether name is unused, ignoring case, so that
+// "Acme" and "acme" cannot both exist. excludeID leaves the row being renamed
+// out of the check; an empty excludeID checks the whole table.
+func (a *API) organizationNameFree(w http.ResponseWriter, r *http.Request, name, excludeID string) bool {
+	var taken bool
+	var err error
+	if excludeID == "" {
+		taken, err = a.deps.Store.OrganizationNameTaken(r.Context(), name)
+	} else {
+		taken, err = a.deps.Store.OrganizationNameTakenByOther(r.Context(), store.OrganizationNameTakenByOtherParams{Name: name, ID: excludeID})
+	}
+	if err != nil {
+		a.internalError(w, "check organization name", err)
+		return false
+	}
+	if taken {
+		jsonapi.WriteError(w, http.StatusConflict, "Conflict", "An organization named "+name+" already exists.")
+		return false
+	}
+	return true
 }
 
 func organizationResource(o store.Organization) jsonapi.Resource {

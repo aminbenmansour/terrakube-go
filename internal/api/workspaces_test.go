@@ -25,6 +25,7 @@ type workspaceStub struct {
 	vcs        []store.Vc
 	created    *store.CreateWorkspaceParams
 	updated    *store.UpdateWorkspaceParams
+	nameTaken  bool
 }
 
 func (s *workspaceStub) GetOrganization(_ context.Context, id string) (store.Organization, error) {
@@ -63,6 +64,14 @@ func (s *workspaceStub) CreateWorkspace(_ context.Context, arg store.CreateWorks
 		ProjectID:       arg.ProjectID,
 		DefaultTemplate: arg.DefaultTemplate,
 	}, nil
+}
+
+func (s *workspaceStub) WorkspaceNameTaken(context.Context, store.WorkspaceNameTakenParams) (bool, error) {
+	return s.nameTaken, nil
+}
+
+func (s *workspaceStub) WorkspaceNameTakenByOther(context.Context, store.WorkspaceNameTakenByOtherParams) (bool, error) {
+	return s.nameTaken, nil
 }
 
 func (s *workspaceStub) UpdateWorkspace(_ context.Context, arg store.UpdateWorkspaceParams) (store.Workspace, error) {
