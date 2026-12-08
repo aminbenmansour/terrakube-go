@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
 
 // ErrUnsupported reports a provider that cannot publish commit statuses.
@@ -85,7 +86,40 @@ func (g *github) commitStatus(ctx context.Context, sourceURL string, status RunS
 	return err
 }
 
+// GitLab answers a transient 5xx or drops the connection often enough that
+// upstream retries the status three times, one second apart (#4099). A 4xx
+// answers the same again, so it is final.
+const commitStatusAttempts = 3
+
+var commitStatusRetryDelay = time.Second
+
 func (g *gitlab) commitStatus(ctx context.Context, sourceURL string, status RunStatus) error {
+	var err error
+	for attempt := 1; attempt <= commitStatusAttempts; attempt++ {
+		err = g.postCommitStatus(ctx, sourceURL, status)
+		if err == nil || !retryableCommitStatus(err) {
+			return err
+		}
+		if attempt == commitStatusAttempts {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(commitStatusRetryDelay):
+		}
+	}
+	return err
+}
+
+// retryableCommitStatus reports the failures our provider layer maps to 502:
+// a 5xx from GitLab or a connection that never completed.
+func retryableCommitStatus(err error) bool {
+	var providerErr *Error
+	return errors.As(err, &providerErr) && providerErr.Status == http.StatusBadGateway
+}
+
+func (g *gitlab) postCommitStatus(ctx context.Context, sourceURL string, status RunStatus) error {
 	projectID, err := g.projectID(ctx, sourceURL)
 	if err != nil {
 		return err
