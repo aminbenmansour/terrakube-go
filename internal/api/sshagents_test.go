@@ -107,6 +107,14 @@ func (s *sshAgentStub) GetWorkspace(_ context.Context, id string) (store.Workspa
 	return store.Workspace{}, pgx.ErrNoRows
 }
 
+func (s *sshAgentStub) WorkspaceNameTaken(context.Context, store.WorkspaceNameTakenParams) (bool, error) {
+	return false, nil
+}
+
+func (s *sshAgentStub) WorkspaceNameTakenByOther(context.Context, store.WorkspaceNameTakenByOtherParams) (bool, error) {
+	return false, nil
+}
+
 func (s *sshAgentStub) UpdateWorkspace(_ context.Context, arg store.UpdateWorkspaceParams) (store.Workspace, error) {
 	return store.Workspace{ID: arg.ID, SshID: arg.SshID, AgentID: arg.AgentID}, nil
 }

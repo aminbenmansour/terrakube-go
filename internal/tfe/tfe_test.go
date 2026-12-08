@@ -50,6 +50,7 @@ type stubQuerier struct {
 	workspace          store.Workspace
 	workspaceErr       error
 	workspaceByNameErr error
+	workspaceNameTaken bool
 	createdWS          *store.CreateWorkspaceParams
 	lockParams         *store.SetWorkspaceLockParams
 
@@ -113,6 +114,10 @@ func (s *stubQuerier) GetWorkspaceByName(context.Context, store.GetWorkspaceByNa
 
 func (s *stubQuerier) GetWorkspace(context.Context, string) (store.Workspace, error) {
 	return s.workspace, s.workspaceErr
+}
+
+func (s *stubQuerier) WorkspaceNameTaken(context.Context, store.WorkspaceNameTakenParams) (bool, error) {
+	return s.workspaceNameTaken, nil
 }
 
 func (s *stubQuerier) CreateWorkspace(_ context.Context, arg store.CreateWorkspaceParams) (store.Workspace, error) {
@@ -1661,5 +1666,27 @@ func TestCapabilitySecretPrefersSharedValues(t *testing.T) {
 	}
 	if got == "" {
 		t.Fatal("capabilitySecret returned an empty secret")
+	}
+}
+
+func TestCreateWorkspaceRejectsACaseVariantName(t *testing.T) {
+	q := &stubQuerier{
+		org:                store.Organization{ID: "org-1", Name: "acme", ExecutionMode: "remote"},
+		workspaceByNameErr: pgx.ErrNoRows,
+		workspaceNameTaken: true,
+	}
+	handler := newTestAPI(t, q)
+
+	body := `{"data":{"type":"workspaces","attributes":{"name":"Dev"}}}`
+	req := httptest.NewRequest(http.MethodPost, "/organizations/acme/workspaces", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/vnd.api+json")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409; body = %s", rec.Code, rec.Body.String())
+	}
+	if q.createdWS != nil {
+		t.Errorf("workspace was created for a case variant: %+v", q.createdWS)
 	}
 }

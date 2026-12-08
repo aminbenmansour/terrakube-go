@@ -316,6 +316,9 @@ func (a *API) createWorkspaceFromData(w http.ResponseWriter, r *http.Request, or
 		jsonapi.WriteUnprocessable(w, http.StatusUnprocessableEntity, "Missing Attribute", "name is required.", "name")
 		return store.Workspace{}, false
 	}
+	if !a.workspaceNameFree(w, r, orgID, *attrs.Name, "") {
+		return store.Workspace{}, false
+	}
 
 	projectID, present, err := jsonapi.RelationshipID(data, "project")
 	if err != nil {
@@ -416,6 +419,9 @@ func (a *API) applyWorkspaceUpdate(w http.ResponseWriter, r *http.Request, ws st
 	if jsonapi.HasAttribute(data, "name") {
 		if attrs.Name == nil || *attrs.Name == "" {
 			jsonapi.WriteUnprocessable(w, http.StatusUnprocessableEntity, "Invalid Attribute", "name must not be empty.", "name")
+			return false
+		}
+		if !a.workspaceNameFree(w, r, ws.OrganizationID, *attrs.Name, ws.ID) {
 			return false
 		}
 		name = *attrs.Name
@@ -748,4 +754,26 @@ func pickBool(data *jsonapi.RequestData, name string, incoming *bool, existing b
 		return boolValue(incoming, existing)
 	}
 	return existing
+}
+
+// workspaceNameFree reports whether name is unused within the organization,
+// ignoring case, so that "Payments" and "payments" cannot both exist. excludeID
+// leaves the row being renamed out of the check.
+func (a *API) workspaceNameFree(w http.ResponseWriter, r *http.Request, orgID, name, excludeID string) bool {
+	var taken bool
+	var err error
+	if excludeID == "" {
+		taken, err = a.deps.Store.WorkspaceNameTaken(r.Context(), store.WorkspaceNameTakenParams{OrganizationID: orgID, Name: name})
+	} else {
+		taken, err = a.deps.Store.WorkspaceNameTakenByOther(r.Context(), store.WorkspaceNameTakenByOtherParams{OrganizationID: orgID, Name: name, ID: excludeID})
+	}
+	if err != nil {
+		a.internalError(w, "check workspace name", err)
+		return false
+	}
+	if taken {
+		jsonapi.WriteError(w, http.StatusConflict, "Conflict", "A workspace named "+name+" already exists in this organization.")
+		return false
+	}
+	return true
 }

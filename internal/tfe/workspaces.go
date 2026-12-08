@@ -169,6 +169,21 @@ func (a *API) createWorkspace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The lookup above only finds an exact name. A name that differs from an
+	// existing workspace only by case is a conflict, not a second workspace.
+	taken, err := a.deps.Store.WorkspaceNameTaken(r.Context(), store.WorkspaceNameTakenParams{
+		OrganizationID: org.ID,
+		Name:           name,
+	})
+	if err != nil {
+		a.internalError(w, "check workspace name", err)
+		return
+	}
+	if taken {
+		jsonapi.WriteError(w, http.StatusConflict, "Conflict", "A workspace named "+name+" already exists in this organization.")
+		return
+	}
+
 	tagBindings, err := workspaceTagBindings(data)
 	if err != nil {
 		jsonapi.WriteError(w, http.StatusUnprocessableEntity, "Invalid Tag Binding", err.Error())

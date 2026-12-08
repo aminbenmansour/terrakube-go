@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -204,4 +205,37 @@ func createListOrganization(t *testing.T, q *store.Queries, name string) store.O
 		t.Fatalf("create organization %q: %v", name, err)
 	}
 	return org
+}
+
+func TestOrganizationNamesAreUniqueIgnoringCase(t *testing.T) {
+	q := store.New(dbtest.Pool(t))
+	org := createListOrganization(t, q, "Acme")
+	other := createListOrganization(t, q, "Bravo")
+	handler := newTestAPI(t, q)
+
+	post := func(body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/organization", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/vnd.api+json")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := post(`{"data":{"type":"organization","attributes":{"name":"ACME"}}}`); rec.Code != http.StatusConflict {
+		t.Fatalf("create case variant status = %d, want 409; body = %s", rec.Code, rec.Body.String())
+	}
+
+	patch := func(id, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPatch, "/organization/"+id, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/vnd.api+json")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := patch(other.ID, `{"data":{"type":"organization","id":"`+other.ID+`","attributes":{"name":"acme"}}}`); rec.Code != http.StatusConflict {
+		t.Fatalf("rename to case variant status = %d, want 409; body = %s", rec.Code, rec.Body.String())
+	}
+	// A rename that only changes the row's own case is not a conflict.
+	if rec := patch(org.ID, `{"data":{"type":"organization","id":"`+org.ID+`","attributes":{"name":"ACME"}}}`); rec.Code != http.StatusOK {
+		t.Fatalf("case-only rename of self status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+	}
 }
