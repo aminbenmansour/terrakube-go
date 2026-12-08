@@ -709,8 +709,10 @@ state (`success`/`failure`/`error` on GitHub, `success`/`failed` on GitLab,
 `succeeded`/`failed`/`error` on Azure DevOps) with upstream's description
 ("Your task has been completed successfully." and so on, plus the run
 summary), the context `Terrakube - <org> - <workspace>` (Azure uses
-`<org>-<workspace>` with genre `Terrakube`) and the run's UI URL. Bitbucket
-gets no status, matching upstream's provider switch.
+`<org>-<workspace>` with genre `Terrakube`) and the run's UI URL. A GitLab
+post is retried three times, one second apart, on a 5xx or a dropped
+connection; a 4xx is final. Bitbucket gets no status, matching upstream's
+provider switch.
 
 ### Webhook receiver — `/webhook/v2`
 
