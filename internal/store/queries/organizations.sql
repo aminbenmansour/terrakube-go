@@ -21,3 +21,14 @@ RETURNING *;
 
 -- name: DeleteOrganization :exec
 DELETE FROM organization WHERE id = $1;
+
+-- name: OrganizationNameTaken :one
+SELECT EXISTS (
+    SELECT 1 FROM organization WHERE lower(name) = lower(sqlc.arg(name))
+);
+
+-- name: OrganizationNameTakenByOther :one
+SELECT EXISTS (
+    SELECT 1 FROM organization
+    WHERE lower(name) = lower(sqlc.arg(name)) AND id <> sqlc.arg(id)
+);
