@@ -353,6 +353,13 @@ in this organization.` A rename that only changes the row's own case is allowed,
 and a soft-deleted workspace no longer holds its name. The TFE workspace create
 still returns an exact-name match as before; a case variant is the 409.
 
+Names are validated on create and on a rename: organization and workspace names
+may only contain letters, numbers, hyphens and underscores, and are at most 32
+and 128 characters; project names may also contain spaces, must not start or end
+with one, and are at most 256 characters. An invalid name answers **400** with
+the validator's detail on both the Elide and TFE endpoints, and an update that
+does not touch `name` leaves a legacy invalid name editable.
+
 Our initial implementation targets the resources needed by the CLI workflow and
 the UI's core screens. Anything missing is filled in against the upstream spec.
 
