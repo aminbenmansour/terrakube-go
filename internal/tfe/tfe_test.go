@@ -1751,3 +1751,49 @@ func TestCreateProjectRejectsAnInvalidName(t *testing.T) {
 		t.Errorf("project was created for an invalid name: %+v", q.createdProj)
 	}
 }
+
+func TestConfigurationUploadRejectsOversizeAndEmpty(t *testing.T) {
+	q := &stubQuerier{
+		workspace: store.Workspace{ID: "ws-1", Name: "dev", OrganizationID: "org-1"},
+	}
+	handler, _ := newTestAPIWithStorage(t, q)
+
+	body := `{"data":{"type":"configuration-versions","attributes":{}}}`
+	req := httptest.NewRequest(http.MethodPost, "/workspaces/ws-1/configuration-versions", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/vnd.api+json")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create status = %d, want 201; body = %s", rec.Code, rec.Body.String())
+	}
+	var doc struct {
+		Data struct {
+			Attributes map[string]any `json:"attributes"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	parsed, err := url.Parse(doc.Data.Attributes["upload-url"].(string))
+	if err != nil {
+		t.Fatalf("parse upload url: %v", err)
+	}
+	uploadPath := strings.TrimPrefix(parsed.Path, "/remote/tfe/v2")
+	if parsed.RawQuery != "" {
+		uploadPath += "?" + parsed.RawQuery
+	}
+
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, uploadPath, strings.NewReader("")))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("empty upload status = %d, want 400; body = %s", rec.Code, rec.Body.String())
+	}
+
+	oversize := httptest.NewRequest(http.MethodPut, uploadPath, strings.NewReader("x"))
+	oversize.ContentLength = maxConfigurationBytes + 1
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, oversize)
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversize upload status = %d, want 413; body = %s", rec.Code, rec.Body.String())
+	}
+}

@@ -1,7 +1,7 @@
 package tfe
 
 import (
-	"bytes"
+	"bufio"
 	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	maxConfigurationBytes = 100 << 20
+	maxConfigurationBytes = 1 << 30
 	uploadTicketTTL       = time.Hour
 )
 
@@ -129,22 +129,28 @@ func (a *API) uploadConfigurationVersion(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxConfigurationBytes))
-	if err != nil {
-		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
-			jsonapi.WriteError(w, http.StatusRequestEntityTooLarge, "Request Entity Too Large", "The configuration tarball exceeds the upload limit.")
+	// Reject a declared oversize upload before anything is spooled; the stream
+	// limit below stays as the backstop for a chunked body.
+	if r.ContentLength > maxConfigurationBytes {
+		jsonapi.WriteError(w, http.StatusRequestEntityTooLarge, "Request Entity Too Large", "The configuration tarball exceeds the upload limit.")
+		return
+	}
+	body := bufio.NewReader(http.MaxBytesReader(w, r.Body, maxConfigurationBytes))
+	if _, err := body.Peek(1); err != nil {
+		if errors.Is(err, io.EOF) {
+			jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Configuration", "The configuration tarball is empty.")
 			return
 		}
 		a.internalError(w, "read configuration upload", err)
 		return
 	}
-	if len(body) == 0 {
-		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Configuration", "The configuration tarball is empty.")
-		return
-	}
 
-	if err := a.deps.Storage.Put(r.Context(), a.deps.Layout.Content(contentID), bytes.NewReader(body), int64(len(body)), "application/gzip"); err != nil {
+	if err := a.deps.Storage.Put(r.Context(), a.deps.Layout.Content(contentID), body, r.ContentLength, "application/gzip"); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			jsonapi.WriteError(w, http.StatusRequestEntityTooLarge, "Request Entity Too Large", "The configuration tarball exceeds the upload limit.")
+			return
+		}
 		a.internalError(w, "store configuration tarball", err)
 		return
 	}
