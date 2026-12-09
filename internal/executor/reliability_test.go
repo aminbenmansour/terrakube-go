@@ -238,11 +238,24 @@ func testLogger() *slog.Logger {
 
 // fakeQueue records acknowledgements and republished retries.
 type fakeQueue struct {
+	mu        sync.Mutex
 	acks      []string
 	deleted   []string
 	dropped   []string
 	published []map[string]any
 	stale     []queue.Message
+}
+
+func (q *fakeQueue) publishedSnapshot() []map[string]any {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return append([]map[string]any(nil), q.published...)
+}
+
+func (q *fakeQueue) ackSnapshot() []string {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return append([]string(nil), q.acks...)
 }
 
 func (q *fakeQueue) EnsureGroup(context.Context, string, string) error { return nil }
@@ -266,11 +279,15 @@ func (q *fakeQueue) ReadGroup(context.Context, string, string, string, int64, ti
 }
 
 func (q *fakeQueue) Ack(_ context.Context, _, _, id string) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
 	q.acks = append(q.acks, id)
 	return nil
 }
 
 func (q *fakeQueue) Publish(_ context.Context, _ string, values map[string]any) (string, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
 	q.published = append(q.published, values)
 	return "2-2", nil
 }
