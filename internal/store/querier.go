@@ -337,6 +337,10 @@ type Querier interface {
 	SetSSHKeySecret(ctx context.Context, arg SetSSHKeySecretParams) error
 	SetVCSSecrets(ctx context.Context, arg SetVCSSecretsParams) error
 	SetVariableSecret(ctx context.Context, arg SetVariableSecretParams) error
+	// The status shown is the one of the run that holds the workspace's queue: the
+	// oldest job that is not finished. When every job is finished the latest job
+	// decides, so an update of an older finished run does not bring its status
+	// back. The caller's status is only a fallback for a workspace with no jobs.
 	SetWorkspaceLastJob(ctx context.Context, arg SetWorkspaceLastJobParams) error
 	SetWorkspaceLock(ctx context.Context, arg SetWorkspaceLockParams) (Workspace, error)
 	SoftDeletePat(ctx context.Context, arg SoftDeletePatParams) error

@@ -223,11 +223,35 @@ WHERE id = $1
 RETURNING *;
 
 -- name: SetWorkspaceLastJob :exec
-UPDATE workspace
-SET last_job_status = $2,
-    last_job_date = now(),
+-- The status shown is the one of the run that holds the workspace's queue: the
+-- oldest job that is not finished. When every job is finished the latest job
+-- decides, so an update of an older finished run does not bring its status
+-- back. The caller's status is only a fallback for a workspace with no jobs.
+UPDATE workspace AS w
+SET last_job_status = COALESCE(
+        (SELECT j.status FROM job AS j
+         WHERE j.workspace_id = w.id
+           AND j.status IN ('pending', 'waitingApproval', 'approved', 'queue', 'running')
+         ORDER BY j.id ASC
+         LIMIT 1),
+        (SELECT j.status FROM job AS j
+         WHERE j.workspace_id = w.id
+         ORDER BY j.id DESC
+         LIMIT 1),
+        $2),
+    last_job_date = COALESCE(
+        (SELECT COALESCE(j.updated_date, j.created_date) FROM job AS j
+         WHERE j.workspace_id = w.id
+           AND j.status IN ('pending', 'waitingApproval', 'approved', 'queue', 'running')
+         ORDER BY j.id ASC
+         LIMIT 1),
+        (SELECT COALESCE(j.updated_date, j.created_date) FROM job AS j
+         WHERE j.workspace_id = w.id
+         ORDER BY j.id DESC
+         LIMIT 1),
+        now()),
     updated_date = now()
-WHERE id = $1;
+WHERE w.id = $1;
 
 -- name: ListActiveJobsByWorkspace :many
 SELECT * FROM job
