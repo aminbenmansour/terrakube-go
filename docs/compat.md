@@ -374,6 +374,11 @@ in this organization.` A rename that only changes the row's own case is allowed,
 and a soft-deleted workspace no longer holds its name. The TFE workspace create
 still returns an exact-name match as before; a case variant is the 409.
 
+`DELETE` on a workspace is a soft delete and cancels its active runs
+(`pending`, `approved`, `queue`, `running`, `waitingApproval`) and their open
+steps, so none of them sits pending behind a workspace the executor can no
+longer load (#3832).
+
 Names are validated on create and on a rename: organization and workspace names
 may only contain letters, numbers, hyphens and underscores, and are at most 32
 and 128 characters; project names may also contain spaces, must not start or end
