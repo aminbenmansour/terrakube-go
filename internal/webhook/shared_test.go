@@ -168,3 +168,30 @@ func TestSharedUnknownRepoWebhookIsAcknowledged(t *testing.T) {
 		t.Fatalf("status = %d", recorder.Code)
 	}
 }
+
+func TestSharedBitbucketMultiChangePushStartsRunPerRef(t *testing.T) {
+	stub := newSharedStub("BITBUCKET")
+	stub.events[0].Branch = ".*"
+	queue := &stubQueue{}
+	handler := NewShared(Deps{Store: stub, Queue: queue})
+
+	body := `{"repository":{"full_name":"acme/infra",` +
+		`"links":{"html":{"href":"https://bitbucket.org/acme/infra"}}},` +
+		`"push":{"changes":[` +
+		`{"new":{"name":"main","type":"branch","target":{"hash":"abc123","author":{"raw":"Alice <alice@example.com>"}}}},` +
+		`{"new":{"name":"feature","type":"branch","target":{"hash":"def456"}}}]},` +
+		`"actor":{"display_name":"Alice"}}`
+	status := postShared(t, handler, body, map[string]string{
+		"X-Event-Key":     "repo:push",
+		"X-Hub-Signature": sharedSignature(stub.repoWebhook.WebhookSecret, body),
+	})
+	if status != http.StatusOK {
+		t.Fatalf("status = %d", status)
+	}
+	if len(queue.queued) != 2 {
+		t.Fatalf("queued = %v, want one run per changed branch", queue.queued)
+	}
+	if stub.deliveryStatus != "DISPATCHED" {
+		t.Errorf("delivery status = %q, want DISPATCHED", stub.deliveryStatus)
+	}
+}

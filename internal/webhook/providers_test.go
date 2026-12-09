@@ -251,3 +251,37 @@ func TestBitbucketApplyCommentWithoutAUserUUIDIsRefused(t *testing.T) {
 		t.Fatalf("status = %d, queued = %v, want no run", status, queue.queued)
 	}
 }
+
+func TestBitbucketMultiChangePushFansOut(t *testing.T) {
+	body := `{"repository":{"full_name":"acme/infra",` +
+		`"links":{"html":{"href":"https://bitbucket.org/acme/infra"},` +
+		`"self":{"href":"https://api.bitbucket.org/2.0/repositories/acme/infra/"}}},` +
+		`"push":{"changes":[` +
+		`{"new":{"name":"main","type":"branch","target":{"hash":"abc123","author":{"raw":"Alice <alice@example.com>"}}}},` +
+		`{"new":{"name":"v1.0.0","type":"tag","target":{"hash":"def456"}}},` +
+		`{"new":{"name":"feature","type":"branch","target":{"hash":"fed789"}}}]},` +
+		`"actor":{"display_name":"Alice"}}`
+
+	deliveries, handled := parseBitbucketDeliveries("repo:push", []byte(body))
+	if !handled || len(deliveries) != 3 {
+		t.Fatalf("deliveries = %d (handled %v), want 3", len(deliveries), handled)
+	}
+	if deliveries[0].Event != eventPush || deliveries[0].Branch != "main" || deliveries[0].Commit != "abc123" {
+		t.Errorf("first delivery = %+v, want main push abc123", deliveries[0])
+	}
+	if want := "https://api.bitbucket.org/2.0/repositories/acme/infra/diff/abc123"; deliveries[0].DiffURL != want {
+		t.Errorf("new-branch diff url = %q, want %q", deliveries[0].DiffURL, want)
+	}
+	if deliveries[1].Event != eventRelease || deliveries[1].ReleaseTag != "v1.0.0" {
+		t.Errorf("tag delivery = %+v, want release v1.0.0", deliveries[1])
+	}
+	if deliveries[2].Event != eventPush || deliveries[2].Branch != "feature" {
+		t.Errorf("third delivery = %+v, want feature push", deliveries[2])
+	}
+
+	// v1 starts one run per delivery and prefers a branch push.
+	single, handled := parseBitbucket("repo:push", []byte(body))
+	if !handled || single.Event != eventPush || single.Branch != "main" {
+		t.Fatalf("v1 delivery = %+v, want the main push", single)
+	}
+}
