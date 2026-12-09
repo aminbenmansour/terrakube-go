@@ -487,7 +487,17 @@ func (h *Handler) authorizeReadState(w http.ResponseWriter, r *http.Request, cla
 		w.WriteHeader(http.StatusForbidden)
 		return false
 	}
-	if target.GlobalRemoteState || sharedIDsContain(target.SharedIds, claims.WorkspaceID) {
+	if target.GlobalRemoteState {
+		return true
+	}
+	if target.ProjectRemoteState && target.ProjectID != nil && *target.ProjectID != "" {
+		consumer, err := h.deps.Store.GetWorkspace(r.Context(), claims.WorkspaceID)
+		if err == nil && strings.EqualFold(consumer.OrganizationID, organizationID) &&
+			consumer.ProjectID != nil && *consumer.ProjectID == *target.ProjectID {
+			return true
+		}
+	}
+	if sharedIDsContain(target.SharedIds, claims.WorkspaceID) {
 		return true
 	}
 	w.WriteHeader(http.StatusForbidden)

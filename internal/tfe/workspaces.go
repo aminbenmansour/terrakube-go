@@ -386,14 +386,15 @@ func workspaceResource(ws store.Workspace, tagNames []string) jsonapi.Resource {
 		tagNames = []string{}
 	}
 	attributes := map[string]any{
-		"name":                ws.Name,
-		"terraform-version":   exposedTerraformVersion(ws.TerraformVersion),
-		"locked":              ws.Locked,
-		"auto-apply":          false,
-		"execution-mode":      ws.ExecutionMode,
-		"global-remote-state": ws.GlobalRemoteState,
-		"tag-names":           tagNames,
-		"permissions":         workspacePermissions(),
+		"name":                 ws.Name,
+		"terraform-version":    exposedTerraformVersion(ws.TerraformVersion),
+		"locked":               ws.Locked,
+		"auto-apply":           false,
+		"execution-mode":       ws.ExecutionMode,
+		"global-remote-state":  ws.GlobalRemoteState,
+		"project-remote-state": ws.ProjectRemoteState,
+		"tag-names":            tagNames,
+		"permissions":          workspacePermissions(),
 	}
 	if ws.Folder != nil {
 		folder := strings.TrimSpace(*ws.Folder)
