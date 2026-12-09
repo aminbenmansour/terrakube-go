@@ -692,7 +692,17 @@ branch and commit. A comment matches only a trigger with
 `pr_apply_enabled`, uses the workspace's `default_template`, sets
 `auto_apply=true`, locks the workspace with the description
 `Locked by PR #<n> apply`, and records `command_comment_id`; when apply is
-disabled the pull request receives a notice instead of a run. The result
+disabled the pull request receives a notice instead of a run. Before the
+workspace is locked, the comment author is checked against the repository, as
+upstream's `PrApplyAuthorizationService` does: GitHub
+`GET /repos/{owner}/{repo}/collaborators/{login}/permission` and Bitbucket Cloud
+`GET /workspaces/{workspace}/permissions/repositories/{repo}?q=user.uuid="…"`
+need `admin` or `write`; GitLab
+`GET /projects/{id}/members/all/{userId}` needs Developer (access level 30) or
+higher. A refused or unreadable check posts a notice and starts no run; an
+unreadable check includes a missing author id, which is why GitLab notes and
+Bitbucket comments keep the author's provider id. Azure DevOps has no check
+yet: its apply comments keep working and are logged. The result
 dispatcher clears that lock once the apply comment is posted, and only when the
 description still matches, so a manual lock is left alone. A pull-request
 (non-comment) delivery records `pr_number` only when its trigger opted into the
