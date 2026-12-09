@@ -101,10 +101,11 @@ A supplied `state`/`json-state` is base64 decoded and stored under the M2
 `state/...` layout, with a dummy completed job and step matching upstream.
 Omitting `state` returns a `pending` version with hosted upload URLs backed by
 `temp_archive`, as upstream does. Supplying `state` also overwrites the current
-backend state, matching upstream `uploadState`. Either way the upload refreshes
-the workspace's `lastJobStatus` to `completed` (and `lastJobDate`), because the
-dummy job is created already finished and never passes the status hooks (#3920);
-a failed storage write leaves the workspace untouched. `current-state-version` reads the
+backend state, matching upstream `uploadState`. Either way the upload leaves the
+workspace showing the dummy completed job, because it is the latest one and the
+dummy job is created already finished so it never passes the status hooks
+(#3920); an older run that still holds the queue keeps the workspace status
+(#3746), and a failed storage write leaves the workspace untouched. `current-state-version` reads the
 current backend state and returns its serial, Terraform version and `finalized`
 status. `GET /workspaces/{id}/current-state-version-outputs` exposes the root
 module outputs as `state-version-outputs` resources, and
@@ -312,6 +313,12 @@ specification (upstream, v2.27.0) is at
 `openapi-spec/v2_27_0.yml`; resources include organization, project, workspace,
 variable, tag, workspacetag, job, step, template, history, team, token, vcs,
 module, provider, schedule, agent, webhook and policy objects.
+
+`workspace.lastJobStatus` and `lastJobDate` follow the run that holds the
+workspace's queue: the oldest job in `pending`, `waitingApproval`, `approved`,
+`queue` or `running`, otherwise the latest job. A run created behind one that
+waits for approval therefore does not hide the approval, and an update of an
+older finished run does not bring its status back (#3746).
 
 Query conventions:
 
