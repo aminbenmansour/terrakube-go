@@ -72,8 +72,9 @@ func (r *Receiver) acceptShared(ctx context.Context, repoWebhookID string, heade
 	}
 
 	var (
-		delivery Delivery
-		handled  bool
+		delivery   Delivery
+		deliveries []Delivery
+		handled    bool
 	)
 	switch connection.VcsType {
 	case vcsprovider.TypeGitHub:
@@ -95,27 +96,24 @@ func (r *Receiver) acceptShared(ctx context.Context, repoWebhookID string, heade
 		if !verifyHubSignature(repoWebhook.WebhookSecret, body, headers.Get("X-Hub-Signature")) {
 			return http.StatusUnauthorized, nil
 		}
-		delivery, handled = parseBitbucket(strings.ToLower(headers.Get("X-Event-Key")), body)
+		deliveries, handled = parseBitbucketDeliveries(strings.ToLower(headers.Get("X-Event-Key")), body)
 	default:
 		// A provider this receiver does not model cannot be registered, so no
 		// delivery for it can be genuine.
 		return http.StatusOK, nil
 	}
-	if !handled || delivery.Event == eventPing || delivery.Event == "" {
+	if len(deliveries) == 0 {
+		deliveries = []Delivery{delivery}
+	}
+	actionable := deliveries[:0]
+	for _, candidate := range deliveries {
+		if candidate.Event != eventPing && candidate.Event != "" {
+			actionable = append(actionable, candidate)
+		}
+	}
+	if !handled || len(actionable) == 0 {
 		return http.StatusOK, nil
 	}
-	if !r.resolveCommentPullRequest(ctx, connectionFor(connection, r.deps.VCSAllowLocal),
-		"https://"+repoWebhook.RepositoryUrl, &delivery) {
-		return http.StatusOK, nil
-	}
-	resolveDiffFiles(ctx, connectionFor(connection, r.deps.VCSAllowLocal), &delivery)
-	if NormalizeRepository(delivery.Repository) == "" ||
-		NormalizeRepository(delivery.Repository) != NormalizeRepository(repoWebhook.RepositoryUrl) {
-		r.deps.Logger.Info("shared webhook repository does not match the delivery",
-			"repo_webhook_id", repoWebhook.ID, "repository", delivery.Repository)
-		return http.StatusOK, nil
-	}
-	delivery.Files = trimDedupe(delivery.Files)
 
 	headersJSON, _ := json.Marshal(headers)
 	record, err := r.deps.Store.CreateRepoWebhookDelivery(ctx, store.CreateRepoWebhookDeliveryParams{
@@ -129,7 +127,16 @@ func (r *Receiver) acceptShared(ctx context.Context, repoWebhookID string, heade
 		return http.StatusInternalServerError, err
 	}
 
-	started, dispatchErr := r.dispatchToWorkspaces(ctx, repoWebhook, connection, delivery)
+	started := 0
+	var dispatchErr error
+	for _, delivery := range actionable {
+		ran, err := r.acceptSharedDelivery(ctx, repoWebhook, connection, delivery)
+		started += ran
+		if err != nil {
+			dispatchErr = err
+			break
+		}
+	}
 	status := "DISPATCHED"
 	lastError := ""
 	if dispatchErr != nil {
@@ -144,9 +151,27 @@ func (r *Receiver) acceptShared(ctx context.Context, repoWebhookID string, heade
 	}
 	if started == 0 {
 		r.deps.Logger.Info("no migrated workspace matches the shared delivery",
-			"repo_webhook_id", repoWebhook.ID, "event", delivery.Event, "branch", delivery.Branch)
+			"repo_webhook_id", repoWebhook.ID, "events", len(actionable))
 	}
 	return http.StatusOK, nil
+}
+
+// acceptSharedDelivery stages one parsed delivery and fans it out to the
+// migrated workspaces that match it.
+func (r *Receiver) acceptSharedDelivery(ctx context.Context, repoWebhook store.RepoWebhook, connection store.Vc, delivery Delivery) (int, error) {
+	if !r.resolveCommentPullRequest(ctx, connectionFor(connection, r.deps.VCSAllowLocal),
+		"https://"+repoWebhook.RepositoryUrl, &delivery) {
+		return 0, nil
+	}
+	resolveDiffFiles(ctx, connectionFor(connection, r.deps.VCSAllowLocal), &delivery)
+	if NormalizeRepository(delivery.Repository) == "" ||
+		NormalizeRepository(delivery.Repository) != NormalizeRepository(repoWebhook.RepositoryUrl) {
+		r.deps.Logger.Info("shared webhook repository does not match the delivery",
+			"repo_webhook_id", repoWebhook.ID, "repository", delivery.Repository)
+		return 0, nil
+	}
+	delivery.Files = trimDedupe(delivery.Files)
+	return r.dispatchToWorkspaces(ctx, repoWebhook, connection, delivery)
 }
 
 // dispatchToWorkspaces starts the matching run in each migrated workspace on

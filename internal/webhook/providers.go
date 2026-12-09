@@ -329,6 +329,9 @@ type bitbucketPayload struct {
 			HTML struct {
 				Href string `json:"href"`
 			} `json:"html"`
+			Self struct {
+				Href string `json:"href"`
+			} `json:"self"`
 		} `json:"links"`
 	} `json:"repository"`
 	Actor struct {
@@ -356,57 +359,94 @@ type bitbucketRef struct {
 	} `json:"commit"`
 }
 
-// parseBitbucket maps a Bitbucket Cloud hook event and payload to a delivery.
-// The event key is the X-Event-Key header.
+// parseBitbucket maps a Bitbucket Cloud hook event and payload to one delivery.
+// The v1 receiver starts a single run per delivery, so a multi-change push
+// prefers its first branch change, as upstream does; v2 uses
+// parseBitbucketDeliveries to fan out one delivery per change.
 func parseBitbucket(event string, body []byte) (delivery Delivery, handled bool) {
+	deliveries, handled := parseBitbucketDeliveries(event, body)
+	if !handled || len(deliveries) == 0 {
+		return Delivery{}, handled
+	}
+	for _, candidate := range deliveries {
+		if candidate.Event == eventPush {
+			return candidate, true
+		}
+	}
+	return deliveries[0], true
+}
+
+// parseBitbucketDeliveries maps a Bitbucket Cloud hook event and payload to one
+// delivery per changed ref. The event key is the X-Event-Key header.
+func parseBitbucketDeliveries(event string, body []byte) ([]Delivery, bool) {
 	var payload bitbucketPayload
 	if err := json.Unmarshal(body, &payload); err != nil {
-		return Delivery{}, false
+		return nil, false
 	}
-	delivery.Repository = payload.Repository.Links.HTML.Href
-	delivery.Actor = payload.Actor.DisplayName
+	base := Delivery{
+		Repository: payload.Repository.Links.HTML.Href,
+		Actor:      payload.Actor.DisplayName,
+	}
 
 	switch event {
 	case "repo:push":
 		if payload.Push == nil || len(payload.Push.Changes) == 0 {
-			return Delivery{}, false
+			return nil, false
 		}
-		// shortcut: only the first change of a multi-branch push is used, as
-		// upstream does; split it if a push must start runs for several refs.
-		change := payload.Push.Changes[0]
-		delivery.Commit = change.New.Target.Hash
-		if change.New.Type == "tag" {
-			delivery.Event = eventRelease
-			delivery.ReleaseTag = change.New.Name
-			delivery.Branch = change.New.Name
-		} else {
-			delivery.Event = eventPush
-			delivery.Branch = change.New.Name
+		deliveries := make([]Delivery, 0, len(payload.Push.Changes))
+		for _, change := range payload.Push.Changes {
+			delivery := base
+			switch change.New.Type {
+			case "tag":
+				delivery.Event = eventRelease
+				delivery.ReleaseTag = change.New.Name
+				delivery.Branch = change.New.Name
+			case "branch":
+				delivery.Event = eventPush
+				delivery.Branch = change.New.Name
+			default:
+				// A delete-only change carries no new ref to run.
+				continue
+			}
+			delivery.Commit = change.New.Target.Hash
+			if email := authorEmail(change.New.Target.Author.Raw); email != "" {
+				delivery.Actor = email
+			}
+			delivery.DiffURL = change.Links.Diff.Href
+			if delivery.Event == eventPush && delivery.DiffURL == "" && delivery.Commit != "" {
+				// Bitbucket omits links.diff on a new-branch push; the repository
+				// diff endpoint still yields the changed files.
+				if self := strings.TrimRight(payload.Repository.Links.Self.Href, "/"); self != "" {
+					delivery.DiffURL = self + "/diff/" + delivery.Commit
+				}
+			}
+			deliveries = append(deliveries, delivery)
 		}
-		if email := authorEmail(change.New.Target.Author.Raw); email != "" {
-			delivery.Actor = email
+		if len(deliveries) == 0 {
+			return nil, false
 		}
-		delivery.DiffURL = change.Links.Diff.Href
-		return delivery, true
+		return deliveries, true
 	case "pullrequest:created", "pullrequest:updated":
 		if payload.PullRequest == nil {
-			return Delivery{}, false
+			return nil, false
 		}
+		delivery := base
 		delivery.Event = eventPullRequest
 		delivery.PullRequestNumber = payload.PullRequest.ID
 		delivery.Branch = payload.PullRequest.Source.Branch.Name
 		delivery.Commit = payload.PullRequest.Source.Commit.Hash
 		delivery.DiffURL = payload.PullRequest.Links.Diff.Href
-		return delivery, true
+		return []Delivery{delivery}, true
 	case "pullrequest:comment_created":
 		if payload.PullRequest == nil || payload.Comment == nil {
-			return Delivery{}, false
+			return nil, false
 		}
 		body := strings.TrimSpace(payload.Comment.Content.Raw)
 		command := terrakubeCommand(body)
 		if command == "" {
-			return Delivery{}, false
+			return nil, false
 		}
+		delivery := base
 		delivery.Event = eventPullRequest
 		delivery.IsComment = true
 		delivery.CommentCommand = command
@@ -420,9 +460,9 @@ func parseBitbucket(event string, body []byte) (delivery Delivery, handled bool)
 			delivery.Actor = payload.Comment.User.DisplayName
 		}
 		delivery.CommentAuthorID = payload.Comment.User.UUID
-		return delivery, true
+		return []Delivery{delivery}, true
 	default:
-		return Delivery{}, false
+		return nil, false
 	}
 }
 
