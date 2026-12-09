@@ -223,15 +223,28 @@ func (h *Handler) streamStepLog(w http.ResponseWriter, r *http.Request) {
 		if len(messages) == 0 {
 			emptyReads++
 			if current, err := h.deps.Store.GetJob(r.Context(), job.ID); err == nil && isTerminal(&current.Status) {
-				writeEvent(w, "end", `{"reason":"complete"}`)
-				flusher.Flush()
-				return
+				// Output written between the read above and the terminal check is
+				// still in the stream, so look once more before ending it.
+				messages, err = h.deps.Queue.ReadStream(r.Context(), stream, lastID, sseReadCount, -1)
+				if err != nil {
+					if r.Context().Err() != nil {
+						return
+					}
+					h.deps.Logger.Warn("step log stream read failed", "job_id", job.ID, "error", err)
+					return
+				}
+				if len(messages) == 0 {
+					writeEvent(w, "end", `{"reason":"complete"}`)
+					flusher.Flush()
+					return
+				}
+			} else {
+				if emptyReads%sseHeartbeatEvery == 0 {
+					_, _ = fmt.Fprint(w, ": heartbeat\n\n")
+					flusher.Flush()
+				}
+				continue
 			}
-			if emptyReads%sseHeartbeatEvery == 0 {
-				_, _ = fmt.Fprint(w, ": heartbeat\n\n")
-				flusher.Flush()
-			}
-			continue
 		}
 
 		emptyReads = 0
