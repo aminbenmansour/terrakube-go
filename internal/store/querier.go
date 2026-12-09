@@ -230,6 +230,9 @@ type Querier interface {
 	ListItemsByCollection(ctx context.Context, collectionID string) ([]Item, error)
 	ListJobsByOrganization(ctx context.Context, organizationID string) ([]Job, error)
 	ListJobsByWorkspace(ctx context.Context, workspaceID string) ([]Job, error)
+	// Migrated webhooks whose shared sync failed or whose legacy v1 hook was not
+	// confirmed deleted.
+	ListMigratedWebhooksNeedingRetry(ctx context.Context) ([]Webhook, error)
 	ListModuleVersions(ctx context.Context, moduleID string) ([]ModuleVersion, error)
 	ListModules(ctx context.Context) ([]Module, error)
 	ListModulesByOrganization(ctx context.Context, organizationID string) ([]Module, error)
@@ -282,6 +285,9 @@ type Querier interface {
 	ListTeamsByOrganization(ctx context.Context, organizationID string) ([]Team, error)
 	ListTeamsByOrganizationAndNames(ctx context.Context, arg ListTeamsByOrganizationAndNamesParams) ([]Team, error)
 	ListTemplatesByOrganization(ctx context.Context, organizationID string) ([]Template, error)
+	// Startup migration candidates: v1 webhooks on live workspaces whose provider
+	// takes part in the shared v2 hook.
+	ListUnmigratedV1Webhooks(ctx context.Context) ([]Webhook, error)
 	ListVCSByOrganization(ctx context.Context, organizationID string) ([]Vc, error)
 	ListVCSSecrets(ctx context.Context) ([]ListVCSSecretsRow, error)
 	ListVCSSecretsAfter(ctx context.Context, arg ListVCSSecretsAfterParams) ([]ListVCSSecretsAfterRow, error)
