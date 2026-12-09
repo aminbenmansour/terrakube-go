@@ -277,12 +277,13 @@ type NotificationTrigger struct {
 }
 
 type Organization struct {
-	ID            string  `json:"id"`
-	Name          string  `json:"name"`
-	Description   *string `json:"description"`
-	Disabled      bool    `json:"disabled"`
-	ExecutionMode string  `json:"execution_mode"`
-	Icon          *string `json:"icon"`
+	ID               string  `json:"id"`
+	Name             string  `json:"name"`
+	Description      *string `json:"description"`
+	Disabled         bool    `json:"disabled"`
+	ExecutionMode    string  `json:"execution_mode"`
+	Icon             *string `json:"icon"`
+	DefaultProjectID *string `json:"default_project_id"`
 }
 
 type Pat struct {

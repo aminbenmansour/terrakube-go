@@ -387,6 +387,24 @@ func (q *Queries) ListWorkspacesByProject(ctx context.Context, projectID *string
 	return items, nil
 }
 
+const migrateWorkspaceProject = `-- name: MigrateWorkspaceProject :exec
+UPDATE workspace
+SET project_id = $1
+WHERE organization_id = $2
+  AND deleted = false
+  AND (project_id IS NULL OR project_id <> $1)
+`
+
+type MigrateWorkspaceProjectParams struct {
+	ProjectID      *string `json:"project_id"`
+	OrganizationID string  `json:"organization_id"`
+}
+
+func (q *Queries) MigrateWorkspaceProject(ctx context.Context, arg MigrateWorkspaceProjectParams) error {
+	_, err := q.db.Exec(ctx, migrateWorkspaceProject, arg.ProjectID, arg.OrganizationID)
+	return err
+}
+
 const setWorkspaceLock = `-- name: SetWorkspaceLock :one
 UPDATE workspace
 SET locked = $2,
