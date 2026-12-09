@@ -27,14 +27,14 @@ INSERT INTO workspace (
     execution_mode, organization_id, project_id, allow_remote_apply,
     global_remote_state, default_template, restrict_apply_to_configured_branch,
     require_approve_to_apply, created_by, module_ssh_key, shared_ids,
-    vcs_id, ssh_id, agent_id
+    vcs_id, ssh_id, agent_id, project_remote_state
 )
 VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8,
     $9, $10, $11, $12,
     $13, $14, $15,
     $16, $17, $18, $19,
-    $20, $21, $22
+    $20, $21, $22, $23
 )
 RETURNING *;
 
@@ -66,8 +66,9 @@ SET name = $2,
     vcs_id = $18,
     ssh_id = $19,
     agent_id = $20,
+    project_remote_state = $21,
     updated_date = now(),
-    updated_by = $21
+    updated_by = $22
 WHERE id = $1 AND deleted = false
 RETURNING *;
 

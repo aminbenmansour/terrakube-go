@@ -686,6 +686,7 @@ type Workspace struct {
 	VcsID                           *string            `json:"vcs_id"`
 	SshID                           *string            `json:"ssh_id"`
 	AgentID                         *string            `json:"agent_id"`
+	ProjectRemoteState              bool               `json:"project_remote_state"`
 }
 
 type WorkspaceRunTrigger struct {

@@ -147,7 +147,7 @@ func (q *Queries) GetRepoWebhookByURL(ctx context.Context, repositoryUrl string)
 }
 
 const listWorkspacesWithMigratedWebhook = `-- name: ListWorkspacesWithMigratedWebhook :many
-SELECT w.id, w.name, w.description, w.source, w.branch, w.folder, w.last_job_status, w.last_job_date, w.locked, w.deleted, w.allow_remote_apply, w.global_remote_state, w.shared_ids, w.default_template, w.restrict_apply_to_configured_branch, w.require_approve_to_apply, w.lock_description, w.iac_type, w.module_ssh_key, w.terraform_version, w.execution_mode, w.policy_compliance_status, w.organization_id, w.project_id, w.created_date, w.created_by, w.updated_date, w.updated_by, w.vcs_id, w.ssh_id, w.agent_id
+SELECT w.id, w.name, w.description, w.source, w.branch, w.folder, w.last_job_status, w.last_job_date, w.locked, w.deleted, w.allow_remote_apply, w.global_remote_state, w.shared_ids, w.default_template, w.restrict_apply_to_configured_branch, w.require_approve_to_apply, w.lock_description, w.iac_type, w.module_ssh_key, w.terraform_version, w.execution_mode, w.policy_compliance_status, w.organization_id, w.project_id, w.created_date, w.created_by, w.updated_date, w.updated_by, w.vcs_id, w.ssh_id, w.agent_id, w.project_remote_state
 FROM workspace w
 JOIN webhook h ON h.workspace_id = w.id
 WHERE h.migrated_v2 = true
@@ -196,6 +196,7 @@ func (q *Queries) ListWorkspacesWithMigratedWebhook(ctx context.Context) ([]Work
 			&i.VcsID,
 			&i.SshID,
 			&i.AgentID,
+			&i.ProjectRemoteState,
 		); err != nil {
 			return nil, err
 		}

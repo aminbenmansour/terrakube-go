@@ -58,11 +58,13 @@ func (s *workspaceStub) GetProject(_ context.Context, id string) (store.Project,
 func (s *workspaceStub) CreateWorkspace(_ context.Context, arg store.CreateWorkspaceParams) (store.Workspace, error) {
 	s.created = &arg
 	return store.Workspace{
-		ID:              arg.ID,
-		Name:            arg.Name,
-		OrganizationID:  arg.OrganizationID,
-		ProjectID:       arg.ProjectID,
-		DefaultTemplate: arg.DefaultTemplate,
+		ID:                 arg.ID,
+		Name:               arg.Name,
+		OrganizationID:     arg.OrganizationID,
+		ProjectID:          arg.ProjectID,
+		DefaultTemplate:    arg.DefaultTemplate,
+		GlobalRemoteState:  arg.GlobalRemoteState,
+		ProjectRemoteState: arg.ProjectRemoteState,
 	}, nil
 }
 
@@ -90,6 +92,8 @@ const (
 	relWorkspace = "70000000-0000-4000-8000-000000000002"
 	relProjectA  = "70000000-0000-4000-8000-000000000010"
 	relProjectB  = "70000000-0000-4000-8000-000000000020"
+	relConsumer  = "70000000-0000-4000-8000-000000000003"
+	relConsumerB = "70000000-0000-4000-8000-000000000004"
 	foreignOrg   = "70000000-0000-4000-8000-000000000099"
 	foreignProj  = "70000000-0000-4000-8000-000000000098"
 	unknownProj  = "00000000-0000-0000-0000-000000000000"
@@ -101,6 +105,10 @@ func newWorkspaceStub() *workspaceStub {
 		workspaces: []store.Workspace{{
 			ID: relWorkspace, OrganizationID: relOrgID, Name: "capture-rel-workspace",
 			ProjectID: strPtr(relProjectA),
+		}, {
+			ID: relConsumer, OrganizationID: relOrgID, Name: "consumer", ProjectID: strPtr(relProjectA),
+		}, {
+			ID: relConsumerB, OrganizationID: relOrgID, Name: "consumer-b", ProjectID: strPtr(relProjectB),
 		}},
 		projects: []store.Project{
 			{ID: relProjectA, Name: "governance-terraform", OrganizationID: relOrgID},
@@ -399,5 +407,121 @@ func TestWorkspaceResourceKeepsUnsetLinksAsNull(t *testing.T) {
 		if !rel.Null {
 			t.Errorf("relationship %q is not null", name)
 		}
+	}
+}
+
+func TestCreateWorkspaceRejectsBothStateSharingScopes(t *testing.T) {
+	s := newWorkspaceStub()
+	rec := serveWorkspace(t, s, http.MethodPost, "/organization/"+relOrgID+"/workspace",
+		`{"data":{"type":"workspace","attributes":{"name":"shared","globalRemoteState":true,"projectRemoteState":true},
+		  "relationships":{"project":{"data":{"type":"project","id":"`+relProjectA+`"}}}}}`)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
+	}
+	if s.created != nil {
+		t.Errorf("workspace was created, want refusal")
+	}
+	var doc nestedDocument
+	if err := decodeJSON(rec, &doc); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(doc.Errors) == 0 || doc.Errors[0].Detail != "Organization-wide and project-wide state sharing cannot both be enabled" {
+		t.Errorf("errors = %v, want the upstream detail", doc.Errors)
+	}
+}
+
+func TestCreateWorkspaceRequiresAProjectForProjectStateSharing(t *testing.T) {
+	s := newWorkspaceStub()
+	rec := serveWorkspace(t, s, http.MethodPost, "/organization/"+relOrgID+"/workspace",
+		`{"data":{"type":"workspace","attributes":{"name":"shared","globalRemoteState":false,"projectRemoteState":true}}}`)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
+	}
+	if s.created != nil {
+		t.Errorf("workspace was created, want refusal")
+	}
+	var doc nestedDocument
+	if err := decodeJSON(rec, &doc); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(doc.Errors) == 0 || doc.Errors[0].Detail != "Project-wide state sharing requires the workspace to belong to a project" {
+		t.Errorf("errors = %v, want the upstream detail", doc.Errors)
+	}
+}
+
+func TestCreateWorkspaceStoresProjectStateSharing(t *testing.T) {
+	s := newWorkspaceStub()
+	rec := serveWorkspace(t, s, http.MethodPost, "/organization/"+relOrgID+"/workspace",
+		`{"data":{"type":"workspace","attributes":{"name":"shared","globalRemoteState":false,"projectRemoteState":true},
+		  "relationships":{"project":{"data":{"type":"project","id":"`+relProjectA+`"}}}}}`)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201; body = %s", rec.Code, rec.Body.String())
+	}
+	if s.created == nil || !s.created.ProjectRemoteState || s.created.GlobalRemoteState {
+		t.Fatalf("created sharing = %+v, want project only", s.created)
+	}
+	var doc nestedDocument
+	if err := decodeJSON(rec, &doc); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if got, ok := doc.Data.Attributes["projectRemoteState"]; !ok || got != true {
+		t.Errorf("projectRemoteState = %v (present %v), want true", got, ok)
+	}
+}
+
+func TestPatchWorkspaceRequiresAProjectForProjectStateSharing(t *testing.T) {
+	s := newWorkspaceStub()
+	rec := serveWorkspace(t, s, http.MethodPatch, "/organization/"+relOrgID+"/workspace/"+relWorkspace,
+		`{"data":{"type":"workspace","id":"`+relWorkspace+`",
+		  "attributes":{"globalRemoteState":false,"projectRemoteState":true},
+		  "relationships":{"project":{"data":null}}}}`)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
+	}
+	if s.updated != nil {
+		t.Errorf("workspace was updated, want refusal")
+	}
+}
+
+func TestPatchWorkspaceRejectsBothStateSharingScopes(t *testing.T) {
+	s := newWorkspaceStub()
+	rec := serveWorkspace(t, s, http.MethodPatch, "/organization/"+relOrgID+"/workspace/"+relWorkspace,
+		`{"data":{"type":"workspace","id":"`+relWorkspace+`",
+		  "attributes":{"globalRemoteState":true,"projectRemoteState":true}}}`)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestPatchWorkspaceRejectsAnIndividualGrantCoveredByTheProject(t *testing.T) {
+	s := newWorkspaceStub()
+	rec := serveWorkspace(t, s, http.MethodPatch, "/organization/"+relOrgID+"/workspace/"+relWorkspace,
+		`{"data":{"type":"workspace","id":"`+relWorkspace+`",
+		  "attributes":{"globalRemoteState":false,"projectRemoteState":true,"sharedIds":"`+relConsumer+`"}}}`)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
+	}
+	if s.updated != nil {
+		t.Errorf("workspace was updated, want refusal")
+	}
+}
+
+func TestPatchWorkspaceAllowsAnIndividualGrantOutsideTheProject(t *testing.T) {
+	s := newWorkspaceStub()
+	rec := serveWorkspace(t, s, http.MethodPatch, "/organization/"+relOrgID+"/workspace/"+relWorkspace,
+		`{"data":{"type":"workspace","id":"`+relWorkspace+`",
+		  "attributes":{"globalRemoteState":false,"projectRemoteState":true,"sharedIds":"`+relConsumerB+`"}}}`)
+
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204; body = %s", rec.Code, rec.Body.String())
+	}
+	if s.updated == nil || !s.updated.ProjectRemoteState {
+		t.Fatalf("updated sharing = %+v, want project sharing on", s.updated)
 	}
 }

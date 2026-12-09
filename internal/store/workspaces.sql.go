@@ -15,16 +15,16 @@ INSERT INTO workspace (
     execution_mode, organization_id, project_id, allow_remote_apply,
     global_remote_state, default_template, restrict_apply_to_configured_branch,
     require_approve_to_apply, created_by, module_ssh_key, shared_ids,
-    vcs_id, ssh_id, agent_id
+    vcs_id, ssh_id, agent_id, project_remote_state
 )
 VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8,
     $9, $10, $11, $12,
     $13, $14, $15,
     $16, $17, $18, $19,
-    $20, $21, $22
+    $20, $21, $22, $23
 )
-RETURNING id, name, description, source, branch, folder, last_job_status, last_job_date, locked, deleted, allow_remote_apply, global_remote_state, shared_ids, default_template, restrict_apply_to_configured_branch, require_approve_to_apply, lock_description, iac_type, module_ssh_key, terraform_version, execution_mode, policy_compliance_status, organization_id, project_id, created_date, created_by, updated_date, updated_by, vcs_id, ssh_id, agent_id
+RETURNING id, name, description, source, branch, folder, last_job_status, last_job_date, locked, deleted, allow_remote_apply, global_remote_state, shared_ids, default_template, restrict_apply_to_configured_branch, require_approve_to_apply, lock_description, iac_type, module_ssh_key, terraform_version, execution_mode, policy_compliance_status, organization_id, project_id, created_date, created_by, updated_date, updated_by, vcs_id, ssh_id, agent_id, project_remote_state
 `
 
 type CreateWorkspaceParams struct {
@@ -50,6 +50,7 @@ type CreateWorkspaceParams struct {
 	VcsID                           *string `json:"vcs_id"`
 	SshID                           *string `json:"ssh_id"`
 	AgentID                         *string `json:"agent_id"`
+	ProjectRemoteState              bool    `json:"project_remote_state"`
 }
 
 func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams) (Workspace, error) {
@@ -76,6 +77,7 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 		arg.VcsID,
 		arg.SshID,
 		arg.AgentID,
+		arg.ProjectRemoteState,
 	)
 	var i Workspace
 	err := row.Scan(
@@ -110,12 +112,13 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 		&i.VcsID,
 		&i.SshID,
 		&i.AgentID,
+		&i.ProjectRemoteState,
 	)
 	return i, err
 }
 
 const getWorkspace = `-- name: GetWorkspace :one
-SELECT id, name, description, source, branch, folder, last_job_status, last_job_date, locked, deleted, allow_remote_apply, global_remote_state, shared_ids, default_template, restrict_apply_to_configured_branch, require_approve_to_apply, lock_description, iac_type, module_ssh_key, terraform_version, execution_mode, policy_compliance_status, organization_id, project_id, created_date, created_by, updated_date, updated_by, vcs_id, ssh_id, agent_id FROM workspace WHERE id = $1 AND deleted = false
+SELECT id, name, description, source, branch, folder, last_job_status, last_job_date, locked, deleted, allow_remote_apply, global_remote_state, shared_ids, default_template, restrict_apply_to_configured_branch, require_approve_to_apply, lock_description, iac_type, module_ssh_key, terraform_version, execution_mode, policy_compliance_status, organization_id, project_id, created_date, created_by, updated_date, updated_by, vcs_id, ssh_id, agent_id, project_remote_state FROM workspace WHERE id = $1 AND deleted = false
 `
 
 func (q *Queries) GetWorkspace(ctx context.Context, id string) (Workspace, error) {
@@ -153,12 +156,13 @@ func (q *Queries) GetWorkspace(ctx context.Context, id string) (Workspace, error
 		&i.VcsID,
 		&i.SshID,
 		&i.AgentID,
+		&i.ProjectRemoteState,
 	)
 	return i, err
 }
 
 const getWorkspaceByName = `-- name: GetWorkspaceByName :one
-SELECT id, name, description, source, branch, folder, last_job_status, last_job_date, locked, deleted, allow_remote_apply, global_remote_state, shared_ids, default_template, restrict_apply_to_configured_branch, require_approve_to_apply, lock_description, iac_type, module_ssh_key, terraform_version, execution_mode, policy_compliance_status, organization_id, project_id, created_date, created_by, updated_date, updated_by, vcs_id, ssh_id, agent_id FROM workspace
+SELECT id, name, description, source, branch, folder, last_job_status, last_job_date, locked, deleted, allow_remote_apply, global_remote_state, shared_ids, default_template, restrict_apply_to_configured_branch, require_approve_to_apply, lock_description, iac_type, module_ssh_key, terraform_version, execution_mode, policy_compliance_status, organization_id, project_id, created_date, created_by, updated_date, updated_by, vcs_id, ssh_id, agent_id, project_remote_state FROM workspace
 WHERE organization_id = $1 AND name = $2 AND deleted = false
 `
 
@@ -202,6 +206,7 @@ func (q *Queries) GetWorkspaceByName(ctx context.Context, arg GetWorkspaceByName
 		&i.VcsID,
 		&i.SshID,
 		&i.AgentID,
+		&i.ProjectRemoteState,
 	)
 	return i, err
 }
@@ -272,7 +277,7 @@ func (q *Queries) ListWorkspaceTagsByWorkspace(ctx context.Context, workspaceID 
 }
 
 const listWorkspacesByOrganization = `-- name: ListWorkspacesByOrganization :many
-SELECT id, name, description, source, branch, folder, last_job_status, last_job_date, locked, deleted, allow_remote_apply, global_remote_state, shared_ids, default_template, restrict_apply_to_configured_branch, require_approve_to_apply, lock_description, iac_type, module_ssh_key, terraform_version, execution_mode, policy_compliance_status, organization_id, project_id, created_date, created_by, updated_date, updated_by, vcs_id, ssh_id, agent_id FROM workspace
+SELECT id, name, description, source, branch, folder, last_job_status, last_job_date, locked, deleted, allow_remote_apply, global_remote_state, shared_ids, default_template, restrict_apply_to_configured_branch, require_approve_to_apply, lock_description, iac_type, module_ssh_key, terraform_version, execution_mode, policy_compliance_status, organization_id, project_id, created_date, created_by, updated_date, updated_by, vcs_id, ssh_id, agent_id, project_remote_state FROM workspace
 WHERE organization_id = $1 AND deleted = false
 ORDER BY name
 `
@@ -318,6 +323,7 @@ func (q *Queries) ListWorkspacesByOrganization(ctx context.Context, organization
 			&i.VcsID,
 			&i.SshID,
 			&i.AgentID,
+			&i.ProjectRemoteState,
 		); err != nil {
 			return nil, err
 		}
@@ -330,7 +336,7 @@ func (q *Queries) ListWorkspacesByOrganization(ctx context.Context, organization
 }
 
 const listWorkspacesByProject = `-- name: ListWorkspacesByProject :many
-SELECT id, name, description, source, branch, folder, last_job_status, last_job_date, locked, deleted, allow_remote_apply, global_remote_state, shared_ids, default_template, restrict_apply_to_configured_branch, require_approve_to_apply, lock_description, iac_type, module_ssh_key, terraform_version, execution_mode, policy_compliance_status, organization_id, project_id, created_date, created_by, updated_date, updated_by, vcs_id, ssh_id, agent_id FROM workspace
+SELECT id, name, description, source, branch, folder, last_job_status, last_job_date, locked, deleted, allow_remote_apply, global_remote_state, shared_ids, default_template, restrict_apply_to_configured_branch, require_approve_to_apply, lock_description, iac_type, module_ssh_key, terraform_version, execution_mode, policy_compliance_status, organization_id, project_id, created_date, created_by, updated_date, updated_by, vcs_id, ssh_id, agent_id, project_remote_state FROM workspace
 WHERE project_id = $1 AND deleted = false
 ORDER BY name
 `
@@ -376,6 +382,7 @@ func (q *Queries) ListWorkspacesByProject(ctx context.Context, projectID *string
 			&i.VcsID,
 			&i.SshID,
 			&i.AgentID,
+			&i.ProjectRemoteState,
 		); err != nil {
 			return nil, err
 		}
@@ -412,7 +419,7 @@ SET locked = $2,
     updated_date = now(),
     updated_by = $4
 WHERE id = $1 AND deleted = false
-RETURNING id, name, description, source, branch, folder, last_job_status, last_job_date, locked, deleted, allow_remote_apply, global_remote_state, shared_ids, default_template, restrict_apply_to_configured_branch, require_approve_to_apply, lock_description, iac_type, module_ssh_key, terraform_version, execution_mode, policy_compliance_status, organization_id, project_id, created_date, created_by, updated_date, updated_by, vcs_id, ssh_id, agent_id
+RETURNING id, name, description, source, branch, folder, last_job_status, last_job_date, locked, deleted, allow_remote_apply, global_remote_state, shared_ids, default_template, restrict_apply_to_configured_branch, require_approve_to_apply, lock_description, iac_type, module_ssh_key, terraform_version, execution_mode, policy_compliance_status, organization_id, project_id, created_date, created_by, updated_date, updated_by, vcs_id, ssh_id, agent_id, project_remote_state
 `
 
 type SetWorkspaceLockParams struct {
@@ -462,6 +469,7 @@ func (q *Queries) SetWorkspaceLock(ctx context.Context, arg SetWorkspaceLockPara
 		&i.VcsID,
 		&i.SshID,
 		&i.AgentID,
+		&i.ProjectRemoteState,
 	)
 	return i, err
 }
@@ -496,10 +504,11 @@ SET name = $2,
     vcs_id = $18,
     ssh_id = $19,
     agent_id = $20,
+    project_remote_state = $21,
     updated_date = now(),
-    updated_by = $21
+    updated_by = $22
 WHERE id = $1 AND deleted = false
-RETURNING id, name, description, source, branch, folder, last_job_status, last_job_date, locked, deleted, allow_remote_apply, global_remote_state, shared_ids, default_template, restrict_apply_to_configured_branch, require_approve_to_apply, lock_description, iac_type, module_ssh_key, terraform_version, execution_mode, policy_compliance_status, organization_id, project_id, created_date, created_by, updated_date, updated_by, vcs_id, ssh_id, agent_id
+RETURNING id, name, description, source, branch, folder, last_job_status, last_job_date, locked, deleted, allow_remote_apply, global_remote_state, shared_ids, default_template, restrict_apply_to_configured_branch, require_approve_to_apply, lock_description, iac_type, module_ssh_key, terraform_version, execution_mode, policy_compliance_status, organization_id, project_id, created_date, created_by, updated_date, updated_by, vcs_id, ssh_id, agent_id, project_remote_state
 `
 
 type UpdateWorkspaceParams struct {
@@ -523,6 +532,7 @@ type UpdateWorkspaceParams struct {
 	VcsID                           *string `json:"vcs_id"`
 	SshID                           *string `json:"ssh_id"`
 	AgentID                         *string `json:"agent_id"`
+	ProjectRemoteState              bool    `json:"project_remote_state"`
 	UpdatedBy                       *string `json:"updated_by"`
 }
 
@@ -548,6 +558,7 @@ func (q *Queries) UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams
 		arg.VcsID,
 		arg.SshID,
 		arg.AgentID,
+		arg.ProjectRemoteState,
 		arg.UpdatedBy,
 	)
 	var i Workspace
@@ -583,6 +594,7 @@ func (q *Queries) UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams
 		&i.VcsID,
 		&i.SshID,
 		&i.AgentID,
+		&i.ProjectRemoteState,
 	)
 	return i, err
 }

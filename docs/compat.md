@@ -228,6 +228,13 @@ Writes additionally require an active step. The configured
 because the CLI downloads hosted state with its own credentials; it is never
 accepted for backend writes.
 
+A runner token may read another workspace's state in the same organization when
+that workspace shares it: `globalRemoteState` opens it to the whole
+organization, `projectRemoteState` to workspaces in the same project, and
+`sharedIds` to the listed workspace ids. The two scopes are mutually exclusive;
+enabling project sharing requires a project, and a workspace already covered by
+the project cannot also be listed individually (upstream #3939).
+
 Storage keys mirror upstream per backend:
 
 - Local: `backend/{orgId}/{wsId}/terraform.tfstate`,
@@ -865,7 +872,10 @@ Captured from `azbuilder/api-server:2.34.3`; the responses are in
   <id> for vcs|ssh|agent`, and one from another organization is `403`. The same four relations have a
   `PATCH /organization/{id}/workspace/{id}/relationships/{relation}` route, the
   one the UI's settings screens call; `moduleSshKey` and `sharedIds` are stored
-  as attributes.
+  as attributes. `projectRemoteState` is stored too, and an update is refused
+  with `400` when both sharing scopes are on, when project sharing is turned on
+  without a project, or when a newly listed `sharedIds` workspace is already in
+  the same project (upstream #3939).
 - The recordings are replayed by `internal/api/upstream_contract_test.go`, so an
   attribute rename fails `make check` for every replayed capture; a deferred one
   keeps its reason in that test. They are regenerated with

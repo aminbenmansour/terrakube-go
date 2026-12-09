@@ -26,7 +26,7 @@ func (q *Queries) CountActiveDriftJobs(ctx context.Context) (int64, error) {
 
 const listPolicyDriftCandidates = `-- name: ListPolicyDriftCandidates :many
 
-SELECT w.id, w.name, w.description, w.source, w.branch, w.folder, w.last_job_status, w.last_job_date, w.locked, w.deleted, w.allow_remote_apply, w.global_remote_state, w.shared_ids, w.default_template, w.restrict_apply_to_configured_branch, w.require_approve_to_apply, w.lock_description, w.iac_type, w.module_ssh_key, w.terraform_version, w.execution_mode, w.policy_compliance_status, w.organization_id, w.project_id, w.created_date, w.created_by, w.updated_date, w.updated_by, w.vcs_id, w.ssh_id, w.agent_id, src.job_id, src.step_id
+SELECT w.id, w.name, w.description, w.source, w.branch, w.folder, w.last_job_status, w.last_job_date, w.locked, w.deleted, w.allow_remote_apply, w.global_remote_state, w.shared_ids, w.default_template, w.restrict_apply_to_configured_branch, w.require_approve_to_apply, w.lock_description, w.iac_type, w.module_ssh_key, w.terraform_version, w.execution_mode, w.policy_compliance_status, w.organization_id, w.project_id, w.created_date, w.created_by, w.updated_date, w.updated_by, w.vcs_id, w.ssh_id, w.agent_id, w.project_remote_state, src.job_id, src.step_id
 FROM workspace w
 JOIN LATERAL (
     SELECT j.id AS job_id, s.id AS step_id
@@ -88,6 +88,7 @@ type ListPolicyDriftCandidatesRow struct {
 	VcsID                           *string            `json:"vcs_id"`
 	SshID                           *string            `json:"ssh_id"`
 	AgentID                         *string            `json:"agent_id"`
+	ProjectRemoteState              bool               `json:"project_remote_state"`
 	JobID                           int64              `json:"job_id"`
 	StepID                          string             `json:"step_id"`
 }
@@ -140,6 +141,7 @@ func (q *Queries) ListPolicyDriftCandidates(ctx context.Context, hours int32) ([
 			&i.VcsID,
 			&i.SshID,
 			&i.AgentID,
+			&i.ProjectRemoteState,
 			&i.JobID,
 			&i.StepID,
 		); err != nil {

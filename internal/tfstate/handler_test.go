@@ -22,12 +22,17 @@ import (
 )
 
 const (
-	testOrg = "11111111-1111-1111-1111-111111111111"
-	testWS1 = "22222222-2222-2222-2222-222222222222"
-	testWS2 = "33333333-3333-3333-3333-333333333333"
-	testWS3 = "44444444-4444-4444-4444-444444444444"
-	testWS4 = "55555555-5555-5555-5555-555555555555"
-	testWS5 = "66666666-6666-6666-6666-666666666666"
+	testOrg   = "11111111-1111-1111-1111-111111111111"
+	testWS1   = "22222222-2222-2222-2222-222222222222"
+	testWS2   = "33333333-3333-3333-3333-333333333333"
+	testWS3   = "44444444-4444-4444-4444-444444444444"
+	testWS4   = "55555555-5555-5555-5555-555555555555"
+	testWS5   = "66666666-6666-6666-6666-666666666666"
+	testWS6   = "77777777-7777-7777-7777-777777777777"
+	testWS7   = "88888888-8888-8888-8888-888888888888"
+	testWS8   = "99999999-9999-9999-9999-999999999999"
+	testProj  = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+	testProj2 = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
 )
 
 type memObject struct {
@@ -183,6 +188,9 @@ func newFixture(t *testing.T, maxSize int64) *fixture {
 			testWS3: {ID: testWS3, OrganizationID: testOrg, SharedIds: strPtr(testWS1)},
 			testWS4: {ID: testWS4, OrganizationID: testOrg, SharedIds: strPtr("someone-else")},
 			testWS5: {ID: testWS5, OrganizationID: "other-org"},
+			testWS6: {ID: testWS6, OrganizationID: testOrg, ProjectID: strPtr(testProj), ProjectRemoteState: true},
+			testWS7: {ID: testWS7, OrganizationID: testOrg, ProjectID: strPtr(testProj)},
+			testWS8: {ID: testWS8, OrganizationID: testOrg, ProjectID: strPtr(testProj2)},
 		},
 		jobs: map[int64]store.Job{
 			42: {ID: 42, OrganizationID: testOrg, WorkspaceID: testWS1},
@@ -408,6 +416,18 @@ func TestCrossWorkspaceReads(t *testing.T) {
 	}
 	if rec := f.request(t, http.MethodGet, statePath(testWS4), nil, nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("unshared remote state read = %d, want 403", rec.Code)
+	}
+	projectToken, _ := internalauth.Sign(f.secret, internalauth.Claims{
+		OrganizationID: testOrg, WorkspaceID: testWS7, JobID: "42", StepID: "step-1",
+	})
+	if rec := f.requestAs(t, projectToken, http.MethodGet, statePath(testWS6), nil); rec.Code != http.StatusOK {
+		t.Fatalf("project-shared remote state read = %d, want 200", rec.Code)
+	}
+	otherProjectToken, _ := internalauth.Sign(f.secret, internalauth.Claims{
+		OrganizationID: testOrg, WorkspaceID: testWS8, JobID: "42", StepID: "step-1",
+	})
+	if rec := f.requestAs(t, otherProjectToken, http.MethodGet, statePath(testWS6), nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("other-project remote state read = %d, want 403", rec.Code)
 	}
 	if rec := f.request(t, http.MethodGet, statePath(testWS5), nil, nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("cross-org remote state read = %d, want 403", rec.Code)
