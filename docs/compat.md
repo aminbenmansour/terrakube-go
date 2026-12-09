@@ -1847,7 +1847,15 @@ Implemented so far (`internal/graphql`, backed by gqlgen):
   `TERRAKUBE_TERRAFORM_RELEASES_URL` (default
   `https://releases.hashicorp.com/terraform/index.json`) and
   `TERRAKUBE_TOFU_RELEASES_URL` (default the OpenTofu GitHub releases API).
-  The cache is per process rather than in Redis, so each replica fetches once.
+  A paged list is followed through `Link: <...>; rel="next"` and merged into one
+  array, so the index holds every release, not only GitHub's newest 30: GitHub
+  URLs are asked for `per_page=100` unless they already set it, at most 20
+  pages are read under one 60-second deadline, and only same-origin next links
+  are followed. A page after the first that fails, leaves the origin, links
+  back or hits the cap serves the pages read so far, cached for one minute
+  instead of the full TTL; a first-page failure keeps the last-good/`503`
+  fallback. The cache is per process rather than in Redis, so each replica
+  fetches once.
 - **Dex authentication.** With `TERRAKUBE_DEX_ENABLED=true` the API accepts the
   Dex JWT the UI stores and sends as `Authorization: Bearer …`, mirroring
   upstream's `DexAuthenticationManagerResolver`. The token is verified against

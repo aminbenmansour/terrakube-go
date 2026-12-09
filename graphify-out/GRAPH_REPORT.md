@@ -1,17 +1,17 @@
 # Graph Report - terrakube-go  (2026-12-09)
 
 ## Corpus Check
-- 771 files · ~408,997 words
+- 771 files · ~410,172 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 23 file(s) not represented in the graph (top: .graphql 10, (none) 6, .example 1)
 
 ## Summary
-- 6931 nodes · 33415 edges · 270 communities (191 shown, 79 thin omitted)
-- Extraction: 84% EXTRACTED · 16% INFERRED · 0% AMBIGUOUS · INFERRED: 5239 edges (avg confidence: 0.84)
+- 6940 nodes · 33449 edges · 249 communities (178 shown, 71 thin omitted)
+- Extraction: 84% EXTRACTED · 16% INFERRED · 0% AMBIGUOUS · INFERRED: 5241 edges (avg confidence: 0.84)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `c1933187`
+- Built from commit: `ff0b7400`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -22,13 +22,14 @@
 - Resolver
 - NewCipher
 - 0001_core.sql
-- store.Querier
-- time.Time
+- .QueryRow
+- collectionStub
 - stubStore
 - newFixture
 - New
 - Webhook
-- Variable
+- Module
+- Job
 - jobs
 - net/http/httptest.ResponseRecorder
 - ._Job
@@ -37,10 +38,10 @@
 - New
 - sqlc Generation Config
 - clilogin/handler.go
-- ._NotificationConfiguration
+- ._Organization
 - upstreamCapture
 - store.Action
-- store.History
+- NewContext
 - Local Dev Services Script
 - Compose Build Configuration
 - Compose Environment Settings
@@ -76,8 +77,7 @@
 - Contributing Guide
 - tfe_test.go
 - context.Context
-- store.ProjectAccess
-- tagStub
+- store.Tag
 - dex-config.yaml
 - executionContext
 - NewLayout
@@ -88,69 +88,66 @@
 - ParseRSQL
 - .server
 - Permissions
-- Secret encryption at rest — design
+- stubStore
 - payload_test.go
 - organization
-- Dex
+- Service
 - latestVersion
 - graphql/models.go
 - ._WorkspaceTag
 - Deps
 - backup.go
-- github.com/jackc/pgx/v5/pgtype.Timestamptz
+- NotificationTriggerConnection
 - REST contract, captured from upstream
 - generated.go
 - pat.py
 - registryStub
-- inspect.go
+- commentFixture
 - fakeStore
-- Provider
+- .CreateWebhookEvent
 - NewShared
 - Kubernetes
 - Import and export
 - Handler
 - RepoWebhook
-- New
+- OrganizationConnection
 - environment
-- githubApp
-- github.com/aminbenmansour/terrakube-go/internal/storage.Backend
+- jobStub
+- .unmarshalOString2ᚕᚖstring
+- .fetch
 - newTestService
-- .CreateProject
 - graphql/collections.go
 - Security policy
 - newService
 - store.Vc
 - ui-rest-inventory.sh
-- newTestExecutor
+- seedWorkspaces
 - fake-terraform.sh
 - store.Team
 - io.Reader
-- .registryOrganization
+- ResourceIdentifier
 - github.com/99designs/gqlgen/graphql.Marshaler
 - tarGzEntries
 - ui-smoke.sh
+- vcsTestAPI
 - newDispatcher
-- hcl.go
+- inspect.go
 - .EnqueueJob
 - capture.sh
 - 0008_action.sql
 - Review Focus
-- Dispatcher
-- store.Job
+- Schedule
+- store.History
 - compare.sh
 - start.sh
 - job
-- .streamStepLog
 - newFakeProvider
-- TestSetupExportsOneTraceAcrossAQueueHop
 - steps
-- Querier
+- Queries
 - where_test.go
 - doJSON
 - newStubStore
-- applyChangesFromLog
 - net/http.Request
-- store.PolicyOverride
 - 0005_graphql_entities.sql
 - Handler
 - 0029_provider_module.sql
@@ -160,45 +157,32 @@
 - ui.go
 - webhook/providers.go
 - 0030_policy.sql
-- grantsAPI
-- AccessConnection
-- parseHCLItems
-- .getContext
+- models_gen.go
 - policyStub
-- notification/payload.go
 - net/http.Handler
 - PolicyEvaluation
-- .listVCSRepositories
 - Metrics
 - transientError
 - idsFrom
 - Event
-- .ListOrganizationIDsByGroupNames
 - opabinary_test.go
-- .GetWorkspace
-- .createVCS
 - Threat model
-- names.go
-- .build
-- Dispatcher
+- ParsePage
+- github.com/jackc/pgx/v5/pgtype.Timestamptz
 - policy_evaluation
 - cron.go
 - CliAuthSession
 - ui_test.go
-- query.go
-- backendconfig.go
-- jobContextResponse
-- listQuery
+- stubQuerier
 - RSQL filters in SQL — design
 - azure
-- github.com/aminbenmansour/terrakube-go/internal/auth.Identity
-- NewPublicRegistry
 - 0009_collection.sql
 - github.com/aminbenmansour/terrakube-go/internal/store.Job
 - releases_test.go
 - github.com/aminbenmansour/terrakube-go/internal/store.Workspace
-- Cipher
+- Review Focus
 - time.Duration
+- store.Access
 - Repository
 - TeamToken
 - Dispatcher
@@ -209,12 +193,11 @@
 - notification_outbox
 - Observability
 - clilogin/handler_test.go
-- log/slog.Logger
+- store.Querier
 - 0016_cli_auth_session.sql
 - 0031_federated.sql
 - newJWKSServer
 - steps
-- Team
 - with
 - content
 - Runbook
@@ -253,16 +236,16 @@
 10. `stubQuerier` - 81 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `Command` --references--> `Rotate()`  [INFERRED]
+  docs/superpowers/specs/2026-11-25-secret-key-rotation-design.md → internal/secretstore/rotate.go
+- `Report and verification` --references--> `Rotate()`  [INFERRED]
+  docs/superpowers/specs/2026-11-25-secret-key-rotation-design.md → internal/secretstore/rotate.go
+- `Task 3: Record the state URL and fail on history errors` --references--> `TestArchiveHistory()`  [INFERRED]
+  docs/superpowers/plans/2026-11-19-m4-run-artifacts.md → internal/executor/executor_test.go
 - `Conventions` --references--> `StringOrInt`  [INFERRED]
   docs/upstream/graphql-entities.md → internal/graphql/models.go
 - `Connection shape` --references--> `StringOrInt`  [INFERRED]
   docs/upstream/ui-operations.md → internal/graphql/models.go
-- `RBAC: permission resolution and `/access-token/v1` Implementation Plan` --references--> `Flags`  [INFERRED]
-  docs/superpowers/plans/2026-11-24-rbac-permission-resolution.md → internal/rbac/rbac.go
-- `Task 3: `/access-token/v1` permission endpoints` --references--> `Permissions`  [INFERRED]
-  docs/superpowers/plans/2026-11-24-rbac-permission-resolution.md → internal/rbac/rbac.go
-- `Task 3: Transparent store decorator` --references--> `fakeQuerier`  [INFERRED]
-  docs/superpowers/plans/2026-11-25-secret-encryption.md → internal/secretstore/store_test.go
 
 ## Import Cycles
 - None detected.
@@ -272,47 +255,43 @@
 - **Local Verification and Smoke Test Flow** — _opencode_commands_verify_verify_command, _opencode_commands_smoke_smoke_command, _opencode_skills_dev_stack_skill_local_dev_stack, agents_verification_suite, readme_smoke_scripts [INFERRED 0.85]
 - **sqlc Schema-to-Store Regeneration Flow** — _opencode_skills_sqlc_workflow_skill_sqlc_workflow, _opencode_commands_generate_generate_command, agents_generated_code_off_limits, agents_append_only_migrations, docs_compat_database_schema_parity [INFERRED 0.95]
 
-## Communities (270 total, 79 thin omitted)
+## Communities (249 total, 71 thin omitted)
 
 ### Community 0 - "net/http.ResponseWriter"
-Cohesion: 0.06
-Nodes (34): nestedDocument, RelationshipIdentifiers(), RelationshipList(), TestRelationshipIdentifiers(), BlockingReason(), configurationVersionResource(), policyCheckResource(), approvalGateStatus() (+26 more)
+Cohesion: 0.07
+Nodes (29): BlockingReason(), configurationVersionResource(), activeRunStatus(), approvalGateStatus(), failedJobStatus(), parseRunID(), runResource(), runStatus() (+21 more)
 
 ### Community 1 - "WriteError"
 Cohesion: 0.05
-Nodes (72): actionAttrs, federatedAttrs, federatedClaimAttrs, implementationAttrs, itemAttrs, moduleAttrs, notificationConfigurationAttrs, policySetAttrs (+64 more)
+Nodes (82): actionAttrs, federatedAttrs, federatedClaimAttrs, implementationAttrs, itemAttrs, moduleAttrs, notificationConfigurationAttrs, policySetAttrs (+74 more)
 
 ### Community 2 - "TFE API /remote/tfe/v2/"
 Cohesion: 0.15
 Nodes (13): Terrakube Compatibility Skill, GraphQL UI Requirement, Archive Upload Capability UUID, Terraform Discovery Endpoint, Executor Contract, GraphQL and Subscription UI Contract, Internal Executor JWT, Open Compatibility Questions (+5 more)
 
 ### Community 3 - "Resolver"
-Cohesion: 0.10
-Nodes (9): ProjectResolver, Resolver, ResolverRoot, SubscriptionResolver, TestOwnerRule(), streamEvents(), TestJobStatusSubscriptionClosesWithTheClient(), TestJobStatusSubscriptionKeepsOnlyTheRequestedWorkspace() (+1 more)
+Cohesion: 0.09
+Nodes (11): DB, failingDB, ProjectResolver, Resolver, ResolverRoot, SubscriptionResolver, TestOwnerRule(), streamEvents() (+3 more)
 
 ### Community 4 - "NewCipher"
 Cohesion: 0.07
-Nodes (57): connect(), main(), run(), main(), run(), main(), run(), Locker (+49 more)
+Nodes (62): connect(), main(), run(), main(), run(), main(), run(), Locker (+54 more)
 
 ### Community 5 - "0001_core.sql"
 Cohesion: 0.15
 Nodes (19): history, history_workspace_idx, project, project_organization_idx, tag, tag_org_name_uq, variable, variable_workspace_idx (+11 more)
 
-### Community 6 - "store.Querier"
-Cohesion: 0.02
-Nodes (12): replay, CreateOrganizationParams, CreateWebhookEventParams, CreateWebhookParams, GetArchiveRow, GetJobByWorkspaceAndTriggerParams, OrganizationNameTakenByOtherParams, SetJobPRDetailsParams (+4 more)
-
-### Community 7 - "time.Time"
-Cohesion: 0.13
-Nodes (19): policyExemptionAttrs, bucket, limiter, newLimiter(), TestLimiterAllowsBurstThenRefills(), TestLimiterDropsIdleBuckets(), decodeTicketSecret(), SignTicket() (+11 more)
+### Community 6 - ".QueryRow"
+Cohesion: 0.03
+Nodes (5): CreateWebhookParams, GetProjectByNameParams, OrganizationNameTakenByOtherParams, UpdateProjectParams, UpdateWebhookParams
 
 ### Community 8 - "stubStore"
-Cohesion: 0.06
-Nodes (6): Dispatcher, fakeStore, Store, fakeStore, ListPolicyDriftCandidatesRow, stubStore
+Cohesion: 0.08
+Nodes (6): Dispatcher, fakeStore, Store, fakeStore, ListPolicyDriftCandidatesRow, ListPolicySetsForWorkspaceParams
 
 ### Community 9 - "newFixture"
-Cohesion: 0.11
-Nodes (32): decodeSecret(), NewValidator(), Sign(), TestParseRejectsExpiredToken(), TestParseRejectsWrongSecret(), testSecret(), TestSignAndParse(), TestValidatorAlgorithmByKeyLength() (+24 more)
+Cohesion: 0.07
+Nodes (49): decodeSecret(), NewValidator(), Sign(), TestParseRejectsExpiredToken(), TestParseRejectsWrongSecret(), testSecret(), TestSignAndParse(), TestValidatorAlgorithmByKeyLength() (+41 more)
 
 ### Community 10 - "New"
 Cohesion: 0.11
@@ -320,11 +299,11 @@ Nodes (28): TestTerrakubeCommandParsing(), globToRegex(), matchBranch(), matchPa
 
 ### Community 11 - "Webhook"
 Cohesion: 0.10
-Nodes (9): atomicOperation, webhookEventAttrs, webhookSyncRef, atomicWorkspaceHref(), isAtomicRequest(), isWebhookAtomicHref(), parseWebhookHref(), webhookResource() (+1 more)
+Nodes (8): atomicOperation, webhookEventAttrs, webhookSyncRef, atomicWorkspaceHref(), isAtomicRequest(), isWebhookAtomicHref(), parseWebhookHref(), webhookEventResource()
 
-### Community 13 - "Variable"
-Cohesion: 0.08
-Nodes (3): globalVarStub, variableStore, validateSecrets()
+### Community 12 - "Module"
+Cohesion: 0.06
+Nodes (25): buildModuleArchive(), moduleArchiveKey(), validGitTag(), zipDirectory(), isUniqueViolation(), NewRefresher(), redactURL(), testLogger() (+17 more)
 
 ### Community 14 - "jobs"
 Cohesion: 0.18
@@ -334,21 +313,25 @@ Nodes (10): jobs, test, name, on, pull_request, push, permissions, contents (+2 
 Cohesion: 0.07
 Nodes (56): TestSparseFieldsetsForAnotherTypeOmitAttributes(), TestSparseFieldsetsRestrictAttributes(), newGlobalVarStub(), serveGlobalVar(), TestCreateGlobalVariableHidesASensitiveValue(), TestCreateGlobalVariableRejectsALowercaseCategory(), TestCreateGlobalVariableWithoutAKeyConflicts(), TestDeleteGlobalVariableAnswersNoContent() (+48 more)
 
+### Community 17 - "stubQuerier"
+Cohesion: 0.05
+Nodes (5): parseWorkspaceQuery(), matchesTagFilters(), stubQuerier, tagFilter, workspaceQuery
+
 ### Community 18 - "Flags"
 Cohesion: 0.23
 Nodes (23): Task 1: Role matrix and permission set, adminOnly(), CanApproveJob(), CanDestroyJob(), CanManageCollection(), CanManageJob(), CanManageModule(), CanManagePolicies() (+15 more)
 
 ### Community 19 - "New"
-Cohesion: 0.05
-Nodes (75): pageMeta, newActionStub(), TestCreateActionRequiresAnIDAndAttributes(), TestCreateActionStoresTheCatalogRow(), TestDeleteAction(), TestGetActionAcceptsSlugID(), TestListActionsFiltersTheDrawerExpression(), TestUpdateActionKeepsOmittedAttributes() (+67 more)
+Cohesion: 0.06
+Nodes (62): pageMeta, newActionStub(), TestCreateActionRequiresAnIDAndAttributes(), TestCreateActionStoresTheCatalogRow(), TestDeleteAction(), TestGetActionAcceptsSlugID(), TestListActionsFiltersTheDrawerExpression(), TestUpdateActionKeepsOmittedAttributes() (+54 more)
 
 ### Community 20 - "sqlc Generation Config"
 Cohesion: 0.13
 Nodes (14): go, emit_empty_slices, emit_interface, emit_json_tags, emit_pointers_for_null_types, out, package, sql_package (+6 more)
 
 ### Community 21 - "clilogin/handler.go"
-Cohesion: 0.18
-Nodes (9): Deps, ConsentPage(), ErrorPage(), effectivePort(), New(), originMatches(), writeHTML(), writeJSON() (+1 more)
+Cohesion: 0.24
+Nodes (7): Deps, ConsentPage(), ErrorPage(), New(), writeHTML(), writeJSON(), TestConsentPageEscapesAndShowsLimits()
 
 ### Community 23 - "upstreamCapture"
 Cohesion: 0.12
@@ -358,9 +341,9 @@ Nodes (27): discoveryStub, upstreamCapture, federatedCaptureStore(), capturePath
 Cohesion: 0.12
 Nodes (3): actionFilter, actionStub, parseActionFilter()
 
-### Community 25 - "store.History"
+### Community 25 - "NewContext"
 Cohesion: 0.13
-Nodes (3): artifactStore, historyStub, GetHistoryBeforeParams
+Nodes (26): TestContextServesDerivedApplyOutput(), TestContextSkipsApplyOutputWhileRunning(), NewContext(), contextHandler(), getContext(), TestContextRejectsUserOutsideOrganization(), TestContextRequiresAuthentication(), TestContextReturnsStoredPolicyEvaluation() (+18 more)
 
 ### Community 26 - "Local Dev Services Script"
 Cohesion: 0.28
@@ -384,7 +367,7 @@ Nodes (61): agentAttrs, atomicResult, authorizationKey, collectionAttrs, createP
 
 ### Community 31 - "Link"
 Cohesion: 0.07
-Nodes (55): policySetChildren, actionResource(), parseInclude(), collectionResource(), itemResource(), referenceResource(), globalVarResource(), accessResource() (+47 more)
+Nodes (56): policySetChildren, actionResource(), parseInclude(), collectionResource(), itemResource(), referenceResource(), federatedClaimResource(), federatedResource() (+48 more)
 
 ### Community 32 - "config.yaml"
 Cohesion: 0.10
@@ -427,40 +410,40 @@ Cohesion: 0.70
 Nodes (4): expect_status(), req(), tfe-smoke.sh script, status()
 
 ### Community 44 - "deliver_test.go"
-Cohesion: 0.19
-Nodes (18): deliveryError(), stringPtr(), TestDeliverDoesNotFollowRedirects(), testDeliverer(), TestDeliverIgnoresMalformedRetryAfter(), TestDeliverNetworkErrorIsRetryableAndHidesTheURL(), TestDeliverParsesHTTPDateRetryAfter(), TestDeliverPostsPayload() (+10 more)
+Cohesion: 0.28
+Nodes (15): deliveryError(), stringPtr(), TestDeliverDoesNotFollowRedirects(), testDeliverer(), TestDeliverIgnoresMalformedRetryAfter(), TestDeliverNetworkErrorIsRetryableAndHidesTheURL(), TestDeliverParsesHTTPDateRetryAfter(), TestDeliverPostsPayload() (+7 more)
 
 ### Community 45 - "newRegistryStub"
-Cohesion: 0.14
-Nodes (24): providerProtocolHandler(), providerRequest(), TestProviderRegistryAnswersAnEmptyListForAnUnknownProvider(), TestProviderRegistryDeniesANonMember(), TestProviderRegistryDownloadAnswersNotFound(), TestProviderRegistryDownloadDescribesThePlatform(), TestProviderRegistryListsVersions(), TestModuleRegistryDetails() (+16 more)
+Cohesion: 0.10
+Nodes (31): providerProtocolHandler(), providerRequest(), TestProviderRegistryAnswersAnEmptyListForAnUnknownProvider(), TestProviderRegistryDeniesANonMember(), TestProviderRegistryDownloadAnswersNotFound(), TestProviderRegistryDownloadDescribesThePlatform(), TestProviderRegistryListsVersions(), TestModuleRegistryDetails() (+23 more)
 
 ### Community 46 - "github.com/aminbenmansour/terrakube-go/internal/store.Workspace"
-Cohesion: 0.08
-Nodes (24): logSink, policyResult, policySummary, policyViolation, redactor, driftSourceJob(), TestLogSinkRedactsSecrets(), TestNilRedactorIsSafe() (+16 more)
+Cohesion: 0.12
+Nodes (15): captureLogPublisher, LogPublisher, logSink, policyResult, policySummary, policyViolation, applyPolicyExemptions(), confinedDir() (+7 more)
 
 ### Community 47 - "plan.go"
-Cohesion: 0.22
-Nodes (17): buildDiagnostics(), buildPlan(), collectChangedSensitivePaths(), contains(), listValue(), nonNilActions(), normalizeAction(), normalizeResourceSensitivities() (+9 more)
+Cohesion: 0.10
+Nodes (36): applyChangesFromLog(), bracketElapsed(), parseApplyLine(), reconcileApplyStatuses(), secondsAfter(), applyTestPlan(), TestApplyChangesFromLogInterruptsACancelledStep(), TestApplyChangesFromLogKeepsProgressElapsed() (+28 more)
 
 ### Community 48 - "ApplyWorkspaceGrants"
-Cohesion: 0.24
-Nodes (9): ApplyProjectGrants(), ApplyWorkspaceGrants(), ResolveProject(), ResolveWorkspace(), TestResolveWorkspaceIgnoresAnotherOrganization(), FlagsFromProjectAccess(), Access, fakeWorkspaceStore (+1 more)
+Cohesion: 0.18
+Nodes (10): AccessTokenStore, ApplyProjectGrants(), ApplyWorkspaceGrants(), ResolveProject(), ResolveWorkspace(), TestResolveWorkspaceIgnoresAnotherOrganization(), FlagsFromProjectAccess(), Access (+2 more)
 
 ### Community 49 - "getJSON"
 Cohesion: 0.16
-Nodes (5): getJSON(), ownerAndRepo(), bitbucket, Group, RepositoryPage
+Nodes (7): getJSON(), ownerAndRepo(), bitbucket, Branch, BranchPage, Group, RepositoryPage
 
 ### Community 51 - "newFakeProvider"
 Cohesion: 0.11
-Nodes (36): newAzure(), TestAzureDiscovery(), TestAzurePullRequestRead(), DiffFiles(), diffPaths(), newBitbucket(), TestBitbucketCloudDiscovery(), TestBitbucketDiffPaths() (+28 more)
+Nodes (28): disallowedDestination(), newAzure(), TestAzurePullRequestRead(), DiffFiles(), diffPaths(), newBitbucket(), TestBitbucketDiffPaths(), TestBitbucketDiffRejectsForeignHost() (+20 more)
 
 ### Community 52 - "testing.T"
 Cohesion: 0.02
 Nodes (153): expectPermissions(), serveAccessToken(), serveTeamTokens(), TestAccessTokenCurrentTeams(), TestAccessTokenCurrentTeamsWithoutGroups(), TestAccessTokenOrganizationPermissions(), TestAccessTokenOrganizationPermissionsForTheOwner(), TestAccessTokenOrganizationPermissionsWithoutGroups() (+145 more)
 
 ### Community 53 - "Pat"
-Cohesion: 0.13
-Nodes (8): stringPtr(), stringSlice(), fakeStore, Service, Store, CreatePatParams, Pat, SoftDeletePatParams
+Cohesion: 0.16
+Nodes (6): stringSlice(), fakeStore, Store, CreatePatParams, Pat, SoftDeletePatParams
 
 ### Community 54 - "executor-e2e.sh"
 Cohesion: 0.73
@@ -468,11 +451,11 @@ Nodes (5): fail(), req(), executor-e2e.sh script, status(), wait_for()
 
 ### Community 55 - "FederatedClaim"
 Cohesion: 0.06
-Nodes (31): federatedStub, DexValidator, IssuerKeys, fakeStore, Service, Store, contains(), stringSlice() (+23 more)
+Nodes (28): federatedStub, IssuerKeys, fakeStore, Service, Store, decodeJWKPart(), NewIssuerKeys(), rsaPublicKey() (+20 more)
 
 ### Community 57 - "New"
-Cohesion: 0.10
-Nodes (22): main(), run(), NewMetrics(), requireMetricsToken(), TestMetricsDisabledWithoutToken(), TestMetricsRecordsNotificationDeliveries(), TestMetricsRecordsRequests(), TestMetricsRequiresToken() (+14 more)
+Cohesion: 0.09
+Nodes (25): main(), run(), NewMetrics(), requireMetricsToken(), TestMetricsDisabledWithoutToken(), TestMetricsRecordsNotificationDeliveries(), TestMetricsRecordsRequests(), TestMetricsRequiresToken() (+17 more)
 
 ### Community 58 - "package.json"
 Cohesion: 0.14
@@ -483,40 +466,40 @@ Cohesion: 0.20
 Nodes (12): /pr Command, /smoke Command, /verify Command, Local Dev Stack, scripts/dev-services.sh Podman Workflow, PR Description Template, Stacked PRs Workflow, Verification Suite (make check / test-race / build) (+4 more)
 
 ### Community 60 - "tfe_test.go"
-Cohesion: 0.06
-Nodes (61): assertContractJSONAPI(), TestContractDiscoveryAndPing(), TestContractOrganizationEnvelope(), TestContractWorkspaceAndRunEnvelopes(), Discovery(), evaluationRow(), policyTestAPI(), servePolicy() (+53 more)
+Cohesion: 0.05
+Nodes (64): assertContractJSONAPI(), TestContractDiscoveryAndPing(), TestContractOrganizationEnvelope(), TestContractWorkspaceAndRunEnvelopes(), Discovery(), policyCheckOutput(), evaluationRow(), policyTestAPI() (+56 more)
 
 ### Community 61 - "context.Context"
 Cohesion: 0.01
-Nodes (28): collectionStub, sshAgentStub, stubLists, stubQuerier, fakeStore, fakeLocker, JobLocker, policyNotifyStore (+20 more)
+Nodes (20): sshAgentStub, fakeStore, fakeLocker, JobLocker, policyNotifyStore, SpanID(), fakeBackend, OrganizationStore (+12 more)
 
-### Community 62 - "store.ProjectAccess"
-Cohesion: 0.31
-Nodes (3): fakeAccessTokenStore, contains(), contains()
+### Community 63 - "store.Tag"
+Cohesion: 0.04
+Nodes (8): tagStub, Global Constraints, Review Focus, RSQL filters in SQL — implementation plan, Self-review, Task 1: RSQL parser, Task 2: Store list builder and resource specs, Task 4: Docs and graph
 
 ### Community 64 - "dex-config.yaml"
 Cohesion: 0.15
 Nodes (12): issuer, oauth2, skipApprovalScreen, staticClients, id, name, redirectURIs, secret (+4 more)
 
 ### Community 66 - "NewLayout"
-Cohesion: 0.06
-Nodes (71): Task 3: Record the state URL and fail on history errors, gitOutput(), initGitRepo(), requireGit(), TestAcquireConfigurationClonesGitSource(), TestAcquireConfigurationExtractsUploadedArchive(), TestAcquireConfigurationFailsWithoutSource(), TestAcquireConfigurationRejectsInvalidArchive() (+63 more)
+Cohesion: 0.05
+Nodes (79): redactor, gitOutput(), initGitRepo(), requireGit(), TestAcquireConfigurationClonesGitSource(), TestAcquireConfigurationExtractsUploadedArchive(), TestAcquireConfigurationFailsWithoutSource(), TestAcquireConfigurationRejectsInvalidArchive() (+71 more)
 
 ### Community 67 - "Authenticate"
-Cohesion: 0.10
-Nodes (29): Deps, Authenticate(), TestAuthenticatePrefersTheDevelopmentToken(), TestAuthenticateRejectsMissingOrUnknownCredentials(), TestAuthenticateTriesEachVerifier(), runAuthorizedQuery(), TestOrganizationQueryIsScopedToTheCaller(), TestUpstreamUIQueriesExecute() (+21 more)
+Cohesion: 0.09
+Nodes (30): Deps, EventSource, Authenticate(), TestAuthenticatePrefersTheDevelopmentToken(), TestAuthenticateRejectsMissingOrUnknownCredentials(), TestAuthenticateTriesEachVerifier(), runAuthorizedQuery(), TestOrganizationQueryIsScopedToTheCaller() (+22 more)
 
 ### Community 68 - "models"
 Cohesion: 0.05
 Nodes (38): model, exec, filename, package, model, model, model, filename (+30 more)
 
 ### Community 69 - "store.Template"
-Cohesion: 0.05
-Nodes (29): runTriggerStub, scheduleStub, templateStub, newRunTriggerStub(), runTriggerAPI(), runTriggerBody(), runTriggerRBACAPI(), TestCreateRunTriggerDerivesOrganizationAndRelationships() (+21 more)
+Cohesion: 0.07
+Nodes (25): runTriggerStub, templateStub, newRunTriggerStub(), runTriggerAPI(), runTriggerBody(), runTriggerRBACAPI(), TestCreateRunTriggerDerivesOrganizationAndRelationships(), TestCreateRunTriggerEnforcesFanOutLimit() (+17 more)
 
 ### Community 70 - "Executor"
-Cohesion: 0.08
-Nodes (16): Executor, preparedWorkspace, TestSanitizeGitURL(), isCancelledStatus(), isTerminalStatus(), isTransient(), parseAttempt(), stringPointer() (+8 more)
+Cohesion: 0.06
+Nodes (20): Executor, statusQuerier, isCancelledStatus(), captureJobs(), captureSteps(), driftSourceJob(), isCancelledStatus(), isTerminalStatus() (+12 more)
 
 ### Community 71 - "ParseRSQL"
 Cohesion: 0.17
@@ -530,21 +513,17 @@ Nodes (10): fakeHooks, baseWebhookPath(), TestDeletingTheLastMigratedWebhookRemo
 Cohesion: 0.18
 Nodes (10): canManageCollection(), canManageJob(), canManageModule(), canManagePolicies(), canManageProvider(), canManageTemplate(), canManageVcs(), canManageWorkspace() (+2 more)
 
-### Community 74 - "Secret encryption at rest — design"
-Cohesion: 0.14
-Nodes (13): Approaches considered, Backfill, Columns, Compatibility and docs, Decisions, Envelope, Goals, Intent (+5 more)
-
 ### Community 75 - "payload_test.go"
-Cohesion: 0.38
-Nodes (16): BuildPayload(), array(), decodePayload(), object(), TestBuildPayloadEveryChannelAndStyle(), TestBuildPayloadUnknownChannel(), TestSlackDetailedOmitsAbsentLinks(), TestSlackDetailedPayload() (+8 more)
+Cohesion: 0.15
+Nodes (32): envWord, backendConfigName(), splitShellWords(), stripBackendConfigArguments(), TestStripBackendConfigArguments(), BuildPayload(), buildSlack(), buildTeams() (+24 more)
 
 ### Community 76 - "organization"
 Cohesion: 0.18
 Nodes (11): organization, organization_name_uq, globalvar, globalvar_organization_idx, agent, agent_organization_idx, ssh, ssh_organization_idx (+3 more)
 
-### Community 77 - "Dex"
-Cohesion: 0.16
-Nodes (3): Dex, fakeDex, SetCliAuthSessionIdentityParams
+### Community 77 - "Service"
+Cohesion: 0.08
+Nodes (17): DexValidator, Dex, Exchanger, fakeDex, Service, TokenIssuer, TokenResponse, contains() (+9 more)
 
 ### Community 78 - "latestVersion"
 Cohesion: 0.18
@@ -556,15 +535,11 @@ Nodes (36): access (Access), Conventions, GenericAuditFields (shared superclass)
 
 ### Community 81 - "Deps"
 Cohesion: 0.07
-Nodes (20): Deps, groupVerifier, PATService, stubDexVerifier, stubIdentityVerifier, stubPATService, stubTeamTokens, TeamTokenService (+12 more)
+Nodes (22): Deps, groupVerifier, PATService, stubDexVerifier, stubIdentityVerifier, stubPATService, stubTeamTokens, TeamTokenService (+14 more)
 
 ### Community 82 - "backup.go"
 Cohesion: 0.10
-Nodes (32): Archive, ExportOptions, ImportOptions, Report, TableReport, tableSpec, logReport(), main() (+24 more)
-
-### Community 83 - "github.com/jackc/pgx/v5/pgtype.Timestamptz"
-Cohesion: 0.19
-Nodes (3): Store, sweepStore, WebhookDelivery
+Nodes (33): Archive, ExportOptions, ImportOptions, Report, TableReport, tableSpec, logReport(), main() (+25 more)
 
 ### Community 84 - "REST contract, captured from upstream"
 Cohesion: 0.22
@@ -579,20 +554,16 @@ Cohesion: 0.23
 Nodes (3): b64url(), main(), pat_secret()
 
 ### Community 87 - "registryStub"
-Cohesion: 0.03
-Nodes (23): missingOrganizationStub, registryStub, filterVersions(), buildModuleArchive(), moduleArchiveKey(), validGitTag(), zipDirectory(), demoOrganizations() (+15 more)
+Cohesion: 0.04
+Nodes (15): missingOrganizationStub, registryStub, filterVersions(), demoOrganizations(), CreateImplementationParams, CreateProviderParams, CreateProviderVersionParams, GetProviderByOrganizationAndNameParams (+7 more)
 
-### Community 88 - "inspect.go"
-Cohesion: 0.20
-Nodes (17): zipNames(), InspectModule(), rawAttribute(), readZipEntry(), submoduleNames(), moduleZip(), TestInspectReadmeMatchesAnyCaseAndIsNullWhenMissing(), TestInspectRejectsArchivesWhoseExtractedTextIsTooLarge() (+9 more)
+### Community 88 - "commentFixture"
+Cohesion: 0.23
+Nodes (12): New(), commentFixture(), newCommentAPI(), runTick(), stringPointer(), TestCommentIncludesChangesTableFromPlanJSON(), TestPolicySummary(), TestPostFailureIsRecorded() (+4 more)
 
 ### Community 89 - "fakeStore"
-Cohesion: 0.18
-Nodes (17): strptr(), addDestination(), int64ptr(), newDispatcherForTest(), newFakeStore(), seedCompletedJob(), TestTickDispatchesWhenSerialIncreased(), TestTickIgnoresPlanOnlyRun() (+9 more)
-
-### Community 90 - "Provider"
-Cohesion: 0.17
-Nodes (4): CreateProviderParams, GetProviderByOrganizationAndNameParams, Provider, UpdateProviderParams
+Cohesion: 0.20
+Nodes (16): strptr(), addDestination(), int64ptr(), newDispatcherForTest(), newFakeStore(), seedCompletedJob(), TestTickDispatchesWhenSerialIncreased(), TestTickIgnoresPlanOnlyRun() (+8 more)
 
 ### Community 91 - "NewShared"
 Cohesion: 0.44
@@ -607,36 +578,28 @@ Cohesion: 0.29
 Nodes (5): Export, Import, Import and export, Limitations, PostgreSQL and object storage snapshots
 
 ### Community 94 - "Handler"
-Cohesion: 0.13
-Nodes (16): Claims, Type, ClaimsFromContext(), Classify(), runnerClaims(), claimsFromContext(), isActiveStepStatus(), isExternalUser() (+8 more)
+Cohesion: 0.10
+Nodes (22): Claims, Type, WithIdentity(), Classify(), ExtractToken(), TestClassify(), TestEffectiveStepIDFromJTI(), TestExtractToken() (+14 more)
 
 ### Community 95 - "RepoWebhook"
-Cohesion: 0.10
-Nodes (6): CreateRepoWebhookDeliveryParams, CreateRepoWebhookParams, RepoWebhookDelivery, UpdateRepoWebhookDeliveryStatusParams, UpdateRepoWebhookRemoteHookParams, sharedStub
-
-### Community 96 - "New"
-Cohesion: 0.15
-Nodes (19): New(), newHandler(), stringPtr(), TestGetStepLogFallsBackToInlineOutput(), TestGetStepLogPrefersArchivedObject(), TestGetStepLogRejectsWrongScope(), TestGetStepLogRequiresToken(), TestGetStepLogReturnsArchivedOutput() (+11 more)
+Cohesion: 0.12
+Nodes (5): CreateRepoWebhookDeliveryParams, CreateRepoWebhookParams, RepoWebhookDelivery, UpdateRepoWebhookRemoteHookParams, sharedStub
 
 ### Community 98 - "environment"
 Cohesion: 0.17
 Nodes (12): REACT_APP_AUTHORITY, REACT_APP_CLIENT_ID, REACT_APP_REDIRECT_URI, REACT_APP_REGISTRY_URI, REACT_APP_SCOPE, REACT_APP_TERRAKUBE_API_URL, REACT_APP_TERRAKUBE_VERSION, ui (+4 more)
 
-### Community 99 - "githubApp"
+### Community 101 - ".fetch"
 Cohesion: 0.19
-Nodes (5): splitGitHubRepository(), githubHeaders(), Branch, BranchPage, githubApp
-
-### Community 101 - "github.com/aminbenmansour/terrakube-go/internal/storage.Backend"
-Cohesion: 0.15
-Nodes (10): executable(), normalizeArch(), normalizeOS(), normalizeVersion(), Resolve(), TestNormalizeVersion(), writeIndex(), resolver (+2 more)
+Nodes (9): nestedDocument, effectivePort(), originMatches(), effectivePort(), marshalReleases(), nextPageURL(), sameOrigin(), writeIndex() (+1 more)
 
 ### Community 102 - "newTestService"
 Cohesion: 0.15
 Nodes (20): AuthorizeRequest, ChallengeS256(), NewCodeVerifier(), TestNewCodeVerifier(), TestPKCEMatchesTheRFCVector(), TestValidateLoopbackRedirect(), ValidateLoopbackRedirect(), VerifyS256() (+12 more)
 
 ### Community 104 - "graphql/collections.go"
-Cohesion: 0.18
-Nodes (10): page, accessEdges(), jobEdges(), notificationConfigurationEdges(), notificationTriggerEdges(), projectAccessEdges(), projectEdges(), templateEdges() (+2 more)
+Cohesion: 0.11
+Nodes (20): collectionSpec, listArgs, page, accessEdges(), afterString(), jobEdges(), loadPage(), notificationConfigurationEdges() (+12 more)
 
 ### Community 105 - "Security policy"
 Cohesion: 0.33
@@ -648,43 +611,47 @@ Nodes (15): decodeSecret(), New(), dexUser(), newFakeStore(), newService(), Test
 
 ### Community 108 - "store.Vc"
 Cohesion: 0.03
-Nodes (11): nestedStub, vcsStub, newVCSStub(), TestVCSJSONAPI(), TestVCSWorkspaceLink(), vcsTestAPI(), encryptedStore, fakeQuerier (+3 more)
+Nodes (9): globalVarStub, nestedStub, vcsStub, variableStore, encryptedStore, fakeQuerier, CreateVariableParams, UpdateVariableParams (+1 more)
 
-### Community 110 - "newTestExecutor"
-Cohesion: 0.18
-Nodes (14): TestHandleWithoutALockerRunsTheJob(), TestReclaimStaleHandlesClaimedJobs(), TestAckDeletesTheJobMessage(), TestHandleDropsLiveLogsWhenTheJobEnds(), TestHandleKeepsLiveLogsOnShutdown(), jobMessage(), newTestExecutor(), TestHandleAcksTerminalJob() (+6 more)
+### Community 110 - "seedWorkspaces"
+Cohesion: 0.31
+Nodes (9): ptr(), seedWorkspaces(), TestListPageBetween(), TestListPageFilters(), TestListPagePages(), TestListPageRejectsBadValues(), TestListPageRelationshipFilters(), TestListPageSortsByJobDate() (+1 more)
+
+### Community 114 - "store.Team"
+Cohesion: 0.17
+Nodes (4): teamStub, newTeamStub(), TestTeamJSONAPI(), fakeOrganizationStore
 
 ### Community 115 - "io.Reader"
 Cohesion: 0.06
 Nodes (17): cleanupReadCloser, Global Constraints, M4 run logs and artifacts Implementation Plan, Self-review notes, failingBackend, failingKeyBackend, memoryBackend, cleanKey() (+9 more)
 
-### Community 116 - ".registryOrganization"
-Cohesion: 0.23
-Nodes (3): providerWarnings(), validRegistryIdentifier(), validRegistryVersion()
-
-### Community 117 - "github.com/99designs/gqlgen/graphql.Marshaler"
-Cohesion: 0.03
-Nodes (14): ComplexityRoot, NotificationConfigurationConnection, NotificationConfigurationEdge, NotificationTriggerConnection, NotificationTriggerEdge, OrganizationConnection, OrganizationEdge, PageInfo (+6 more)
+### Community 116 - "ResourceIdentifier"
+Cohesion: 0.40
+Nodes (4): RelationshipList(), identifierStringAttribute(), RequestRelationship, ResourceIdentifier
 
 ### Community 118 - "tarGzEntries"
-Cohesion: 0.22
-Nodes (13): archiveLimits, tarEntry, tarGzEntries(), TestExtractTarGzEnforcesEntryLimit(), TestExtractTarGzEnforcesFileSizeLimit(), TestExtractTarGzEnforcesTotalSizeLimit(), TestExtractTarGzRejectsHardlinks(), TestExtractTarGzRejectsSymlinks() (+5 more)
+Cohesion: 0.23
+Nodes (12): archiveLimits, tarEntry, tarGzEntries(), TestExtractTarGzEnforcesEntryLimit(), TestExtractTarGzEnforcesFileSizeLimit(), TestExtractTarGzEnforcesTotalSizeLimit(), TestExtractTarGzRejectsHardlinks(), TestExtractTarGzRejectsSymlinks() (+4 more)
 
 ### Community 119 - "ui-smoke.sh"
 Cohesion: 0.60
 Nodes (5): body(), fail(), header(), ui-smoke.sh script, status()
 
+### Community 120 - "vcsTestAPI"
+Cohesion: 0.67
+Nodes (4): newVCSStub(), TestVCSJSONAPI(), TestVCSWorkspaceLink(), vcsTestAPI()
+
 ### Community 121 - "newDispatcher"
 Cohesion: 0.13
 Nodes (22): strptr(), newCandidate(), newDispatcher(), TestDispatchFailureMarksTheJobFailed(), TestSweepDispatchesAnEligibleWorkspace(), TestSweepSkipsWithoutArchivedPlanJSON(), TestSweepSkipsWithoutPolicies(), TestSweepStopsAtTheActiveCeiling() (+14 more)
 
-### Community 122 - "hcl.go"
-Cohesion: 0.16
-Nodes (18): blockAttributes(), hexCodePoint(), hexDigit(), leadingWhitespace(), TestAcceptsUnquotedAndMixedBlockLabels(), TestBlockAttributesReadRawValuesAndIgnoreNestedBlocks(), TestDeepNestingIsRejected(), TestIndentedHeredocKeepsRelativeIndentation() (+10 more)
+### Community 122 - "inspect.go"
+Cohesion: 0.09
+Nodes (36): blockAttributes(), hexCodePoint(), hexDigit(), leadingWhitespace(), parseHCLItems(), TestAcceptsUnquotedAndMixedBlockLabels(), TestBlockAttributesReadRawValuesAndIgnoreNestedBlocks(), TestDeepNestingIsRejected() (+28 more)
 
 ### Community 123 - ".EnqueueJob"
-Cohesion: 0.15
-Nodes (13): fakeQueue, JobQueue, NewDispatcher(), NewDispatcher(), Inject(), fakeQueue, JobQueue, fakeQueue (+5 more)
+Cohesion: 0.09
+Nodes (18): fakeQueue, JobQueue, requestLogger(), Extract(), Inject(), exportedSpans(), keys(), serviceName() (+10 more)
 
 ### Community 124 - "capture.sh"
 Cohesion: 0.60
@@ -694,65 +661,53 @@ Nodes (5): pg(), request(), request_as(), capture.sh script, unauthenticated()
 Cohesion: 0.33
 Nodes (5): Global Constraints, RBAC: permission resolution and `/access-token/v1` Implementation Plan, Review Focus, Task 2: Queries for teams, access and project access by name, Task 4: Record the contract
 
-### Community 127 - "Dispatcher"
-Cohesion: 0.20
-Nodes (8): strptr(), newDispatcherFixture(), TestTickFiresOncePerMatchingSecond(), TestTickMarksAJobFailedWhenItCannotBeQueued(), TestTickSkipsLockedWorkspaceAndUnparseableCron(), TestTickUsesTheTemplateOfTheWorkspaceOrganization(), tickAt(), Dispatcher
+### Community 127 - "Schedule"
+Cohesion: 0.09
+Nodes (14): scheduleStub, NewDispatcher(), strptr(), newDispatcherFixture(), TestTickFiresOncePerMatchingSecond(), TestTickMarksAJobFailedWhenItCannotBeQueued(), TestTickSkipsLockedWorkspaceAndUnparseableCron(), TestTickUsesTheTemplateOfTheWorkspaceOrganization() (+6 more)
 
-### Community 128 - "store.Job"
-Cohesion: 0.05
-Nodes (15): jobStub, cancelRunStore, reliabilityStore, statusQuerier, isCancelledStatus(), captureJobs(), captureSteps(), policyStatus() (+7 more)
+### Community 128 - "store.History"
+Cohesion: 0.06
+Nodes (8): artifactStore, cancelRunStore, historyStub, reliabilityStore, GetArchiveRow, mutableQuerier, stubStore, commentServer
 
 ### Community 133 - "job"
 Cohesion: 0.27
 Nodes (8): job, job_organization_idx, job_workspace_idx, idx_job_workspace_triggered_by_job_id, idx_run_trigger_event_status_created_date, idx_run_trigger_event_status_last_attempt, run_trigger_event, job_pr_comment_pending_idx
 
-### Community 135 - ".streamStepLog"
-Cohesion: 0.15
-Nodes (14): compareStreamIDs(), isTerminal(), outputOf(), parseResumeID(), splitStreamID(), stepOf(), streamKey(), TestCompareStreamIDs() (+6 more)
-
 ### Community 139 - "newFakeProvider"
-Cohesion: 0.22
-Nodes (20): appConnection(), appKey(), requireAppJWT(), TestGitHubAppBranchesResolveTheRepositoryInstallation(), TestGitHubAppGroupsListsInstallations(), TestGitHubAppRejectsAnUnusableConnection(), TestGitHubAppRepositoriesExchangesTheInstallationToken(), TestGitHubAppRepositorySearchFiltersOneProviderPage() (+12 more)
-
-### Community 140 - "TestSetupExportsOneTraceAcrossAQueueHop"
-Cohesion: 0.15
-Nodes (8): requestLogger(), Extract(), exportedSpans(), keys(), serviceName(), TestSetupExportsOneTraceAcrossAQueueHop(), TraceID(), carrier
+Cohesion: 0.16
+Nodes (31): TestAzureDiscovery(), TestBitbucketCloudDiscovery(), TestBitbucketRequiresToken(), TestBitbucketServerDiscovery(), appConnection(), appKey(), requireAppJWT(), TestGitHubAppBranchesResolveTheRepositoryInstallation() (+23 more)
 
 ### Community 141 - "steps"
 Cohesion: 0.11
 Nodes (18): GH_TOKEN, jobs, sbom, name, on, release, permissions, contents (+10 more)
 
-### Community 142 - "Querier"
-Cohesion: 0.02
-Nodes (16): CountJobsByStatusRow, DBTX, ListGlobalVariableSecretsAfterParams, ListGlobalVariableSecretsAfterRow, ListGlobalVariableSecretsRow, ListNotificationSecretsAfterParams, ListNotificationSecretsAfterRow, ListNotificationSecretsRow (+8 more)
+### Community 142 - "Queries"
+Cohesion: 0.03
+Nodes (54): Global Constraints, Review Focus, Secret Encryption at Rest Implementation Plan, Self-Review Notes, Task 2: Cipher and envelope, Task 3: Transparent store decorator, Task 4: Backfill queries, Task 5: Backfill implementation (+46 more)
 
 ### Community 143 - "where_test.go"
 Cohesion: 0.17
 Nodes (15): column(), predicate(), likePattern(), mustParse(), TestWhereCombinesAndOr(), TestWhereEscapesLikeWildcards(), TestWhereNilNode(), TestWhereOperators() (+7 more)
 
 ### Community 144 - "doJSON"
-Cohesion: 0.13
-Nodes (10): bitbucketEvents(), retryableCommitStatus(), doJSON(), githubOwnerAndRepo(), github, gitlab, provider, PullRequestInfo (+2 more)
+Cohesion: 0.09
+Nodes (14): bitbucketEvents(), splitGitHubRepository(), githubHeaders(), retryableCommitStatus(), doJSON(), githubOwnerAndRepo(), headerValue(), github (+6 more)
 
 ### Community 147 - "newStubStore"
 Cohesion: 0.23
 Nodes (26): newCommentServer(), postGitHubComment(), prTrigger(), TestGitHubApplyCommentUsesDefaultTemplateAndAutoApplies(), TestGitHubApplyCommentWhenDisabledPostsNotice(), TestGitHubCommentWithoutPRWorkflowIsIgnored(), TestGitHubNonCommandCommentIsIgnored(), TestGitHubPlanCommentStartsPRRun() (+18 more)
 
-### Community 149 - "applyChangesFromLog"
-Cohesion: 0.27
-Nodes (13): applyChangesFromLog(), bracketElapsed(), parseApplyLine(), reconcileApplyStatuses(), secondsAfter(), applyTestPlan(), TestApplyChangesFromLogInterruptsACancelledStep(), TestApplyChangesFromLogKeepsProgressElapsed() (+5 more)
-
 ### Community 150 - "net/http.Request"
-Cohesion: 0.07
-Nodes (9): API, New(), param(), parseList(), unknownCollection(), federatedClaimResource(), teamResource(), ParseFieldsets() (+1 more)
+Cohesion: 0.05
+Nodes (19): API, authorization, New(), param(), parseList(), unknownCollection(), authorizationFrom(), isWriteMethod() (+11 more)
 
 ### Community 152 - "0005_graphql_entities.sql"
 Cohesion: 0.31
 Nodes (10): access, access_workspace_idx, notification_configuration, notification_configuration_org_workspace_idx, notification_configuration_template, notification_configuration_workspace_idx, notification_trigger, notification_trigger_configuration_idx (+2 more)
 
 ### Community 153 - "Handler"
-Cohesion: 0.18
-Nodes (11): internalMayRead(), TestInternalMayRead(), applyContextPatch(), contextLock(), parseContextPatch(), protectContextRevisions(), readContextValue(), validateContextPath() (+3 more)
+Cohesion: 0.06
+Nodes (34): staticVerifier, ClaimsFromContext(), applyStepStatus(), internalMayRead(), TestInternalMayRead(), applyContextPatch(), contextLock(), parseContextPatch() (+26 more)
 
 ### Community 154 - "0029_provider_module.sql"
 Cohesion: 0.33
@@ -763,12 +718,12 @@ Cohesion: 0.39
 Nodes (6): vcs, vcs_organization_idx, idx_repo_webhook_delivery_status, idx_repo_webhook_repository_url, repo_webhook, repo_webhook_delivery
 
 ### Community 156 - "rsql.Node"
-Cohesion: 0.04
-Nodes (18): Global Constraints, Review Focus, RSQL filters in SQL — implementation plan, Self-review, Task 1: RSQL parser, Task 2: Store list builder and resource specs, Task 4: Docs and graph, exists() (+10 more)
+Cohesion: 0.08
+Nodes (15): Parse(), dump(), TestParse(), TestParseRejects(), exists(), likePattern(), relate(), And (+7 more)
 
 ### Community 157 - "Load"
 Cohesion: 0.11
-Nodes (28): Config, S3, Storage, Review Focus, Task 1: Archive the final step log, Task 2: Serve archived logs from `/tfoutput/v1`, Task 4: End-to-end coverage, docs and graph, Task 1: Keyring configuration (+20 more)
+Nodes (29): Config, S3, Storage, Review Focus, Task 1: Archive the final step log, Task 2: Serve archived logs from `/tfoutput/v1`, Task 3: Record the state URL and fail on history errors, Task 4: End-to-end coverage, docs and graph (+21 more)
 
 ### Community 158 - "ui.go"
 Cohesion: 0.29
@@ -782,65 +737,49 @@ Nodes (10): azurePayload, azureRepository, azureUser, bitbucketPayload, bitbucke
 Cohesion: 0.35
 Nodes (10): idx_attachment_policy_set, idx_attachment_tag_id, idx_exemption_org, idx_exemption_ws_rule, idx_policy_param_set, idx_policy_set_org, policy_attachment, policy_exemption (+2 more)
 
-### Community 162 - "grantsAPI"
-Cohesion: 0.31
-Nodes (10): doGrant(), grantsAPI(), TestProjectAccessCreateAllowsMissingName(), TestProjectAccessDelete(), TestProjectAccessRejectsAnotherOrganization(), TestWorkspaceAccessCreateDefaults(), TestWorkspaceAccessCreateEmptyName(), TestWorkspaceAccessCreateWithoutNameConflicts() (+2 more)
-
-### Community 165 - ".getContext"
-Cohesion: 0.23
-Nodes (6): applyStepStatus(), sanitizeContextDocument(), sanitizeContextNode(), writeEndEvent(), writeLiveEvent(), liveEvent
+### Community 163 - "models_gen.go"
+Cohesion: 0.07
+Nodes (9): AccessConnection, AccessEdge, NotificationConfigurationConnection, NotificationConfigurationEdge, PageInfo, Query, Subscription, TemplateConnection (+1 more)
 
 ### Community 166 - "policyStub"
 Cohesion: 0.04
 Nodes (5): policyStub, ListActivePolicyExemptionsParams, PolicyAttachment, PolicyExemption, PolicySetParameter
 
-### Community 167 - "notification/payload.go"
-Cohesion: 0.38
-Nodes (11): buildSlack(), buildTeams(), buildWebhook(), capitalize(), marshalPayload(), notBlank(), nullIfBlank(), slackStatusColor() (+3 more)
-
 ### Community 168 - "net/http.Handler"
-Cohesion: 0.05
-Nodes (36): authorization, main(), run(), Task 3: `/access-token/v1` permission endpoints, Deps, handler, NewAccessToken(), writeAccessTokenJSON() (+28 more)
+Cohesion: 0.06
+Nodes (29): main(), run(), Task 3: `/access-token/v1` permission endpoints, handler, NewAccessToken(), writeAccessTokenJSON(), requireUUIDParams(), NewNotification() (+21 more)
 
 ### Community 169 - "PolicyEvaluation"
 Cohesion: 0.26
 Nodes (3): GetPolicyEvaluationByJobAndStepParams, PolicyEvaluation, UpsertPolicyEvaluationParams
 
 ### Community 172 - "Metrics"
-Cohesion: 0.10
-Nodes (7): metricsSource, Deps, fakePinger, fakeStats, Metrics, Pinger, StatsSource
+Cohesion: 0.14
+Nodes (3): fakeStats, Metrics, StatsSource
 
 ### Community 174 - "idsFrom"
-Cohesion: 0.17
+Cohesion: 0.12
 Nodes (7): NotificationConfigurationResolver, OrganizationResolver, QueryResolver, WorkspaceResolver, organizationScope(), TestOrganizationScope(), idsFrom()
 
 ### Community 175 - "Event"
-Cohesion: 0.29
-Nodes (4): EventSource, fakeEvents, Bus, Event
+Cohesion: 0.33
+Nodes (3): fakeEvents, Bus, Event
 
 ### Community 177 - "opabinary_test.go"
 Cohesion: 0.38
 Nodes (8): cachePath(), newResolver(), TestResolveDownloadsAndCachesTheBinary(), TestResolveFallsBackToGitHubReleases(), TestResolveRejectsAnInvalidVersionBeforeTouchingTheDisk(), TestResolveReportsBothDownloadFailures(), TestResolveRestoresFromObjectStorage(), TestResolveUsesTheLocalCache()
 
-### Community 179 - ".createVCS"
-Cohesion: 0.39
-Nodes (6): vcsAttrs, strPtr(), strValue(), decodeVCSAttrs(), validVCSEnum(), vcsEnumOrDefault()
-
 ### Community 180 - "Threat model"
 Cohesion: 0.18
 Nodes (8): graphify Knowledge Graph Workflow, Terrakube Go, Accepted risks, Assets, Threat model, Threats and controls, Trust boundaries, Terrakube Go (Project README)
 
-### Community 181 - "names.go"
-Cohesion: 0.39
-Nodes (7): TestValidateOrganization(), TestValidateProject(), ValidateOrganization(), ValidateProject(), validateRequiredAndLength(), validateSlug(), ValidateWorkspace()
+### Community 182 - "ParsePage"
+Cohesion: 0.60
+Nodes (4): ParsePage(), TestParsePage(), TestParsePageRejectsAnOversizedPage(), TestParsePageRejectsBadOffset()
 
-### Community 182 - ".build"
-Cohesion: 0.10
-Nodes (16): collectionSpec, DB, failingDB, listArgs, afterString(), loadPage(), ParsePage(), TestParsePage() (+8 more)
-
-### Community 184 - "Dispatcher"
-Cohesion: 0.14
-Nodes (10): channelLabel(), Configuration, networkCause(), parseRetryAfter(), NewDispatcher(), strPtr(), DeliveryMetrics, deliveryRecorder (+2 more)
+### Community 184 - "github.com/jackc/pgx/v5/pgtype.Timestamptz"
+Cohesion: 0.05
+Nodes (28): policyExemptionAttrs, bucket, Deps, fakePinger, limiter, Pinger, channelLabel(), Configuration (+20 more)
 
 ### Community 185 - "policy_evaluation"
 Cohesion: 0.21
@@ -851,31 +790,23 @@ Cohesion: 0.27
 Nodes (8): at(), Parse(), parseField(), splitStep(), mustParse(), TestParseMatchesQuartzFields(), TestParseRejectsWhatQuartzRejects(), Cron
 
 ### Community 187 - "CliAuthSession"
-Cohesion: 0.08
-Nodes (17): Exchanger, fakeStore, Service, Store, TokenIssuer, TokenResponse, cliRedirect(), decodeGroups() (+9 more)
+Cohesion: 0.10
+Nodes (6): fakeStore, Store, CliAuthSession, CreateCliAuthSessionParams, IssueCliAuthCodeParams, SetCliAuthSessionIdentityParams
 
 ### Community 188 - "ui_test.go"
 Cohesion: 0.67
 Nodes (6): get(), newUI(), TestDeepLinksServeTheIndex(), TestEnvConfigIsNeverCached(), TestMissingAssetsAreNotFound(), TestServesTheIndexAndAssets()
 
-### Community 189 - "query.go"
-Cohesion: 0.47
-Nodes (3): parseWorkspaceQuery(), tagFilter, workspaceQuery
-
-### Community 190 - "backendconfig.go"
-Cohesion: 0.43
-Nodes (5): envWord, backendConfigName(), splitShellWords(), stripBackendConfigArguments(), TestStripBackendConfigArguments()
-
-### Community 191 - "jobContextResponse"
-Cohesion: 0.29
-Nodes (6): cachedOutputs, jobContextResponse, noChangePlan, policyEvaluationContext, structuredOutputStatus, terraformOutput
+### Community 192 - "stubQuerier"
+Cohesion: 0.02
+Nodes (10): listQuery, stubLists, stubQuerier, Task 3: Handler cutover, scopeIDs(), captureAccessRow(), captureGrantProjects(), captureGrantStore() (+2 more)
 
 ### Community 193 - "RSQL filters in SQL — design"
 Cohesion: 0.20
 Nodes (9): Approaches considered, Behavior changes, Design, Goals, Intent, Layering, Non-goals, RSQL filters in SQL — design (+1 more)
 
 ### Community 194 - "azure"
-Cohesion: 0.32
+Cohesion: 0.26
 Nodes (7): azureBranch(), azureEventTypes(), azureRepositoryName(), parseAzureSource(), TestParseAzureSource(), azure, azureRepo
 
 ### Community 201 - "0009_collection.sql"
@@ -883,36 +814,40 @@ Cohesion: 0.46
 Nodes (7): collection, collection_organization_idx, item, item_collection_idx, reference, reference_collection_idx, reference_workspace_idx
 
 ### Community 205 - "github.com/aminbenmansour/terrakube-go/internal/store.Job"
-Cohesion: 0.09
-Nodes (24): connectionFor(), formatApply(), formatPlan(), jobURL(), New(), statusIcon(), strValue(), summary() (+16 more)
+Cohesion: 0.07
+Nodes (21): gitConfig, preparedWorkspace, TestGitSourceDetection(), TestSanitizeGitURL(), transient(), contentIDFromSource(), gitEnv(), gitSource() (+13 more)
 
 ### Community 208 - "releases_test.go"
-Cohesion: 0.30
-Nodes (10): Handler(), get(), newTestHandler(), TestRefetchesAfterTheTTL(), TestRejectsNonGet(), TestReportsUnavailableWithoutACachedCopy(), TestServesAndCachesTheIndex(), TestServesTheLastCopyWhenTheUpstreamFails() (+2 more)
+Cohesion: 0.36
+Nodes (11): get(), newTestHandler(), TestRefetchesAfterTheTTL(), TestRejectsNonGet(), TestReportsUnavailableWithoutACachedCopy(), TestServesAndCachesTheIndex(), TestServesEveryPageOfAPagedIndex(), TestServesTheLastCopyWhenTheUpstreamFails() (+3 more)
 
 ### Community 209 - "github.com/aminbenmansour/terrakube-go/internal/store.Workspace"
-Cohesion: 0.10
-Nodes (9): workspaceStub, gitConfig, TestGitSourceDetection(), gitSource(), isConfigurationTarball(), normalizeGitURL(), stubStore, UpdateWorkspaceParams (+1 more)
+Cohesion: 0.09
+Nodes (5): workspaceStub, dispatcherStore, stubStore, UpdateWorkspaceParams, workspaceWithTags
 
-### Community 214 - "Cipher"
-Cohesion: 0.04
-Nodes (61): Global Constraints, Review Focus, Secret Encryption at Rest Implementation Plan, Self-Review Notes, Task 2: Cipher and envelope, Task 3: Transparent store decorator, Task 4: Backfill queries, Task 5: Backfill implementation (+53 more)
+### Community 214 - "Review Focus"
+Cohesion: 0.05
+Nodes (33): Global Constraints, Review Focus, Secret Key Rotation Implementation Plan, Task 1: Paged secret scan queries, Task 2: Regenerate sqlc, Task 5: Operator documentation, Task 6: Graph, full verification and stacked PRs, Approaches considered (+25 more)
 
 ### Community 215 - "time.Duration"
 Cohesion: 0.07
-Nodes (10): captureLogPublisher, fakeQueue, JobQueue, LogPublisher, defaultRetryDelay(), TestCleanupStaleWorkspaces(), cleanupStaleWorkspaces(), backoff() (+2 more)
+Nodes (9): waitFor(), fakeQueue, JobQueue, defaultRetryDelay(), backoff(), blockedDelivery(), backoff(), TestBackoffGrowsAndCaps() (+1 more)
+
+### Community 227 - "store.Access"
+Cohesion: 0.28
+Nodes (3): fakeAccessTokenStore, contains(), contains()
 
 ### Community 229 - "Repository"
 Cohesion: 0.24
 Nodes (6): optional(), bitbucketCloudRepo, bitbucketServerRepo, githubRepositoryJSON, gitlabProjectJSON, Repository
 
 ### Community 231 - "TeamToken"
-Cohesion: 0.11
+Cohesion: 0.10
 Nodes (17): decodeSecret(), New(), stringSlice(), dexUser(), newFakeStore(), newService(), TestCreateRequiresMembershipAndAnInteractiveUser(), TestCreateSignsTheUpstreamToken() (+9 more)
 
 ### Community 234 - "Dispatcher"
-Cohesion: 0.23
-Nodes (4): backoff(), TestBackoffGrowsAndCaps(), Dispatcher, RunTriggerEvent
+Cohesion: 0.11
+Nodes (3): Dispatcher, GetHistoryBeforeParams, RunTriggerEvent
 
 ### Community 242 - "renderChangesTable"
 Cohesion: 0.25
@@ -942,9 +877,9 @@ Nodes (5): Health, Log correlation, Metrics, Observability, Traces
 Cohesion: 0.28
 Nodes (10): CookieSigner, authorize(), doRequest(), newTestHandler(), TestBrokerCallbackErrorRedirectsToTheCLI(), TestBrokerFullFlow(), TestBrokerRejectsBadRequests(), TestConsentRejectsInvalidDays() (+2 more)
 
-### Community 269 - "log/slog.Logger"
-Cohesion: 0.06
-Nodes (31): Validator, shutdownTelemetryWith(), startScheduler(), waitFor(), formatOldKeys(), logReport(), Deps, seedPolicyJob() (+23 more)
+### Community 269 - "store.Querier"
+Cohesion: 0.04
+Nodes (31): metricsSource, replay, Validator, shutdownTelemetryWith(), startScheduler(), formatOldKeys(), logReport(), Deps (+23 more)
 
 ### Community 270 - "0016_cli_auth_session.sql"
 Cohesion: 0.83
@@ -961,10 +896,6 @@ Nodes (23): jwksServer, dexFixture, oidcServer, NewDexValidator(), dexClaims(), 
 ### Community 274 - "steps"
 Cohesion: 0.29
 Nodes (12): steps, runs-on, steps, steps, image-scan, secret-scan, runs-on, steps (+4 more)
-
-### Community 275 - "Team"
-Cohesion: 0.12
-Nodes (3): teamStub, newTeamStub(), TestTeamJSONAPI()
 
 ### Community 277 - "with"
 Cohesion: 0.17
@@ -1040,23 +971,23 @@ Nodes (6): registry, affinity, nodeSelector, replicaCount, resources, toleration
 
 ## Knowledge Gaps
 - **11 isolated node(s):** `TF_HTTP_PASSWORD`, `TF_HTTP_USERNAME`, `TF_IN_AUTOMATION`, `TF_LOG`, `TF_LOG_PATH` (+6 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 747 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **79 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 746 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **71 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `API` connect `net/http.Request` to `WriteError`, `NewPublicRegistry`, `net/http.Handler`, `.listVCSRepositories`, `Webhook`, `Deps`, `.createVCS`, `.registryOrganization`, `registryStub`, `api/main.go`, `Link`?**
-  _High betweenness centrality (0.035) - this node is a cross-community bridge._
+- **Why does `API` connect `net/http.Request` to `WriteError`, `net/http.Handler`, `Webhook`, `Module`, `Deps`, `api/main.go`, `Link`?**
+  _High betweenness centrality (0.027) - this node is a cross-community bridge._
 - **What connects `TF_HTTP_PASSWORD`, `TF_HTTP_USERNAME`, `TF_IN_AUTOMATION` to the rest of the system?**
   _11 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `net/http.ResponseWriter` be split into smaller, more focused modules?**
-  _Cohesion score 0.05847076461769116 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.06576670128071997 - nodes in this community are weakly interconnected._
+- **Why does `Queries` connect `Queries` to `store.History`, `NewCipher`, `.QueryRow`, `collectionStub`, `stubStore`, `Module`, `Job`, `store.Querier`, `New`, `store.Action`, `rsql.Node`, `api/main.go`, `policyStub`, `PolicyEvaluation`, `Pat`, `FederatedClaim`, `.CreateAccess`, `github.com/jackc/pgx/v5/pgtype.Timestamptz`, `CliAuthSession`, `context.Context`, `store.ProjectAccess`, `store.Tag`, `stubQuerier`, `registryStub`, `.CreateWebhookEvent`, `RepoWebhook`, `store.Agent`, `store.Access`, `.CreateNotificationTrigger`, `TeamToken`, `Dispatcher`, `.CreateProjectAccess`, `store.Vc`, `seedWorkspaces`, `store.Team`, `Schedule`?**
+  _High betweenness centrality (0.020) - this node is a cross-community bridge._
 - **Should `WriteError` be split into smaller, more focused modules?**
-  _Cohesion score 0.04827586206896552 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.047070560493379286 - nodes in this community are weakly interconnected._
 - **Should `TFE API /remote/tfe/v2/` be split into smaller, more focused modules?**
   _Cohesion score 0.14761904761904762 - nodes in this community are weakly interconnected._
 - **Should `Resolver` be split into smaller, more focused modules?**
-  _Cohesion score 0.10114942528735632 - nodes in this community are weakly interconnected._
-- **Should `NewCipher` be split into smaller, more focused modules?**
-  _Cohesion score 0.07431693989071038 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.0907258064516129 - nodes in this community are weakly interconnected._
