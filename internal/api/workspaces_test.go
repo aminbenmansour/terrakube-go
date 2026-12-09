@@ -17,15 +17,18 @@ import (
 // pass while nothing moves.
 type workspaceStub struct {
 	store.Querier
-	orgs       []store.Organization
-	workspaces []store.Workspace
-	projects   []store.Project
-	sshKeys    []store.Ssh
-	agents     []store.Agent
-	vcs        []store.Vc
-	created    *store.CreateWorkspaceParams
-	updated    *store.UpdateWorkspaceParams
-	nameTaken  bool
+	orgs        []store.Organization
+	workspaces  []store.Workspace
+	projects    []store.Project
+	sshKeys     []store.Ssh
+	agents      []store.Agent
+	vcs         []store.Vc
+	created     *store.CreateWorkspaceParams
+	updated     *store.UpdateWorkspaceParams
+	nameTaken   bool
+	jobs        []store.Job
+	steps       []store.Step
+	softDeleted []string
 }
 
 func (s *workspaceStub) GetOrganization(_ context.Context, id string) (store.Organization, error) {
@@ -125,6 +128,45 @@ func newWorkspaceStub() *workspaceStub {
 			{ID: "70000000-0000-4000-8000-000000000031", OrganizationID: relOrgID},
 		},
 	}
+}
+
+func (s *workspaceStub) SoftDeleteWorkspace(_ context.Context, id string) error {
+	s.softDeleted = append(s.softDeleted, id)
+	return nil
+}
+
+func (s *workspaceStub) ListActiveJobsByWorkspace(_ context.Context, workspaceID string) ([]store.Job, error) {
+	var out []store.Job
+	for _, job := range s.jobs {
+		switch job.Status {
+		case "pending", "approved", "running", "queue", "waitingApproval":
+			if job.WorkspaceID == workspaceID {
+				out = append(out, job)
+			}
+		}
+	}
+	return out, nil
+}
+
+func (s *workspaceStub) UpdateJobStatus(_ context.Context, arg store.UpdateJobStatusParams) (store.Job, error) {
+	for i, job := range s.jobs {
+		if job.ID == arg.ID {
+			s.jobs[i].Status = arg.Status
+			return s.jobs[i], nil
+		}
+	}
+	return store.Job{}, pgx.ErrNoRows
+}
+
+func (s *workspaceStub) CancelOpenSteps(_ context.Context, jobID int64) error {
+	for i := range s.steps {
+		status := s.steps[i].Status
+		if s.steps[i].JobID == jobID && (status == nil || *status == "pending" || *status == "running") {
+			cancelled := "cancelled"
+			s.steps[i].Status = &cancelled
+		}
+	}
+	return nil
 }
 
 func (s *workspaceStub) GetSSHKey(_ context.Context, id string) (store.Ssh, error) {
@@ -523,5 +565,32 @@ func TestPatchWorkspaceAllowsAnIndividualGrantOutsideTheProject(t *testing.T) {
 	}
 	if s.updated == nil || !s.updated.ProjectRemoteState {
 		t.Fatalf("updated sharing = %+v, want project sharing on", s.updated)
+	}
+}
+
+func TestDeleteWorkspaceCancelsItsActiveRuns(t *testing.T) {
+	s := newWorkspaceStub()
+	pending := "pending"
+	s.jobs = []store.Job{
+		{ID: 10, WorkspaceID: relWorkspace, OrganizationID: relOrgID, Status: "running"},
+		{ID: 11, WorkspaceID: relWorkspace, OrganizationID: relOrgID, Status: "completed"},
+	}
+	s.steps = []store.Step{{ID: "step-1", JobID: 10, Status: &pending}}
+
+	rec := serveWorkspace(t, s, http.MethodDelete, "/organization/"+relOrgID+"/workspace/"+relWorkspace, "")
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204; body = %s", rec.Code, rec.Body.String())
+	}
+	if len(s.softDeleted) != 1 || s.softDeleted[0] != relWorkspace {
+		t.Fatalf("soft deleted = %v, want %s", s.softDeleted, relWorkspace)
+	}
+	if s.jobs[0].Status != "cancelled" {
+		t.Errorf("running job = %q, want cancelled", s.jobs[0].Status)
+	}
+	if s.jobs[1].Status != "completed" {
+		t.Errorf("finished job = %q, want untouched", s.jobs[1].Status)
+	}
+	if s.steps[0].Status == nil || *s.steps[0].Status != "cancelled" {
+		t.Errorf("step = %v, want cancelled", s.steps[0].Status)
 	}
 }
