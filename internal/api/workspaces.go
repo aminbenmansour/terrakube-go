@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -23,6 +24,7 @@ type workspaceAttrs struct {
 	ExecutionMode                   *string `json:"executionMode"`
 	AllowRemoteApply                *bool   `json:"allowRemoteApply"`
 	GlobalRemoteState               *bool   `json:"globalRemoteState"`
+	ProjectRemoteState              *bool   `json:"projectRemoteState"`
 	DefaultTemplate                 *string `json:"defaultTemplate"`
 	RestrictApplyToConfiguredBranch *bool   `json:"restrictApplyToConfiguredBranch"`
 	RequireApproveToApply           *bool   `json:"requireApproveToApply"`
@@ -351,6 +353,13 @@ func (a *API) createWorkspaceFromData(w http.ResponseWriter, r *http.Request, or
 		iacType = *attrs.IacType
 	}
 
+	globalRemoteState := boolValue(attrs.GlobalRemoteState, true)
+	projectRemoteState := boolValue(attrs.ProjectRemoteState, false)
+	if !a.validateStateSharing(w, r, globalRemoteState, projectRemoteState, projectRemoteState,
+		strPtr(projectID), splitSharedIDs(attrs.SharedIds)) {
+		return store.Workspace{}, false
+	}
+
 	ws, err := a.deps.Store.CreateWorkspace(r.Context(), store.CreateWorkspaceParams{
 		ID:                              uuid.NewString(),
 		Name:                            *attrs.Name,
@@ -364,7 +373,8 @@ func (a *API) createWorkspaceFromData(w http.ResponseWriter, r *http.Request, or
 		OrganizationID:                  orgID,
 		ProjectID:                       strPtr(projectID),
 		AllowRemoteApply:                boolValue(attrs.AllowRemoteApply, false),
-		GlobalRemoteState:               boolValue(attrs.GlobalRemoteState, true),
+		GlobalRemoteState:               globalRemoteState,
+		ProjectRemoteState:              projectRemoteState,
 		DefaultTemplate:                 attrs.DefaultTemplate,
 		RestrictApplyToConfiguredBranch: boolValue(attrs.RestrictApplyToConfiguredBranch, false),
 		RequireApproveToApply:           boolValue(attrs.RequireApproveToApply, false),
@@ -447,6 +457,7 @@ func (a *API) applyWorkspaceUpdate(w http.ResponseWriter, r *http.Request, ws st
 	params.ExecutionMode = pickString(data, "executionMode", attrs.ExecutionMode, ws.ExecutionMode)
 	params.AllowRemoteApply = pickBool(data, "allowRemoteApply", attrs.AllowRemoteApply, ws.AllowRemoteApply)
 	params.GlobalRemoteState = pickBool(data, "globalRemoteState", attrs.GlobalRemoteState, ws.GlobalRemoteState)
+	params.ProjectRemoteState = pickBool(data, "projectRemoteState", attrs.ProjectRemoteState, ws.ProjectRemoteState)
 	params.DefaultTemplate = pickString(data, "defaultTemplate", attrs.DefaultTemplate, ws.DefaultTemplate)
 	params.RestrictApplyToConfiguredBranch = pickBool(data, "restrictApplyToConfiguredBranch", attrs.RestrictApplyToConfiguredBranch, ws.RestrictApplyToConfiguredBranch)
 	params.RequireApproveToApply = pickBool(data, "requireApproveToApply", attrs.RequireApproveToApply, ws.RequireApproveToApply)
@@ -478,6 +489,12 @@ func (a *API) applyWorkspaceUpdate(w http.ResponseWriter, r *http.Request, ws st
 		return false
 	}
 
+	turnedOn := jsonapi.HasAttribute(data, "projectRemoteState") && params.ProjectRemoteState && !ws.ProjectRemoteState
+	if !a.validateStateSharing(w, r, params.GlobalRemoteState, params.ProjectRemoteState, turnedOn,
+		params.ProjectID, addedSharedIDs(ws.SharedIds, params.SharedIds)) {
+		return false
+	}
+
 	if _, err := a.deps.Store.UpdateWorkspace(r.Context(), params); err != nil {
 		if !a.writeStoreError(w, "update workspace", err) {
 			a.internalError(w, "update workspace", err)
@@ -502,6 +519,7 @@ func workspaceUpdateParams(ws store.Workspace, r *http.Request) store.UpdateWork
 		ExecutionMode:                   ws.ExecutionMode,
 		AllowRemoteApply:                ws.AllowRemoteApply,
 		GlobalRemoteState:               ws.GlobalRemoteState,
+		ProjectRemoteState:              ws.ProjectRemoteState,
 		DefaultTemplate:                 ws.DefaultTemplate,
 		RestrictApplyToConfiguredBranch: ws.RestrictApplyToConfiguredBranch,
 		RequireApproveToApply:           ws.RequireApproveToApply,
@@ -726,6 +744,7 @@ func workspaceResource(ws store.Workspace) jsonapi.Resource {
 			"deleted":                         ws.Deleted,
 			"allowRemoteApply":                ws.AllowRemoteApply,
 			"globalRemoteState":               ws.GlobalRemoteState,
+			"projectRemoteState":              ws.ProjectRemoteState,
 			"defaultTemplate":                 ws.DefaultTemplate,
 			"restrictApplyToConfiguredBranch": ws.RestrictApplyToConfiguredBranch,
 			"requireApproveToApply":           ws.RequireApproveToApply,
@@ -763,6 +782,61 @@ func pickBool(data *jsonapi.RequestData, name string, incoming *bool, existing b
 		return boolValue(incoming, existing)
 	}
 	return existing
+}
+
+// validateStateSharing mirrors upstream's WorkspaceManageHook checks: the two
+// sharing scopes are exclusive, turning project sharing on needs a project, and
+// a workspace already covered by the project cannot also be granted by id.
+func (a *API) validateStateSharing(w http.ResponseWriter, r *http.Request, global, project, turnedOn bool, projectID *string, added []string) bool {
+	if global && project {
+		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attribute", "Organization-wide and project-wide state sharing cannot both be enabled")
+		return false
+	}
+	if turnedOn && project && (projectID == nil || *projectID == "") {
+		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attribute", "Project-wide state sharing requires the workspace to belong to a project")
+		return false
+	}
+	if !project || projectID == nil || *projectID == "" {
+		return true
+	}
+	for _, id := range added {
+		consumer, err := a.deps.Store.GetWorkspace(r.Context(), id)
+		if err != nil {
+			continue
+		}
+		if consumer.ProjectID != nil && *consumer.ProjectID == *projectID {
+			jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attribute", "A workspace with project access cannot also be added individually")
+			return false
+		}
+	}
+	return true
+}
+
+func splitSharedIDs(value *string) []string {
+	if value == nil || *value == "" {
+		return nil
+	}
+	ids := make([]string, 0, strings.Count(*value, ",")+1)
+	for _, id := range strings.Split(*value, ",") {
+		if id = strings.TrimSpace(id); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+func addedSharedIDs(before, after *string) []string {
+	existing := make(map[string]bool)
+	for _, id := range splitSharedIDs(before) {
+		existing[strings.ToLower(id)] = true
+	}
+	var added []string
+	for _, id := range splitSharedIDs(after) {
+		if !existing[strings.ToLower(id)] {
+			added = append(added, id)
+		}
+	}
+	return added
 }
 
 // workspaceNameFree reports whether name is unused within the organization,
