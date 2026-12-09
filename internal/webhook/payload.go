@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
+	"unicode"
+	"unicode/utf16"
 )
 
 // Delivery is a provider webhook payload reduced to the fields a trigger
@@ -104,6 +106,41 @@ func nonEmptyPtr(actor string) *string {
 		return nil
 	}
 	return &actor
+}
+
+// runActor normalizes the provider actor stored as a run's creator, matching
+// upstream's AuditActorContext: control, format and separator characters are
+// stripped, the value is trimmed and capped at 128 UTF-16 units without
+// splitting a surrogate pair. An empty result keeps the column's own fallback
+// by returning nil (#3704).
+func runActor(actor string) *string {
+	clean := strings.Map(func(r rune) rune {
+		if unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp) {
+			return -1
+		}
+		return r
+	}, actor)
+	clean = strings.TrimSpace(clean)
+	var (
+		out   strings.Builder
+		units int
+	)
+	for _, r := range clean {
+		width := utf16.RuneLen(r)
+		if width < 0 {
+			width = 1
+		}
+		if units+width > 128 {
+			break
+		}
+		out.WriteRune(r)
+		units += width
+	}
+	clean = strings.TrimSpace(out.String())
+	if clean == "" {
+		return nil
+	}
+	return stringPtr(clean)
 }
 
 // viaFor uses upstream's JobVia values, which the UI matches case-insensitively.

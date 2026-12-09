@@ -220,6 +220,25 @@ func TestGitHubPushStartsRun(t *testing.T) {
 	}
 }
 
+func TestGitHubWebhookNormalizesTheRunCreator(t *testing.T) {
+	stub := newStubStore("GITHUB")
+	queue := &stubQueue{}
+	handler := New(Deps{Store: stub, Queue: queue})
+	body := strings.Replace(testPushBody, `"octocat"`, `"  octocat  "`, 1)
+
+	status := post(t, handler, body, map[string]string{
+		"X-GitHub-Event":      "push",
+		"X-GitHub-Delivery":   "delivery-2",
+		"X-Hub-Signature-256": githubSignature(testWSID, body),
+	})
+	if status != http.StatusOK {
+		t.Fatalf("status = %d", status)
+	}
+	if stub.job.CreatedBy == nil || *stub.job.CreatedBy != "octocat" {
+		t.Fatalf("created by = %v, want the trimmed actor", stub.job.CreatedBy)
+	}
+}
+
 func TestGitHubBadOrMissingSignatureIsRejected(t *testing.T) {
 	for name, headers := range map[string]map[string]string{
 		"missing": {"X-GitHub-Event": "push"},
