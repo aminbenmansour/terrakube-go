@@ -779,9 +779,11 @@ Each accepted delivery is stored in `repo_webhook_delivery` with the payload and
 headers, its status set to `DISPATCHED` (or `FAILED` with `last_error`), for
 debugging and retry. Unlike upstream, dispatch is synchronous and there is no
 retry poller, so a provider retry is a new delivery; the ledger is not exposed
-through JSON:API or GraphQL. Bitbucket and Azure DevOps shared hooks are a
-divergence: upstream registers shared hooks for GitHub and GitLab only. Azure
-DevOps subscriptions are recreated on every save because their event set
+through JSON:API or GraphQL. Bitbucket pushes with several changes start one run
+per changed branch or tag, as upstream #4064 does; v1 keeps its single-run
+behaviour and prefers a branch change. Azure DevOps shared hooks are a
+divergence: upstream registers shared hooks for GitHub, GitLab and Bitbucket.
+Azure DevOps subscriptions are recreated on every save because their event set
 cannot be changed in place, and their `httpHeaders` carries the shared secret.
 
 ### Terraform login — `/oauth`
