@@ -120,7 +120,7 @@ func (a *API) createWebhookRow(w http.ResponseWriter, r *http.Request, ws store.
 	webhook, err := a.deps.Store.CreateWebhook(r.Context(), store.CreateWebhookParams{
 		ID:          id,
 		WorkspaceID: ws.ID,
-		MigratedV2:  boolValue(attrs.MigratedV2, false),
+		MigratedV2:  boolValue(attrs.MigratedV2, false) || (a.deps.WebhookV1Disabled && sharedWebhookProvider(connection.Type)),
 	})
 	if err != nil {
 		if !a.writeStoreError(w, "create webhook", err) {
@@ -167,6 +167,11 @@ func (a *API) applyWebhookData(w http.ResponseWriter, r *http.Request, webhook s
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attributes", err.Error())
 		return store.Webhook{}, false
 	}
+	if a.deps.WebhookV1Disabled {
+		if ok := a.refuseV1WebhookSave(w, r, webhook, attrs.MigratedV2); !ok {
+			return store.Webhook{}, false
+		}
+	}
 	if attrs.MigratedV2 == nil || *attrs.MigratedV2 == webhook.MigratedV2 {
 		return webhook, true
 	}
@@ -184,6 +189,44 @@ func (a *API) applyWebhookData(w http.ResponseWriter, r *http.Request, webhook s
 		return store.Webhook{}, false
 	}
 	return updated, true
+}
+
+// refuseV1WebhookSave mirrors upstream's revert guard and its rejection of
+// unmigrated v1 saves while webhook v1 is disabled: an existing v1 webhook must
+// be migrated first, and a migrated one cannot be switched back.
+func (a *API) refuseV1WebhookSave(w http.ResponseWriter, r *http.Request, webhook store.Webhook, migrated *bool) bool {
+	ws, err := a.deps.Store.GetWorkspace(r.Context(), webhook.WorkspaceID)
+	if err != nil {
+		if !a.writeStoreError(w, "get workspace", err) {
+			a.internalError(w, "get workspace", err)
+		}
+		return false
+	}
+	connection, err := a.webhookConnection(r.Context(), ws)
+	if err != nil {
+		var providerErr *vcsprovider.Error
+		if errors.As(err, &providerErr) && providerErr.Status == http.StatusFailedDependency {
+			// No VCS connection: upstream's hook sees a null VCS type and does
+			// not treat the webhook as a shared-provider one.
+			return true
+		}
+		a.writeWebhookError(w, err)
+		return false
+	}
+	if !sharedWebhookProvider(connection.Type) {
+		return true
+	}
+	if migrated != nil && !*migrated && webhook.MigratedV2 {
+		jsonapi.WriteError(w, http.StatusBadRequest, "Bad Request",
+			"Webhook v1 is disabled; switching to webhook v1 is not allowed")
+		return false
+	}
+	if !webhook.MigratedV2 {
+		jsonapi.WriteError(w, http.StatusBadRequest, "Bad Request",
+			"Webhook v1 is disabled; migrate this webhook to the shared v2 webhook first")
+		return false
+	}
+	return true
 }
 
 func (a *API) deleteWebhook(w http.ResponseWriter, r *http.Request) {

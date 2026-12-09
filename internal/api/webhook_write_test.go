@@ -320,3 +320,53 @@ func TestWebhookEventTemplateOutsideOrganizationIsRejected(t *testing.T) {
 		t.Fatalf("stored events = %+v, provider calls = %d", stub.webhookEvents, hooks.calls)
 	}
 }
+
+func TestCreateWebhookForcesV2WhenV1Disabled(t *testing.T) {
+	stub := webhookWriteStub("https://api.github.com")
+	h := New(Deps{Store: stub, PublicURL: "https://terrakube.example.com", WebhookV1Disabled: true})
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost,
+		"/organization/"+vcsOrgID+"/workspace/"+vcsWSID+"/webhook",
+		strings.NewReader(`{"data":{"type":"webhook","id":"`+webhookID+`"}}`)))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create webhook = %d; body = %s", rec.Code, rec.Body.String())
+	}
+	if len(stub.webhooks) != 1 || !stub.webhooks[0].MigratedV2 {
+		t.Fatalf("webhook = %+v, want a forced v2 webhook", stub.webhooks)
+	}
+}
+
+func TestUpdateV1WebhookRejectedWhenV1Disabled(t *testing.T) {
+	stub := webhookWriteStub("https://api.github.com")
+	stub.webhooks = []store.Webhook{{ID: webhookID, WorkspaceID: vcsWSID}}
+	h := New(Deps{Store: stub, PublicURL: "https://terrakube.example.com", WebhookV1Disabled: true})
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPatch,
+		"/organization/"+vcsOrgID+"/workspace/"+vcsWSID+"/webhook/"+webhookID,
+		strings.NewReader(`{"data":{"type":"webhook","id":"`+webhookID+`","attributes":{}}}`)))
+	if rec.Code != http.StatusBadRequest ||
+		!strings.Contains(rec.Body.String(), "migrate this webhook to the shared v2 webhook first") {
+		t.Fatalf("update = %d; body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRevertingMigratedWebhookRejectedWhenV1Disabled(t *testing.T) {
+	stub := webhookWriteStub("https://api.github.com")
+	remote := "55"
+	stub.webhooks = []store.Webhook{{ID: webhookID, WorkspaceID: vcsWSID, MigratedV2: true, RemoteHookID: &remote}}
+	h := New(Deps{Store: stub, PublicURL: "https://terrakube.example.com", WebhookV1Disabled: true})
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPatch,
+		"/organization/"+vcsOrgID+"/workspace/"+vcsWSID+"/webhook/"+webhookID,
+		strings.NewReader(`{"data":{"type":"webhook","id":"`+webhookID+`","attributes":{"migratedV2":false}}}`)))
+	if rec.Code != http.StatusBadRequest ||
+		!strings.Contains(rec.Body.String(), "switching to webhook v1 is not allowed") {
+		t.Fatalf("revert = %d; body = %s", rec.Code, rec.Body.String())
+	}
+	if !stub.webhooks[0].MigratedV2 {
+		t.Fatal("revert changed the stored webhook")
+	}
+}

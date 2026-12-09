@@ -627,12 +627,34 @@ secret, and the provider id is stored on the `repo_webhook` row rather than the
 workspace's. The union of the migrated workspaces' triggers decides the
 subscription, and deleting the last migrated webhook removes the shared hook
 and its row. The registration is driven by the webhook save rather than a
-periodic sync job. Bitbucket Cloud registers the same shared hook
+periodic sync job. The result of the last sync is written to `syncError` on
+every migrated webhook of the repository, so the workspace settings can explain
+a failed registration; a nil result clears it. Bitbucket Cloud registers the
+same shared hook
 (`POST|PUT {apiUrl}/repositories/{owner}/{repo}/hooks` with the per-repository
 secret in the body) and Azure DevOps its shared service-hook subscriptions;
 Bitbucket Server connections answer `422` instead. A failed provider update on
 an existing webhook keeps the saved trigger rows rather than rolling back
 (upstream runs the whole save in one transaction).
+
+Webhook v1 is disabled by default, as upstream 2.35 does:
+`TERRAKUBE_WEBHOOK_V1_DISABLED=false` keeps it. While disabled,
+`POST /webhook/v1/:id` answers `404`, a webhook created for a shared provider
+(GitHub, GitLab, Bitbucket, Azure DevOps) is stored with `migratedV2=true` even
+when the request omits it, an update of an unmigrated v1 webhook answers `400`
+`Webhook v1 is disabled; migrate this webhook to the shared v2 webhook first`,
+and switching a migrated webhook back (`migratedV2` true to false) answers `400`
+`Webhook v1 is disabled; switching to webhook v1 is not allowed`.
+
+At startup, while v1 is disabled and
+`TERRAKUBE_WEBHOOK_V1_MIGRATION_ON_STARTUP=true` (the default), remaining v1
+webhooks on those providers are migrated in the background: every webhook of a
+repository is marked migrated (with `syncError` set to
+`Pending shared repository webhook sync.`), one shared hook is synced per
+repository, and the legacy per-workspace hook is deleted once the provider
+confirms (a `404` counts as gone). A failed sync or delete is recorded on the
+webhook and retried on the next startup. Workspaces without a VCS connection or
+source URL are skipped.
 
 ### Webhook receiver — `/webhook/v1`
 
@@ -641,10 +663,12 @@ Source: `plugin/vcs/controller/WebHookController.java`, `WebhookService.java`,
 GitHub/GitLab/Bitbucket/Azure DevOps webhook services in 2.34.3.
 
 `POST /webhook/v1/:webhookId` is public and is the callback registered for the
-per-workspace hook. The caller is authenticated by the provider signature over
-the raw body, using `base64(workspace id)` as the secret (the value `#147`
-registers): GitHub sends `X-Hub-Signature-256: sha256=<hex HMAC-SHA256>`;
-GitLab sends `X-Gitlab-Token: <secret>`; Bitbucket sends
+per-workspace hook. While `TERRAKUBE_WEBHOOK_V1_DISABLED` is set (the default)
+the route answers `404` and the body is not read. The caller is authenticated
+by the provider signature over the raw body, using `base64(workspace id)` as
+the secret (the value `#147` registers): GitHub sends
+`X-Hub-Signature-256: sha256=<hex HMAC-SHA256>`; GitLab sends
+`X-Gitlab-Token: <secret>`; Bitbucket sends
 `X-Hub-Signature: sha256=<hex HMAC-SHA256>`. Azure DevOps sends
 `X-Terrakube-Token: <secret>`, because its service hooks cannot sign. A missing
 or wrong signature is `401` and creates nothing.

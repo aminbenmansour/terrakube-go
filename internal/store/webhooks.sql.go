@@ -199,6 +199,91 @@ func (q *Queries) GetWebhookEvent(ctx context.Context, id string) (WebhookEvent,
 	return i, err
 }
 
+const listMigratedWebhooksNeedingRetry = `-- name: ListMigratedWebhooksNeedingRetry :many
+SELECT w.id, w.workspace_id, w.remote_hook_id, w.migrated_v2, w.sync_error, w.created_date, w.updated_date, w.created_by, w.updated_by
+FROM webhook w
+JOIN workspace ws ON ws.id = w.workspace_id AND ws.deleted = false
+JOIN vcs v ON v.id = ws.vcs_id
+WHERE w.migrated_v2 = true
+  AND (w.sync_error IS NOT NULL OR (w.remote_hook_id IS NOT NULL AND w.remote_hook_id <> ''))
+  AND v.vcs_type IN ('GITHUB', 'GITLAB', 'AZURE_DEVOPS', 'AZURE_SP_MI', 'BITBUCKET')
+ORDER BY w.id
+`
+
+// Migrated webhooks whose shared sync failed or whose legacy v1 hook was not
+// confirmed deleted.
+func (q *Queries) ListMigratedWebhooksNeedingRetry(ctx context.Context) ([]Webhook, error) {
+	rows, err := q.db.Query(ctx, listMigratedWebhooksNeedingRetry)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Webhook{}
+	for rows.Next() {
+		var i Webhook
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.RemoteHookID,
+			&i.MigratedV2,
+			&i.SyncError,
+			&i.CreatedDate,
+			&i.UpdatedDate,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnmigratedV1Webhooks = `-- name: ListUnmigratedV1Webhooks :many
+SELECT w.id, w.workspace_id, w.remote_hook_id, w.migrated_v2, w.sync_error, w.created_date, w.updated_date, w.created_by, w.updated_by
+FROM webhook w
+JOIN workspace ws ON ws.id = w.workspace_id AND ws.deleted = false
+JOIN vcs v ON v.id = ws.vcs_id
+WHERE w.migrated_v2 = false
+  AND v.vcs_type IN ('GITHUB', 'GITLAB', 'AZURE_DEVOPS', 'AZURE_SP_MI', 'BITBUCKET')
+ORDER BY w.id
+`
+
+// Startup migration candidates: v1 webhooks on live workspaces whose provider
+// takes part in the shared v2 hook.
+func (q *Queries) ListUnmigratedV1Webhooks(ctx context.Context) ([]Webhook, error) {
+	rows, err := q.db.Query(ctx, listUnmigratedV1Webhooks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Webhook{}
+	for rows.Next() {
+		var i Webhook
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.RemoteHookID,
+			&i.MigratedV2,
+			&i.SyncError,
+			&i.CreatedDate,
+			&i.UpdatedDate,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWebhookEvents = `-- name: ListWebhookEvents :many
 SELECT id, webhook_id, branch, path, path_type, event, template_id, priority, pr_workflow_enabled, pr_apply_enabled, created_date, updated_date, created_by, updated_by FROM webhook_event WHERE webhook_id = $1 ORDER BY priority, created_date, id
 `

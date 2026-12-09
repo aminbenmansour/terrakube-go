@@ -39,6 +39,8 @@ var allKeys = []string{
 	"TERRAKUBE_ENCRYPTION_KEYS",
 	"TERRAKUBE_ENCRYPTION_ACTIVE_KEY",
 	"TERRAKUBE_RUN_TRIGGER_DISPATCH_ENABLED",
+	"TERRAKUBE_WEBHOOK_V1_DISABLED",
+	"TERRAKUBE_WEBHOOK_V1_MIGRATION_ON_STARTUP",
 }
 
 func clearEnv(t *testing.T) {
@@ -96,6 +98,10 @@ func TestLoadDefaults(t *testing.T) {
 	if !cfg.RunTriggerDispatch {
 		t.Error("RunTriggerDispatch = false by default, want true")
 	}
+	if !cfg.WebhookV1Disabled || !cfg.WebhookV1MigrationOnStartup {
+		t.Errorf("webhook v1 settings = %v/%v, want disabled with startup migration",
+			cfg.WebhookV1Disabled, cfg.WebhookV1MigrationOnStartup)
+	}
 	if cfg.PATSecret != "" || cfg.AdminGroup != "TERRAKUBE_ADMIN" {
 		t.Errorf("PAT settings = %q/%q, want empty/TERRAKUBE_ADMIN", cfg.PATSecret, cfg.AdminGroup)
 	}
@@ -125,6 +131,8 @@ func TestLoadOverrides(t *testing.T) {
 	t.Setenv("TERRAKUBE_TERRAFORM_LOGIN_MAX_DAYS", "90")
 	t.Setenv("TERRAKUBE_VCS_ALLOW_LOCAL", "true")
 	t.Setenv("TERRAKUBE_RUN_TRIGGER_DISPATCH_ENABLED", "false")
+	t.Setenv("TERRAKUBE_WEBHOOK_V1_DISABLED", "false")
+	t.Setenv("TERRAKUBE_WEBHOOK_V1_MIGRATION_ON_STARTUP", "false")
 
 	cfg, err := Load()
 	if err != nil {
@@ -166,6 +174,9 @@ func TestLoadOverrides(t *testing.T) {
 	}
 	if cfg.RunTriggerDispatch {
 		t.Error("RunTriggerDispatch = true, want false")
+	}
+	if cfg.WebhookV1Disabled || cfg.WebhookV1MigrationOnStartup {
+		t.Errorf("webhook v1 settings = %v/%v, want both disabled", cfg.WebhookV1Disabled, cfg.WebhookV1MigrationOnStartup)
 	}
 }
 

@@ -187,18 +187,20 @@ func run() error {
 		Metrics:      metrics,
 		MetricsToken: cfg.MetricsToken,
 	})
-	handler.Mount(api.MountPrefix, api.New(api.Deps{
-		Store:         querier,
-		Lists:         base,
-		Logger:        logger,
-		PublicURL:     cfg.PublicURL,
-		AuthToken:     cfg.AuthToken,
-		Verifiers:     verifiers,
-		PATs:          pats,
-		AdminGroup:    cfg.AdminGroup,
-		CORSOrigins:   cfg.CORSOrigins,
-		VCSAllowLocal: cfg.VCSAllowLocal,
-	}))
+	apiDeps := api.Deps{
+		Store:             querier,
+		Lists:             base,
+		Logger:            logger,
+		PublicURL:         cfg.PublicURL,
+		AuthToken:         cfg.AuthToken,
+		Verifiers:         verifiers,
+		PATs:              pats,
+		AdminGroup:        cfg.AdminGroup,
+		CORSOrigins:       cfg.CORSOrigins,
+		VCSAllowLocal:     cfg.VCSAllowLocal,
+		WebhookV1Disabled: cfg.WebhookV1Disabled,
+	}
+	handler.Mount(api.MountPrefix, api.New(apiDeps))
 	handler.Mount("/pat/v1", api.NewPAT(api.Deps{
 		Logger:    logger,
 		AuthToken: cfg.AuthToken,
@@ -221,12 +223,14 @@ func run() error {
 		Verifiers:   verifiers,
 		CORSOrigins: cfg.CORSOrigins,
 	}))
-	handler.Mount("/webhook/v1", webhook.New(webhook.Deps{
-		Store:         querier,
-		Queue:         q,
-		Logger:        logger,
-		VCSAllowLocal: cfg.VCSAllowLocal,
-	}))
+	if !cfg.WebhookV1Disabled {
+		handler.Mount("/webhook/v1", webhook.New(webhook.Deps{
+			Store:         querier,
+			Queue:         q,
+			Logger:        logger,
+			VCSAllowLocal: cfg.VCSAllowLocal,
+		}))
+	}
 	handler.Mount("/webhook/v2", webhook.NewShared(webhook.Deps{
 		Store:         querier,
 		Queue:         q,
@@ -399,6 +403,11 @@ func run() error {
 		refresher := registry.NewRefresher(querier, logger)
 		refresher.Interval = cfg.ModuleRefreshInterval
 		go refresher.Run(ctx)
+	}
+	// Upstream migrates the remaining v1 webhooks to the shared v2 hook in a
+	// startup Quartz job; a failed or slow provider call must not delay serving.
+	if cfg.WebhookV1Disabled && cfg.WebhookV1MigrationOnStartup {
+		go api.MigrateWebhooksV1ToV2(ctx, apiDeps)
 	}
 	startScheduler(ctx, logger, pool, querier, q, storeBackend, tfstate.NewLayout(cfg.Storage.Type), cfg.RunTriggerDispatch)
 

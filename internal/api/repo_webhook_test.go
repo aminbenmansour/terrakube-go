@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/aminbenmansour/terrakube-go/internal/store"
+	vcsprovider "github.com/aminbenmansour/terrakube-go/internal/vcs"
 )
 
 func (s *stubQuerier) GetRepoWebhookByURL(_ context.Context, url string) (store.RepoWebhook, error) {
@@ -140,4 +141,12 @@ func TestDeletingTheLastMigratedWebhookRemovesTheSharedHook(t *testing.T) {
 
 func baseWebhookPath() string {
 	return "/organization/" + vcsOrgID + "/workspace/" + vcsWSID + "/webhook/" + webhookID
+}
+
+func TestDescribeWebhookSyncError(t *testing.T) {
+	// The provider's own message can echo secrets, so only a fixed message is used.
+	got := describeWebhookSyncError(&vcsprovider.Error{Status: http.StatusForbidden, Message: "token abc123"})
+	if strings.Contains(got, "abc123") {
+		t.Fatalf("message leaks the provider response: %q", got)
+	}
 }
