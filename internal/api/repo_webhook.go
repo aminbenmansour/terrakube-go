@@ -3,6 +3,9 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
+	"net/http"
 	"strings"
 
 	"github.com/google/uuid"
@@ -14,8 +17,9 @@ import (
 )
 
 // syncSharedWebhook registers the single provider hook shared by every migrated
-// workspace on the same repository (upstream 2.31). The workspace row keeps
-// migrated_v2 set and no remote id of its own.
+// workspace on the same repository (upstream 2.31) and records the result on
+// the migrated webhooks, as upstream's RepoWebhookSyncStatus does. The
+// workspace row keeps migrated_v2 set and no remote id of its own.
 func (a *API) syncSharedWebhook(ctx context.Context, webhook store.Webhook) (store.Webhook, error) {
 	ws, err := a.deps.Store.GetWorkspace(ctx, webhook.WorkspaceID)
 	if err != nil {
@@ -25,6 +29,14 @@ func (a *API) syncSharedWebhook(ctx context.Context, webhook store.Webhook) (sto
 	if repositoryURL == "" {
 		return webhook, nil
 	}
+	updated, err := a.registerSharedWebhook(ctx, ws, repositoryURL, webhook)
+	a.recordWebhookSyncStatus(ctx, repositoryURL, err)
+	return updated, err
+}
+
+// registerSharedWebhook creates or updates the provider hook shared by the
+// migrated workspaces on one repository.
+func (a *API) registerSharedWebhook(ctx context.Context, ws store.Workspace, repositoryURL string, webhook store.Webhook) (store.Webhook, error) {
 	connection, err := a.webhookConnection(ctx, ws)
 	if err != nil {
 		return store.Webhook{}, err
@@ -156,4 +168,77 @@ func (a *API) repoURLForWebhook(ctx context.Context, webhook store.Webhook) stri
 		return ""
 	}
 	return webhookpkg.NormalizeRepository(strValue(ws.Source))
+}
+
+// sharedWebhookProvider reports whether the provider takes part in the shared
+// repository-level hook, as upstream's WebhookManageHook.isSharedWebhookProvider
+// does. A workspace without a VCS connection is not a shared-provider one.
+func sharedWebhookProvider(vcsType string) bool {
+	switch vcsType {
+	case vcsprovider.TypeGitHub, vcsprovider.TypeGitLab, vcsprovider.TypeBitbucket,
+		vcsprovider.TypeAzureDevOps, "AZURE_SP_MI":
+		return true
+	}
+	return false
+}
+
+// recordWebhookSyncStatus mirrors upstream's RepoWebhookSyncStatus: the result
+// of the last shared-hook sync lands on every migrated webhook of the
+// repository, because the sync runs after the save and nothing else would tell
+// the person who saved it. A nil error clears the message.
+func (a *API) recordWebhookSyncStatus(ctx context.Context, repositoryURL string, syncErr error) {
+	message := ""
+	if syncErr != nil {
+		message = describeWebhookSyncError(syncErr)
+	}
+	workspaces, err := a.deps.Store.ListWorkspacesWithMigratedWebhook(ctx)
+	if err != nil {
+		return
+	}
+	for _, workspace := range workspaces {
+		if webhookpkg.NormalizeRepository(strValue(workspace.Source)) != repositoryURL {
+			continue
+		}
+		hook, err := a.deps.Store.GetWebhookByWorkspace(ctx, workspace.ID)
+		if err != nil {
+			continue
+		}
+		if hook.SyncError != nil && *hook.SyncError == message {
+			continue
+		}
+		if hook.SyncError == nil && message == "" {
+			continue
+		}
+		var syncError *string
+		if message != "" {
+			syncError = &message
+		}
+		_, _ = a.deps.Store.UpdateWebhook(ctx, store.UpdateWebhookParams{
+			ID: hook.ID, RemoteHookID: hook.RemoteHookID, MigratedV2: hook.MigratedV2, SyncError: syncError,
+		})
+	}
+}
+
+// describeWebhookSyncError turns a sync failure into a message a person can act
+// on. It never carries the provider's response, which can echo secrets.
+func describeWebhookSyncError(err error) string {
+	var providerErr *vcsprovider.Error
+	if errors.As(err, &providerErr) {
+		switch providerErr.Status {
+		case http.StatusUnauthorized, http.StatusForbidden:
+			return "The VCS connection does not have permission to create or update the webhook on this repository. " +
+				"Check that it is allowed to manage webhooks."
+		case http.StatusNotFound:
+			return "The webhook could not be created or updated: the repository was not found, or the VCS connection " +
+				"cannot access it. Check the repository URL and the permissions of the VCS connection."
+		}
+		if providerErr.Status >= 400 {
+			return fmt.Sprintf("The VCS provider refused the webhook update (HTTP %d).", providerErr.Status)
+		}
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return "The VCS provider could not be reached to update the webhook. It will be tried again on the next change."
+	}
+	return "The webhook could not be synced. See the Terrakube API log for details."
 }
