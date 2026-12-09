@@ -22,10 +22,31 @@ RETURNING *;
 -- name: DeleteWebhook :exec
 DELETE FROM webhook WHERE id = $1;
 
--- name: ListWebhookEvents :many
-SELECT * FROM webhook_event WHERE webhook_id = $1 ORDER BY priority, created_date, id;
+-- name: ListUnmigratedV1Webhooks :many
+-- Startup migration candidates: v1 webhooks on live workspaces whose provider
+-- takes part in the shared v2 hook.
+SELECT w.*
+FROM webhook w
+JOIN workspace ws ON ws.id = w.workspace_id AND ws.deleted = false
+JOIN vcs v ON v.id = ws.vcs_id
+WHERE w.migrated_v2 = false
+  AND v.vcs_type IN ('GITHUB', 'GITLAB', 'AZURE_DEVOPS', 'AZURE_SP_MI', 'BITBUCKET')
+ORDER BY w.id;
 
--- name: GetWebhookEvent :one
+-- name: ListMigratedWebhooksNeedingRetry :many
+-- Migrated webhooks whose shared sync failed or whose legacy v1 hook was not
+-- confirmed deleted.
+SELECT w.*
+FROM webhook w
+JOIN workspace ws ON ws.id = w.workspace_id AND ws.deleted = false
+JOIN vcs v ON v.id = ws.vcs_id
+WHERE w.migrated_v2 = true
+  AND (w.sync_error IS NOT NULL OR (w.remote_hook_id IS NOT NULL AND w.remote_hook_id <> ''))
+  AND v.vcs_type IN ('GITHUB', 'GITLAB', 'AZURE_DEVOPS', 'AZURE_SP_MI', 'BITBUCKET')
+ORDER BY w.id;
+
+-- name: ListWebhookEvents :many
+SELECT * FROM webhook_event WHERE webhook_id = $1 ORDER BY priority, created_date, id;-- name: GetWebhookEvent :one
 SELECT * FROM webhook_event WHERE id = $1;
 
 -- name: CreateWebhookEvent :one
