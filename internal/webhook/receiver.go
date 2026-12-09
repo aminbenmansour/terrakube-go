@@ -299,6 +299,10 @@ func (r *Receiver) dispatch(ctx context.Context, workspace store.Workspace, prov
 		}
 		applyTrigger := trigger
 		applyTrigger.TemplateID = strings.TrimSpace(*workspace.DefaultTemplate)
+		if refusal := r.prApplyRefusal(ctx, workspace, provider, connection, delivery); refusal != "" {
+			r.postPRNotice(ctx, connection, workspace, delivery, refusal)
+			return false, nil
+		}
 		delivery.AutoApply = true
 		delivery.PrApplyEnabled = false
 		// Upstream locks before creating the run; the result dispatcher clears
@@ -314,6 +318,69 @@ func (r *Receiver) dispatch(ctx context.Context, workspace store.Workspace, prov
 	default:
 		return false, nil
 	}
+}
+
+// prApplyRefusal decides whether the author of a "terrakube apply" comment may
+// apply. The job that comment creates auto-approves, so it skips the template's
+// approval step and its team: the author is checked against the repository.
+// GitHub and Bitbucket Cloud need write access or more, GitLab the Developer
+// role or more. When the provider cannot be asked the apply is refused.
+// Azure DevOps has no check yet, so its comments keep working and are logged.
+func (r *Receiver) prApplyRefusal(ctx context.Context, workspace store.Workspace, provider string, connection vcsprovider.Connection, delivery Delivery) string {
+	switch provider {
+	case vcsprovider.TypeGitHub, vcsprovider.TypeGitLab, vcsprovider.TypeBitbucket:
+	default:
+		r.deps.Logger.Warn("PR apply comment is not checked: no permission check for this VCS",
+			"workspace_id", workspace.ID, "vcs", provider)
+		return ""
+	}
+
+	who := inlineCode(delivery.Actor)
+	requirement := "write access to the repository"
+	if provider == vcsprovider.TypeGitLab {
+		requirement = "the Developer role or higher in the project"
+	}
+	permission, err := vcsprovider.Permission(ctx, connection, strValue(workspace.Source), delivery.Actor, delivery.CommentAuthorID)
+	if err != nil {
+		r.deps.Logger.Warn("could not check the PR apply comment author",
+			"workspace_id", workspace.ID, "author", singleLineName(delivery.Actor), "error", err)
+		return "Could not check whether " + who + " may apply from a comment, so the apply was not started. " +
+			"If this was a temporary error, comment again; otherwise apply this plan from the Terrakube UI."
+	}
+	if permission != "admin" && permission != "write" {
+		r.deps.Logger.Info("refusing PR apply comment",
+			"workspace_id", workspace.ID, "author", singleLineName(delivery.Actor), "permission", permission)
+		return who + " cannot apply from a comment: it needs " + requirement +
+			". Apply this plan from the Terrakube UI, or ask someone who has it."
+	}
+	return ""
+}
+
+// inlineCode is the author as an inline code span in the notice posted on the
+// pull request.
+func inlineCode(author string) string {
+	return "`" + singleLineName(author) + "`"
+}
+
+// singleLineName strips backticks and line breaks from a provider display name,
+// which is free text: cleaned, it cannot close the code span and add markdown to
+// a comment Terrakube posts, nor start a new line in the log.
+func singleLineName(author string) string {
+	cleaned := strings.Map(func(r rune) rune {
+		switch r {
+		case '`', '\n', '\r':
+			return -1
+		}
+		if r < 0x20 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, author)
+	cleaned = strings.TrimSpace(cleaned)
+	if cleaned == "" {
+		return "unknown user"
+	}
+	return cleaned
 }
 
 // postPRNotice tells the pull request why a command was not run. A failed

@@ -14,8 +14,10 @@ import (
 
 // commentServer fakes the two GitHub endpoints a comment command needs.
 type commentServer struct {
-	mu       sync.Mutex
-	comments []string
+	mu               sync.Mutex
+	comments         []string
+	permission       string
+	permissionStatus int
 }
 
 func newCommentServer(t *testing.T) (*commentServer, *httptest.Server) {
@@ -27,6 +29,16 @@ func newCommentServer(t *testing.T) (*commentServer, *httptest.Server) {
 			_, _ = io.WriteString(w, `[{"filename":"main.tf"}]`)
 		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/pulls/"):
 			_, _ = io.WriteString(w, `{"head":{"ref":"feature","sha":"sha-feature"},"base":{"ref":"main"}}`)
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/permission"):
+			if fake.permissionStatus != 0 {
+				w.WriteHeader(fake.permissionStatus)
+				return
+			}
+			permission := fake.permission
+			if permission == "" {
+				permission = "write"
+			}
+			_, _ = io.WriteString(w, `{"permission":"`+permission+`"}`)
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/comments"):
 			body, _ := io.ReadAll(r.Body)
 			fake.mu.Lock()
@@ -282,5 +294,52 @@ func TestPullRequestPathFilterReadsFilesFromTheAPI(t *testing.T) {
 		"X-Gitlab-Token": base64.StdEncoding.EncodeToString([]byte(testWSID)),
 	}); status != http.StatusOK || len(queue.queued) != 0 {
 		t.Fatalf("unmatched status = %d, queued = %v", status, queue.queued)
+	}
+}
+
+func TestGitHubApplyCommentByAReaderIsRefused(t *testing.T) {
+	fake, server := newCommentServer(t)
+	fake.permission = "read"
+	stub := newStubStore("GITHUB")
+	stub.apiURL = server.URL
+	stub.events = []store.WebhookEvent{prTrigger(true, true)}
+	stub.workspace.DefaultTemplate = stringPtr(testTplID)
+	queue := &stubQueue{}
+	body := strings.Replace(githubCommentBody, "terrakube plan", "terrakube apply", 1)
+
+	if status := postGitHubComment(t, stub, queue, body); status != http.StatusOK {
+		t.Fatalf("status = %d", status)
+	}
+	if len(queue.queued) != 0 || stub.lock != nil {
+		t.Errorf("queued = %v, lock = %+v, want no run and no lock", queue.queued, stub.lock)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.comments) != 1 || !strings.Contains(fake.comments[0], "cannot apply from a comment") ||
+		!strings.Contains(fake.comments[0], "`alice`") {
+		t.Errorf("comments = %v, want a refusal notice naming alice", fake.comments)
+	}
+}
+
+func TestGitHubApplyCommentIsRefusedWhenThePermissionCannotBeRead(t *testing.T) {
+	fake, server := newCommentServer(t)
+	fake.permissionStatus = http.StatusInternalServerError
+	stub := newStubStore("GITHUB")
+	stub.apiURL = server.URL
+	stub.events = []store.WebhookEvent{prTrigger(true, true)}
+	stub.workspace.DefaultTemplate = stringPtr(testTplID)
+	queue := &stubQueue{}
+	body := strings.Replace(githubCommentBody, "terrakube plan", "terrakube apply", 1)
+
+	if status := postGitHubComment(t, stub, queue, body); status != http.StatusOK {
+		t.Fatalf("status = %d", status)
+	}
+	if len(queue.queued) != 0 || stub.lock != nil {
+		t.Errorf("queued = %v, lock = %+v, want no run and no lock", queue.queued, stub.lock)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.comments) != 1 || !strings.Contains(fake.comments[0], "Could not check") {
+		t.Errorf("comments = %v, want a cannot-check notice", fake.comments)
 	}
 }

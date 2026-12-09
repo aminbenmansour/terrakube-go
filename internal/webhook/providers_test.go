@@ -164,3 +164,90 @@ func TestSharedAzurePushStartsRun(t *testing.T) {
 		t.Fatalf("via = %q", stub.job.Via)
 	}
 }
+
+const bitbucketApplyCommentBody = `{"repository":{"full_name":"acme/infra",` +
+	`"links":{"html":{"href":"https://bitbucket.org/acme/infra"}}},` +
+	`"pullrequest":{"id":42,"source":{"branch":{"name":"feature"},"commit":{"hash":"def456"}},` +
+	`"destination":{"branch":{"name":"main"}}},` +
+	`"comment":{"id":1,"content":{"raw":"terrakube apply"},` +
+	`"user":{"display_name":"Alice","uuid":"{11111111-2222-3333-4444-555555555555}"}}}`
+
+func TestBitbucketApplyCommentChecksTheAuthorPermission(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		permission string
+		wantRun    bool
+	}{
+		{name: "write", permission: "write", wantRun: true},
+		{name: "read", permission: "read", wantRun: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case strings.Contains(r.URL.Path, "/permissions/repositories/"):
+					if got := r.URL.Query().Get("q"); !strings.Contains(got, "{11111111-2222-3333-4444-555555555555}") {
+						t.Errorf("permission query = %q, want the author uuid", got)
+					}
+					_, _ = io.WriteString(w, `{"values":[{"user":{"uuid":"{11111111-2222-3333-4444-555555555555}"},`+
+						`"permission":"`+tc.permission+`"}]}`)
+				case strings.HasSuffix(r.URL.Path, "/pullrequests/42"):
+					_, _ = io.WriteString(w, `{"source":{"branch":{"name":"feature"},"commit":{"hash":"def456"}},`+
+						`"destination":{"branch":{"name":"main"}},"links":{"diff":{"href":""}}}`)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			t.Cleanup(server.Close)
+
+			stub := newStubStore("BITBUCKET")
+			stub.apiURL = server.URL
+			stub.events = []store.WebhookEvent{prTrigger(true, true)}
+			stub.workspace.DefaultTemplate = stringPtr(testTplID)
+			queue := &stubQueue{}
+			handler := New(Deps{Store: stub, Queue: queue, VCSAllowLocal: true})
+
+			status := post(t, handler, bitbucketApplyCommentBody, map[string]string{
+				"X-Event-Key":     "pullrequest:comment_created",
+				"X-Hub-Signature": githubSignature(testWSID, bitbucketApplyCommentBody),
+			})
+			if status != http.StatusOK {
+				t.Fatalf("status = %d", status)
+			}
+			if got := len(queue.queued) == 1; got != tc.wantRun {
+				t.Fatalf("queued = %v, want run = %v", queue.queued, tc.wantRun)
+			}
+			if !tc.wantRun && stub.lock != nil {
+				t.Errorf("lock = %+v, want none", stub.lock)
+			}
+		})
+	}
+}
+
+func TestBitbucketApplyCommentWithoutAUserUUIDIsRefused(t *testing.T) {
+	body := strings.Replace(bitbucketApplyCommentBody,
+		`,"uuid":"{11111111-2222-3333-4444-555555555555}"`, "", 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/pullrequests/42") {
+			_, _ = io.WriteString(w, `{"source":{"branch":{"name":"feature"},"commit":{"hash":"def456"}},`+
+				`"destination":{"branch":{"name":"main"}},"links":{"diff":{"href":""}}}`)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(server.Close)
+
+	stub := newStubStore("BITBUCKET")
+	stub.apiURL = server.URL
+	stub.events = []store.WebhookEvent{prTrigger(true, true)}
+	stub.workspace.DefaultTemplate = stringPtr(testTplID)
+	queue := &stubQueue{}
+	handler := New(Deps{Store: stub, Queue: queue, VCSAllowLocal: true})
+
+	status := post(t, handler, body, map[string]string{
+		"X-Event-Key":     "pullrequest:comment_created",
+		"X-Hub-Signature": githubSignature(testWSID, body),
+	})
+	if status != http.StatusOK || len(queue.queued) != 0 {
+		t.Fatalf("status = %d, queued = %v, want no run", status, queue.queued)
+	}
+}

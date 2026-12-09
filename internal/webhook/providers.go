@@ -184,7 +184,8 @@ type gitlabPayload struct {
 		} `json:"last_commit"`
 	} `json:"merge_request"`
 	User *struct {
-		Username string `json:"username"`
+		Username string      `json:"username"`
+		ID       json.Number `json:"id"`
 	} `json:"user"`
 }
 
@@ -255,6 +256,9 @@ func parseGitLab(body []byte) (delivery Delivery, handled bool) {
 		if payload.User != nil && payload.User.Username != "" {
 			delivery.Actor = payload.User.Username
 		}
+		if payload.User != nil {
+			delivery.CommentAuthorID = payload.User.ID.String()
+		}
 		return delivery, true
 	case "release":
 		if payload.Action != "" && payload.Action != "create" {
@@ -316,6 +320,7 @@ type bitbucketPayload struct {
 		} `json:"content"`
 		User struct {
 			DisplayName string `json:"display_name"`
+			UUID        string `json:"uuid"`
 		} `json:"user"`
 	} `json:"comment"`
 	Repository struct {
@@ -414,6 +419,7 @@ func parseBitbucket(event string, body []byte) (delivery Delivery, handled bool)
 		if payload.Comment.User.DisplayName != "" {
 			delivery.Actor = payload.Comment.User.DisplayName
 		}
+		delivery.CommentAuthorID = payload.Comment.User.UUID
 		return delivery, true
 	default:
 		return Delivery{}, false
