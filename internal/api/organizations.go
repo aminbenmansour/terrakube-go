@@ -1,9 +1,11 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/aminbenmansour/terrakube-go/internal/auth"
 	"github.com/aminbenmansour/terrakube-go/internal/jsonapi"
@@ -12,11 +14,12 @@ import (
 )
 
 type organizationAttrs struct {
-	Name          *string `json:"name"`
-	Description   *string `json:"description"`
-	Disabled      *bool   `json:"disabled"`
-	ExecutionMode *string `json:"executionMode"`
-	Icon          *string `json:"icon"`
+	Name             *string `json:"name"`
+	Description      *string `json:"description"`
+	Disabled         *bool   `json:"disabled"`
+	ExecutionMode    *string `json:"executionMode"`
+	Icon             *string `json:"icon"`
+	DefaultProjectID *string `json:"default_project_id"`
 }
 
 func (a *API) listOrganizations(w http.ResponseWriter, r *http.Request) {
@@ -211,20 +214,60 @@ func (a *API) updateOrganization(w http.ResponseWriter, r *http.Request) {
 	if jsonapi.HasAttribute(data, "icon") {
 		icon = attrs.Icon
 	}
+	defaultProjectID := org.DefaultProjectID
+	if jsonapi.HasAttribute(data, "default_project_id") {
+		if attrs.DefaultProjectID == nil || *attrs.DefaultProjectID == "" {
+			defaultProjectID = nil
+		} else {
+			if _, err := uuid.Parse(*attrs.DefaultProjectID); err != nil {
+				jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attribute", "The provided default project id is not valid.")
+				return
+			}
+			project, err := a.deps.Store.GetProject(r.Context(), *attrs.DefaultProjectID)
+			if err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attribute", "The provided default project id is not valid.")
+					return
+				}
+				if !a.writeStoreError(w, "get default project", err) {
+					a.internalError(w, "get default project", err)
+				}
+				return
+			}
+			if project.OrganizationID != org.ID {
+				jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attribute", "The provided default project id is not valid for this organization.")
+				return
+			}
+			defaultProjectID = attrs.DefaultProjectID
+		}
+	}
 
 	updated, err := a.deps.Store.UpdateOrganization(r.Context(), store.UpdateOrganizationParams{
-		ID:            org.ID,
-		Name:          name,
-		Description:   description,
-		Disabled:      disabled,
-		ExecutionMode: executionMode,
-		Icon:          icon,
+		ID:               org.ID,
+		Name:             name,
+		Description:      description,
+		Disabled:         disabled,
+		ExecutionMode:    executionMode,
+		Icon:             icon,
+		DefaultProjectID: defaultProjectID,
 	})
 	if err != nil {
 		if !a.writeStoreError(w, "update organization", err) {
 			a.internalError(w, "update organization", err)
 		}
 		return
+	}
+
+	// Upstream assigns every workspace of the organization that has no project,
+	// or a different one, to the new default.
+	if defaultProjectID != nil {
+		if err := a.deps.Store.MigrateWorkspaceProject(r.Context(), store.MigrateWorkspaceProjectParams{
+			OrganizationID: org.ID,
+			ProjectID:      defaultProjectID,
+		}); err != nil {
+			a.internalError(w, "migrate workspaces to the default project", err)
+			return
+		}
 	}
 
 	jsonapi.WriteResource(w, http.StatusOK, organizationResource(updated), jsonapi.ParseFieldsets(r))
@@ -274,11 +317,12 @@ func organizationResource(o store.Organization) jsonapi.Resource {
 		Type: "organization",
 		ID:   o.ID,
 		Attributes: map[string]any{
-			"name":          o.Name,
-			"description":   o.Description,
-			"disabled":      o.Disabled,
-			"executionMode": o.ExecutionMode,
-			"icon":          o.Icon,
+			"name":               o.Name,
+			"description":        o.Description,
+			"disabled":           o.Disabled,
+			"executionMode":      o.ExecutionMode,
+			"icon":               o.Icon,
+			"default_project_id": o.DefaultProjectID,
 		},
 	}
 }
