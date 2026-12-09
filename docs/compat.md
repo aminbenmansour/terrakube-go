@@ -716,7 +716,11 @@ trigger template and its `tcl`, the delivery commit in `commit_id` and the
 branch in `override_branch` (`refs/tags/:tag` for a release), followed by the
 plan, approval and apply steps and the executor queue. Bitbucket's author is the
 push commit's email (`Name <email>`), Azure's the `pushedBy`/`createdBy`
-display name. The provider delivery id (`X-GitHub-Delivery`,
+display name. That actor is stored as the run's `created_by` after upstream's
+audit normalization (#3704): control, format and separator characters are
+dropped, the value is trimmed and capped at 128 UTF-16 units without splitting a
+surrogate pair, and an actor that normalizes to nothing leaves `created_by`
+unset. The provider delivery id (`X-GitHub-Delivery`,
 `X-Gitlab-Event-UUID`, `Idempotency-Key`, or the SHA-256 of the body when none
 is sent) is stored in `webhook_delivery`; a repeat is answered `200` without a
 second run, matching upstream's v2 delivery dedupe. Accepted deliveries are
