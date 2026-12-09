@@ -310,7 +310,7 @@ func (r *Receiver) dispatch(ctx context.Context, workspace store.Workspace, prov
 		lock := vcsprovider.PRApplyLockDescription(delivery.PullRequestNumber)
 		if _, err := r.deps.Store.SetWorkspaceLock(ctx, store.SetWorkspaceLockParams{
 			ID: workspace.ID, Locked: true,
-			LockDescription: &lock, UpdatedBy: nonEmptyPtr(delivery.Actor),
+			LockDescription: &lock, UpdatedBy: runActor(delivery.Actor),
 		}); err != nil {
 			return false, err
 		}
@@ -442,7 +442,7 @@ func (r *Receiver) startRun(ctx context.Context, workspace store.Workspace, prov
 		AutoApply:         delivery.AutoApply,
 		Refresh:           true,
 		PlanChanges:       true,
-		CreatedBy:         nonEmptyPtr(delivery.Actor),
+		CreatedBy:         runActor(delivery.Actor),
 		Tcl:               template.Tcl,
 		TemplateReference: stringPtr(template.ID),
 		CommitID:          nonEmptyPtr(delivery.Commit),
