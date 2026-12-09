@@ -404,6 +404,11 @@ func run() error {
 		refresher.Interval = cfg.ModuleRefreshInterval
 		go refresher.Run(ctx)
 	}
+	// Upstream migrates the remaining v1 webhooks to the shared v2 hook in a
+	// startup Quartz job; a failed or slow provider call must not delay serving.
+	if cfg.WebhookV1Disabled && cfg.WebhookV1MigrationOnStartup {
+		go api.MigrateWebhooksV1ToV2(ctx, apiDeps)
+	}
 	startScheduler(ctx, logger, pool, querier, q, storeBackend, tfstate.NewLayout(cfg.Storage.Type), cfg.RunTriggerDispatch)
 
 	return httpapi.Serve(ctx, logger, cfg.HTTPAddr, handler, cfg.ShutdownTimeout)
