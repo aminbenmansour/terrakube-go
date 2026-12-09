@@ -152,6 +152,7 @@ type provider interface {
 	postComment(context.Context, string, int, string) (string, error)
 	updateComment(context.Context, string, int, string, string) error
 	commitStatus(context.Context, string, RunStatus) error
+	repositoryPermission(context.Context, string, string, string) (string, error)
 }
 
 func providerFor(connection Connection) (provider, error) {
