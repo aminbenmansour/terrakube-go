@@ -25,6 +25,7 @@ import (
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 	"github.com/aminbenmansour/terrakube-go/internal/telemetry"
 	"github.com/aminbenmansour/terrakube-go/internal/tfstate"
+	vcsprovider "github.com/aminbenmansour/terrakube-go/internal/vcs"
 )
 
 const (
@@ -86,6 +87,9 @@ type Executor struct {
 	// claimInterval is how often the executor looks for messages left behind
 	// by a dead executor.
 	claimInterval time.Duration
+	// lockedDelay is how long a run held by a locked workspace waits before it
+	// is looked at again. Upstream's scheduler rechecks every 30 seconds.
+	lockedDelay time.Duration
 }
 
 // New builds an executor.
@@ -100,6 +104,7 @@ func New(deps Deps) *Executor {
 		retryDelay:         defaultRetryDelay,
 		cancelPollInterval: 2 * time.Second,
 		claimInterval:      time.Minute,
+		lockedDelay:        30 * time.Second,
 	}
 }
 
@@ -212,7 +217,7 @@ func (e *Executor) handle(ctx context.Context, message queue.Message) {
 	} else {
 		defer release()
 		err = e.processJob(ctx, jobID)
-		if ctx.Err() == nil {
+		if ctx.Err() == nil && !errors.Is(err, errWorkspaceLocked) {
 			e.dropLiveLogs(ctx, jobID)
 		}
 	}
@@ -226,6 +231,8 @@ func (e *Executor) handle(ctx context.Context, message queue.Message) {
 	switch {
 	case err == nil, errors.Is(err, errJobCancelled):
 		e.ack(ctx, message.ID)
+	case errors.Is(err, errWorkspaceLocked):
+		e.deferLocked(ctx, message, jobID, attempt)
 	case isTransient(err) && attempt+1 < maxJobAttempts:
 		e.retry(ctx, message, jobID, attempt, err)
 	default:
@@ -234,6 +241,45 @@ func (e *Executor) handle(ctx context.Context, message queue.Message) {
 		}
 		e.ack(ctx, message.ID)
 	}
+}
+
+// errWorkspaceLocked parks a run whose workspace is locked. The lock blocks
+// dispatch, not run creation, so the run waits instead of failing.
+var errWorkspaceLocked = errors.New("workspace is locked")
+
+// workspaceBlocksDispatch reports whether the workspace lock holds this run.
+// A PR-apply run whose own "terrakube apply" comment set the lock is exempt:
+// it has to run to post its result and clear the lock.
+func workspaceBlocksDispatch(job store.Job, ws store.Workspace) bool {
+	if !ws.Locked {
+		return false
+	}
+	return job.PrNumber == nil || ws.LockDescription == nil ||
+		*ws.LockDescription != vcsprovider.PRApplyLockDescription(int(*job.PrNumber))
+}
+
+// deferLocked republishes a held run later, off the consume loop, without
+// spending a retry: a lock may last days and must not fail the job. The
+// attempt count is kept so the run's own retry budget is untouched.
+func (e *Executor) deferLocked(ctx context.Context, message queue.Message, jobID int64, attempt int) {
+	go func() {
+		select {
+		case <-time.After(e.lockedDelay):
+		case <-ctx.Done():
+			return
+		}
+		values := map[string]any{
+			"job_id":  strconv.FormatInt(jobID, 10),
+			"attempt": attempt,
+		}
+		telemetry.Inject(ctx, values)
+		if _, err := e.deps.Queue.Publish(ctx, queue.JobsStream, values); err != nil {
+			e.deps.Logger.Warn("could not requeue a run held by a locked workspace",
+				"job_id", jobID, "error", err)
+			return
+		}
+		e.ack(ctx, message.ID)
+	}()
 }
 
 // lockJob takes the job's lease. Without a locker the executor runs
@@ -368,6 +414,10 @@ func (e *Executor) processJob(ctx context.Context, jobID int64) error {
 	ws, err := e.deps.Store.GetWorkspace(ctx, job.WorkspaceID)
 	if err != nil {
 		return transient(fmt.Errorf("load workspace: %w", err))
+	}
+	if workspaceBlocksDispatch(job, ws) {
+		e.deps.Logger.Debug("workspace is locked; holding the run", "job_id", job.ID, "workspace_id", ws.ID)
+		return errWorkspaceLocked
 	}
 
 	for {
