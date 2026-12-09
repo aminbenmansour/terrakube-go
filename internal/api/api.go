@@ -54,6 +54,9 @@ type Deps struct {
 	// VCSAllowLocal permits VCS API URLs on loopback/link-local addresses.
 	// Off by default. See config.Config.VCSAllowLocal.
 	VCSAllowLocal bool
+	// WebhookV1Disabled refuses new v1 webhooks and answers /webhook/v1 with
+	// 404. See config.Config.WebhookV1Disabled.
+	WebhookV1Disabled bool
 	// Deliverer posts notification test sends. Nil uses the SSRF-blocking
 	// deliverer the HTTP senders default to.
 	Deliverer *notification.Deliverer
