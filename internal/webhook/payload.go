@@ -23,8 +23,11 @@ type Delivery struct {
 	CommentCommand    string
 	CommentID         string
 	CommentBody       string
-	PrApplyEnabled    bool
-	AutoApply         bool
+	// CommentAuthorID is the provider id of the comment author, for the
+	// providers whose permission API takes an id (GitLab, Bitbucket).
+	CommentAuthorID string
+	PrApplyEnabled  bool
+	AutoApply       bool
 	// DiffURL is a provider diff link a Bitbucket payload carries; the
 	// receiver reads it for the changed-file list.
 	DiffURL string
