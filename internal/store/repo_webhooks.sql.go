@@ -146,6 +146,40 @@ func (q *Queries) GetRepoWebhookByURL(ctx context.Context, repositoryUrl string)
 	return i, err
 }
 
+const listRepoWebhooksByVCS = `-- name: ListRepoWebhooksByVCS :many
+SELECT id, repository_url, remote_hook_id, webhook_secret, vcs_id, created_date, updated_date, created_by, updated_by FROM repo_webhook WHERE vcs_id = $1 ORDER BY repository_url
+`
+
+func (q *Queries) ListRepoWebhooksByVCS(ctx context.Context, vcsID *string) ([]RepoWebhook, error) {
+	rows, err := q.db.Query(ctx, listRepoWebhooksByVCS, vcsID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RepoWebhook{}
+	for rows.Next() {
+		var i RepoWebhook
+		if err := rows.Scan(
+			&i.ID,
+			&i.RepositoryUrl,
+			&i.RemoteHookID,
+			&i.WebhookSecret,
+			&i.VcsID,
+			&i.CreatedDate,
+			&i.UpdatedDate,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkspacesWithMigratedWebhook = `-- name: ListWorkspacesWithMigratedWebhook :many
 SELECT w.id, w.name, w.description, w.source, w.branch, w.folder, w.last_job_status, w.last_job_date, w.locked, w.deleted, w.allow_remote_apply, w.global_remote_state, w.shared_ids, w.default_template, w.restrict_apply_to_configured_branch, w.require_approve_to_apply, w.lock_description, w.iac_type, w.module_ssh_key, w.terraform_version, w.execution_mode, w.policy_compliance_status, w.organization_id, w.project_id, w.created_date, w.created_by, w.updated_date, w.updated_by, w.vcs_id, w.ssh_id, w.agent_id, w.project_remote_state
 FROM workspace w
@@ -249,6 +283,36 @@ type UpdateRepoWebhookRemoteHookParams struct {
 
 func (q *Queries) UpdateRepoWebhookRemoteHook(ctx context.Context, arg UpdateRepoWebhookRemoteHookParams) (RepoWebhook, error) {
 	row := q.db.QueryRow(ctx, updateRepoWebhookRemoteHook, arg.ID, arg.RemoteHookID)
+	var i RepoWebhook
+	err := row.Scan(
+		&i.ID,
+		&i.RepositoryUrl,
+		&i.RemoteHookID,
+		&i.WebhookSecret,
+		&i.VcsID,
+		&i.CreatedDate,
+		&i.UpdatedDate,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+	)
+	return i, err
+}
+
+const updateRepoWebhookVCS = `-- name: UpdateRepoWebhookVCS :one
+UPDATE repo_webhook
+SET vcs_id = $2,
+    updated_date = now()
+WHERE id = $1
+RETURNING id, repository_url, remote_hook_id, webhook_secret, vcs_id, created_date, updated_date, created_by, updated_by
+`
+
+type UpdateRepoWebhookVCSParams struct {
+	ID    string  `json:"id"`
+	VcsID *string `json:"vcs_id"`
+}
+
+func (q *Queries) UpdateRepoWebhookVCS(ctx context.Context, arg UpdateRepoWebhookVCSParams) (RepoWebhook, error) {
+	row := q.db.QueryRow(ctx, updateRepoWebhookVCS, arg.ID, arg.VcsID)
 	var i RepoWebhook
 	err := row.Scan(
 		&i.ID,
