@@ -329,7 +329,11 @@ Query conventions:
   array. `DELETE` must not send a body or content type.
 - JSON:API, GraphQL, `/pat/v1`, `/access-token/v1` and the webhook receiver
   limit request bodies to 8 MiB and answer `413` with a JSON:API error above
-  it. Configuration tarballs and state uploads each allow 100 MiB.
+  it. Configuration tarballs allow 1 GiB (upstream's
+  `io.terrakube.configuration.max-size-bytes` default) and are streamed to
+  storage through the backend's own spool file, so memory does not grow with
+  the archive; a declared oversize `Content-Length` is rejected before anything
+  is spooled. State uploads allow 100 MiB.
 - `TERRAKUBE_RATE_LIMIT` caps requests per second per caller and answers `429`
   with `Retry-After`; unset means no limit, as upstream.
 - Responses carry `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
