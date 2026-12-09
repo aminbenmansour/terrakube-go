@@ -256,7 +256,7 @@ WHERE w.id = $1;
 -- name: ListActiveJobsByWorkspace :many
 SELECT * FROM job
 WHERE workspace_id = $1
-  AND status IN ('pending', 'running', 'queue', 'waitingApproval')
+  AND status IN ('pending', 'approved', 'running', 'queue', 'waitingApproval')
 ORDER BY id DESC;
 
 -- name: ListActiveJobsByOrganization :many

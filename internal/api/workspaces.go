@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -650,7 +651,29 @@ func (a *API) deleteWorkspace(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	a.cancelActiveJobs(r.Context(), id)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// cancelActiveJobs stops a deleted workspace's queued and running runs. A job
+// whose workspace is gone is cancelled rather than left pending, as upstream's
+// reconciliation sweep decides; doing it on delete also frees the executor
+// sooner (#3832).
+func (a *API) cancelActiveJobs(ctx context.Context, workspaceID string) {
+	jobs, err := a.deps.Store.ListActiveJobsByWorkspace(ctx, workspaceID)
+	if err != nil {
+		a.deps.Logger.Warn("list deleted workspace jobs", "workspace_id", workspaceID, "error", err)
+		return
+	}
+	for _, job := range jobs {
+		if _, err := a.deps.Store.UpdateJobStatus(ctx, store.UpdateJobStatusParams{ID: job.ID, Status: "cancelled"}); err != nil {
+			a.deps.Logger.Warn("cancel deleted workspace job", "job_id", job.ID, "error", err)
+			continue
+		}
+		if err := a.deps.Store.CancelOpenSteps(ctx, job.ID); err != nil {
+			a.deps.Logger.Warn("cancel deleted workspace job steps", "job_id", job.ID, "error", err)
+		}
+	}
 }
 
 // checkProjectRelationship resolves the project an incoming workspace names.
