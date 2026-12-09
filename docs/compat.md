@@ -271,7 +271,9 @@ live Redis stream for running steps. The stream resumes from `Last-Event-ID`,
 emits `id:`/`data:` frames with the Redis stream ID, a `gap` event when the
 requested ID was trimmed (`recovery: "step-log"`), `: heartbeat` comments after
 idle reads, and an `end` event (`{"reason":"complete"}`) once the job is
-terminal. Requests are authorized with the signed-in user's token or an
+terminal. Before ending a terminal stream it reads once more without waiting,
+so output written between the last empty read and the terminal check is still
+delivered. Requests are authorized with the signed-in user's token or an
 internal executor JWT; both endpoints verify that the job belongs to the
 organization in the path and that the step belongs to the job. A user may read
 a job's log when they are the instance owner, an organization member, or a
@@ -282,8 +284,9 @@ otherwise; it is only accepted while its step is active.
 
 `internal/tfoutput/stream_integration_test.go` covers the live path end to
 end against Redis: a record reaches an open SSE client, a record for another
-step does not, and finishing the job emits `event: end` with
-`{"reason":"complete"}`.
+step does not, finishing the job emits `event: end` with
+`{"reason":"complete"}`, and a line written as the job finishes is delivered
+before that end event.
 
 Live records use the Redis stream named after the job ID with the fields
 `stepId` and `output` (one log line per record), matching the upstream

@@ -140,3 +140,116 @@ func nextFrame(t *testing.T, frames <-chan string) string {
 	}
 	return ""
 }
+
+// terminalRaceQuerier publishes one last log line just before it first reports
+// the job terminal, which is exactly the window between an empty read and the
+// end-of-stream check.
+type terminalRaceQuerier struct {
+	*stubQuerier
+	mu       sync.Mutex
+	status   string
+	onFinish func()
+	done     bool
+}
+
+func (q *terminalRaceQuerier) GetJob(ctx context.Context, id int64) (store.Job, error) {
+	job, err := q.stubQuerier.GetJob(ctx, id)
+	q.mu.Lock()
+	job.Status = q.status
+	first := isTerminal(&q.status) && !q.done
+	if first {
+		q.done = true
+	}
+	onFinish := q.onFinish
+	q.mu.Unlock()
+	if first && onFinish != nil {
+		onFinish()
+	}
+	return job, err
+}
+
+func (q *terminalRaceQuerier) finish(status string) {
+	q.mu.Lock()
+	q.status = status
+	q.mu.Unlock()
+}
+
+func TestStepLogStreamDeliversOutputWrittenAsTheJobFinishes(t *testing.T) {
+	redisURL := os.Getenv("TERRAKUBE_TEST_REDIS_URL")
+	if redisURL == "" {
+		t.Skip("TERRAKUBE_TEST_REDIS_URL is not set")
+	}
+	redisQueue, err := queue.New(redisURL)
+	if err != nil {
+		t.Fatalf("queue.New: %v", err)
+	}
+	t.Cleanup(func() { _ = redisQueue.Close() })
+
+	const jobID = 990002
+	ctx := context.Background()
+	stream := streamKey(jobID)
+	t.Cleanup(func() { _ = redisQueue.DeleteStream(context.Background(), stream) })
+
+	status := "running"
+	q := &terminalRaceQuerier{
+		stubQuerier: &stubQuerier{
+			job:  store.Job{ID: jobID, OrganizationID: "org-1", Status: status},
+			step: store.Step{ID: "step-1", JobID: jobID, Status: &status},
+		},
+		status: status,
+	}
+	q.onFinish = func() {
+		if _, err := redisQueue.Publish(ctx, stream, map[string]any{"stepId": "step-1", "output": "last line\n"}); err != nil {
+			t.Errorf("publish last line: %v", err)
+		}
+	}
+	server := httptest.NewServer(New(Deps{Store: q, Queue: redisQueue}))
+	defer server.Close()
+
+	response, err := http.Get(server.URL + "/organization/org-1/job/990002/step/step-1/stream")
+	if err != nil {
+		t.Fatalf("open stream: %v", err)
+	}
+	defer response.Body.Close()
+
+	// The next empty read sees a terminal job and, with the bug, ended the
+	// stream before this last line was read.
+	q.finish("completed")
+
+	frames := make(chan string, 16)
+	go func() {
+		defer close(frames)
+		scanner := bufio.NewScanner(response.Body)
+		scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+		var frame strings.Builder
+		for scanner.Scan() {
+			line := scanner.Text()
+			if line == "" {
+				if frame.Len() > 0 {
+					frames <- frame.String()
+					frame.Reset()
+				}
+				continue
+			}
+			frame.WriteString(line)
+			frame.WriteString("\n")
+		}
+	}()
+
+	delivered := false
+	for {
+		frame := nextFrame(t, frames)
+		if strings.Contains(frame, "data: last line") {
+			delivered = true
+		}
+		if strings.Contains(frame, "event: end") {
+			if !delivered {
+				t.Fatal("stream ended before the line written as the job finished")
+			}
+			if !strings.Contains(frame, `"reason":"complete"`) {
+				t.Fatalf("end frame = %q", frame)
+			}
+			return
+		}
+	}
+}
