@@ -294,6 +294,7 @@ type Querier interface {
 	ListWorkspacesByOrganization(ctx context.Context, organizationID string) ([]Workspace, error)
 	ListWorkspacesByProject(ctx context.Context, projectID *string) ([]Workspace, error)
 	ListWorkspacesWithMigratedWebhook(ctx context.Context) ([]Workspace, error)
+	MigrateWorkspaceProject(ctx context.Context, arg MigrateWorkspaceProjectParams) error
 	NotificationOutboxExistsForWorkspace(ctx context.Context, arg NotificationOutboxExistsForWorkspaceParams) (bool, error)
 	OrganizationNameTaken(ctx context.Context, name string) (bool, error)
 	OrganizationNameTakenByOther(ctx context.Context, arg OrganizationNameTakenByOtherParams) (bool, error)

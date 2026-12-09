@@ -3,7 +3,9 @@
 These files are verbatim responses from **upstream Terrakube 2.34.3** (the Java
 image `azbuilder/api-server:2.34.3`), captured on 2026-11-20 with its own demo
 seed data (the `access-token` and grant captures were added on 2026-11-24). They are the reference for `/api/v1`, not a reading of the OpenAPI
-spec: where the two disagree, these win.
+spec: where the two disagree, these win. The organization responses also carry
+`default_project_id`, added to the capture by hand from upstream 2.35.0
+(#4072); it is `null` in the captured rows.
 
 `index.tsv` is `name<TAB>status<TAB>path`. An empty file (`organization-no-token.json`)
 is an empty body, not a missing capture.

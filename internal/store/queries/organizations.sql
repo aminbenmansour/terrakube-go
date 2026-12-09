@@ -15,7 +15,8 @@ SET name = $2,
     description = $3,
     disabled = $4,
     execution_mode = $5,
-    icon = $6
+    icon = $6,
+    default_project_id = $7
 WHERE id = $1
 RETURNING *;
 

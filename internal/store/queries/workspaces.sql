@@ -38,6 +38,13 @@ VALUES (
 )
 RETURNING *;
 
+-- name: MigrateWorkspaceProject :exec
+UPDATE workspace
+SET project_id = sqlc.arg(project_id)
+WHERE organization_id = sqlc.arg(organization_id)
+  AND deleted = false
+  AND (project_id IS NULL OR project_id <> sqlc.arg(project_id));
+
 -- name: UpdateWorkspace :one
 UPDATE workspace
 SET name = $2,

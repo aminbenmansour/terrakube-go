@@ -12,7 +12,7 @@ import (
 const createOrganization = `-- name: CreateOrganization :one
 INSERT INTO organization (id, name, description, disabled, execution_mode, icon)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, name, description, disabled, execution_mode, icon
+RETURNING id, name, description, disabled, execution_mode, icon, default_project_id
 `
 
 type CreateOrganizationParams struct {
@@ -41,6 +41,7 @@ func (q *Queries) CreateOrganization(ctx context.Context, arg CreateOrganization
 		&i.Disabled,
 		&i.ExecutionMode,
 		&i.Icon,
+		&i.DefaultProjectID,
 	)
 	return i, err
 }
@@ -55,7 +56,7 @@ func (q *Queries) DeleteOrganization(ctx context.Context, id string) error {
 }
 
 const getOrganization = `-- name: GetOrganization :one
-SELECT id, name, description, disabled, execution_mode, icon FROM organization WHERE id = $1
+SELECT id, name, description, disabled, execution_mode, icon, default_project_id FROM organization WHERE id = $1
 `
 
 func (q *Queries) GetOrganization(ctx context.Context, id string) (Organization, error) {
@@ -68,12 +69,13 @@ func (q *Queries) GetOrganization(ctx context.Context, id string) (Organization,
 		&i.Disabled,
 		&i.ExecutionMode,
 		&i.Icon,
+		&i.DefaultProjectID,
 	)
 	return i, err
 }
 
 const getOrganizationByName = `-- name: GetOrganizationByName :one
-SELECT id, name, description, disabled, execution_mode, icon FROM organization WHERE name = $1
+SELECT id, name, description, disabled, execution_mode, icon, default_project_id FROM organization WHERE name = $1
 `
 
 func (q *Queries) GetOrganizationByName(ctx context.Context, name string) (Organization, error) {
@@ -86,6 +88,7 @@ func (q *Queries) GetOrganizationByName(ctx context.Context, name string) (Organ
 		&i.Disabled,
 		&i.ExecutionMode,
 		&i.Icon,
+		&i.DefaultProjectID,
 	)
 	return i, err
 }
@@ -128,18 +131,20 @@ SET name = $2,
     description = $3,
     disabled = $4,
     execution_mode = $5,
-    icon = $6
+    icon = $6,
+    default_project_id = $7
 WHERE id = $1
-RETURNING id, name, description, disabled, execution_mode, icon
+RETURNING id, name, description, disabled, execution_mode, icon, default_project_id
 `
 
 type UpdateOrganizationParams struct {
-	ID            string  `json:"id"`
-	Name          string  `json:"name"`
-	Description   *string `json:"description"`
-	Disabled      bool    `json:"disabled"`
-	ExecutionMode string  `json:"execution_mode"`
-	Icon          *string `json:"icon"`
+	ID               string  `json:"id"`
+	Name             string  `json:"name"`
+	Description      *string `json:"description"`
+	Disabled         bool    `json:"disabled"`
+	ExecutionMode    string  `json:"execution_mode"`
+	Icon             *string `json:"icon"`
+	DefaultProjectID *string `json:"default_project_id"`
 }
 
 func (q *Queries) UpdateOrganization(ctx context.Context, arg UpdateOrganizationParams) (Organization, error) {
@@ -150,6 +155,7 @@ func (q *Queries) UpdateOrganization(ctx context.Context, arg UpdateOrganization
 		arg.Disabled,
 		arg.ExecutionMode,
 		arg.Icon,
+		arg.DefaultProjectID,
 	)
 	var i Organization
 	err := row.Scan(
@@ -159,6 +165,7 @@ func (q *Queries) UpdateOrganization(ctx context.Context, arg UpdateOrganization
 		&i.Disabled,
 		&i.ExecutionMode,
 		&i.Icon,
+		&i.DefaultProjectID,
 	)
 	return i, err
 }

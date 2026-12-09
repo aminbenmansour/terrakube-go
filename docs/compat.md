@@ -360,6 +360,15 @@ with one, and are at most 256 characters. An invalid name answers **400** with
 the validator's detail on both the Elide and TFE endpoints, and an update that
 does not touch `name` leaves a legacy invalid name editable.
 
+An organization carries `default_project_id`, the project the workspace form
+preselects. Setting it on `PATCH /organization/{id}` requires a project id of
+the same organization: a malformed id answers **400** `The provided default
+project id is not valid.`, and an unknown project or one from another
+organization answers **400** `The provided default project id is not valid for
+this organization.`. A set value assigns every non-deleted workspace of the
+organization that has no project or a different one, as upstream's
+`MigrateWorkspaceProjectJob` does; clearing it to `null` assigns nothing.
+
 Our initial implementation targets the resources needed by the CLI workflow and
 the UI's core screens. Anything missing is filled in against the upstream spec.
 
