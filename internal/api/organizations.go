@@ -7,6 +7,7 @@ import (
 
 	"github.com/aminbenmansour/terrakube-go/internal/auth"
 	"github.com/aminbenmansour/terrakube-go/internal/jsonapi"
+	"github.com/aminbenmansour/terrakube-go/internal/names"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
 
@@ -124,6 +125,10 @@ func (a *API) createOrganization(w http.ResponseWriter, r *http.Request) {
 		jsonapi.WriteUnprocessable(w, http.StatusUnprocessableEntity, "Missing Attribute", "name is required.", "name")
 		return
 	}
+	if msg := names.ValidateOrganization(*attrs.Name); msg != "" {
+		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attribute", msg)
+		return
+	}
 	if !a.organizationNameFree(w, r, *attrs.Name, "") {
 		return
 	}
@@ -179,6 +184,10 @@ func (a *API) updateOrganization(w http.ResponseWriter, r *http.Request) {
 	if jsonapi.HasAttribute(data, "name") {
 		if attrs.Name == nil || *attrs.Name == "" {
 			jsonapi.WriteUnprocessable(w, http.StatusUnprocessableEntity, "Invalid Attribute", "name must not be empty.", "name")
+			return
+		}
+		if msg := names.ValidateOrganization(*attrs.Name); msg != "" {
+			jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attribute", msg)
 			return
 		}
 		if !a.organizationNameFree(w, r, *attrs.Name, org.ID) {

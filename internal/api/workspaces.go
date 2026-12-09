@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/aminbenmansour/terrakube-go/internal/jsonapi"
+	"github.com/aminbenmansour/terrakube-go/internal/names"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
 
@@ -316,6 +317,10 @@ func (a *API) createWorkspaceFromData(w http.ResponseWriter, r *http.Request, or
 		jsonapi.WriteUnprocessable(w, http.StatusUnprocessableEntity, "Missing Attribute", "name is required.", "name")
 		return store.Workspace{}, false
 	}
+	if msg := names.ValidateWorkspace(*attrs.Name); msg != "" {
+		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attribute", msg)
+		return store.Workspace{}, false
+	}
 	if !a.workspaceNameFree(w, r, orgID, *attrs.Name, "") {
 		return store.Workspace{}, false
 	}
@@ -419,6 +424,10 @@ func (a *API) applyWorkspaceUpdate(w http.ResponseWriter, r *http.Request, ws st
 	if jsonapi.HasAttribute(data, "name") {
 		if attrs.Name == nil || *attrs.Name == "" {
 			jsonapi.WriteUnprocessable(w, http.StatusUnprocessableEntity, "Invalid Attribute", "name must not be empty.", "name")
+			return false
+		}
+		if msg := names.ValidateWorkspace(*attrs.Name); msg != "" {
+			jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attribute", msg)
 			return false
 		}
 		if !a.workspaceNameFree(w, r, ws.OrganizationID, *attrs.Name, ws.ID) {

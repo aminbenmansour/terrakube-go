@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/aminbenmansour/terrakube-go/internal/jsonapi"
+	"github.com/aminbenmansour/terrakube-go/internal/names"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
 
@@ -57,10 +58,14 @@ func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
 		jsonapi.WriteUnprocessable(w, http.StatusUnprocessableEntity, "Missing Attribute", "name is required.", "name")
 		return
 	}
+	if msg := names.ValidateProject(*attrs.Name); msg != "" {
+		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attribute", msg)
+		return
+	}
 
 	project, err := a.deps.Store.CreateProject(r.Context(), store.CreateProjectParams{
 		ID:             uuid.NewString(),
-		Name:           strings.TrimSpace(*attrs.Name),
+		Name:           *attrs.Name,
 		OrganizationID: org.ID,
 		CreatedBy:      stringPointer("tfe-api"),
 	})

@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/aminbenmansour/terrakube-go/internal/jsonapi"
+	"github.com/aminbenmansour/terrakube-go/internal/names"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
 
@@ -147,7 +148,7 @@ func (a *API) createWorkspace(w http.ResponseWriter, r *http.Request) {
 		jsonapi.WriteUnprocessable(w, http.StatusUnprocessableEntity, "Missing Attribute", "name is required.", "name")
 		return
 	}
-	name := strings.TrimSpace(*attrs.Name)
+	name := *attrs.Name
 
 	// go-tfe treats workspace creation as idempotent: an existing workspace is
 	// returned instead of creating a duplicate.
@@ -166,6 +167,11 @@ func (a *API) createWorkspace(w http.ResponseWriter, r *http.Request) {
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		a.internalError(w, "look up workspace", err)
+		return
+	}
+
+	if msg := names.ValidateWorkspace(name); msg != "" {
+		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attribute", msg)
 		return
 	}
 

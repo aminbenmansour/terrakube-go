@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/aminbenmansour/terrakube-go/internal/jsonapi"
+	"github.com/aminbenmansour/terrakube-go/internal/names"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
 
@@ -93,6 +94,10 @@ func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
 		jsonapi.WriteUnprocessable(w, http.StatusUnprocessableEntity, "Missing Attribute", "name is required.", "name")
 		return
 	}
+	if msg := names.ValidateProject(*attrs.Name); msg != "" {
+		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attribute", msg)
+		return
+	}
 
 	project, err := a.deps.Store.CreateProject(r.Context(), store.CreateProjectParams{
 		ID:             uuid.NewString(),
@@ -139,6 +144,10 @@ func (a *API) updateProject(w http.ResponseWriter, r *http.Request) {
 	if jsonapi.HasAttribute(data, "name") {
 		if attrs.Name == nil || *attrs.Name == "" {
 			jsonapi.WriteUnprocessable(w, http.StatusUnprocessableEntity, "Invalid Attribute", "name must not be empty.", "name")
+			return
+		}
+		if msg := names.ValidateProject(*attrs.Name); msg != "" {
+			jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attribute", msg)
 			return
 		}
 		name = *attrs.Name

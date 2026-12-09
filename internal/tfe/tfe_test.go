@@ -1690,3 +1690,64 @@ func TestCreateWorkspaceRejectsACaseVariantName(t *testing.T) {
 		t.Errorf("workspace was created for a case variant: %+v", q.createdWS)
 	}
 }
+
+func TestCreateWorkspaceRejectsAnInvalidName(t *testing.T) {
+	q := &stubQuerier{
+		org:                store.Organization{ID: "org-1", Name: "acme", ExecutionMode: "remote"},
+		workspaceByNameErr: pgx.ErrNoRows,
+	}
+	handler := newTestAPI(t, q)
+
+	body := `{"data":{"type":"workspaces","attributes":{"name":"bad:name"}}}`
+	req := httptest.NewRequest(http.MethodPost, "/organizations/acme/workspaces", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/vnd.api+json")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
+	}
+	if q.createdWS != nil {
+		t.Errorf("workspace was created for an invalid name: %+v", q.createdWS)
+	}
+}
+
+func TestCreateWorkspaceReturnsALegacyExactMatchBeforeValidating(t *testing.T) {
+	q := &stubQuerier{
+		org:       store.Organization{ID: "org-1", Name: "acme", ExecutionMode: "remote"},
+		workspace: store.Workspace{ID: "ws-legacy", Name: "legacy.name", OrganizationID: "org-1"},
+	}
+	handler := newTestAPI(t, q)
+
+	body := `{"data":{"type":"workspaces","attributes":{"name":"legacy.name"}}}`
+	req := httptest.NewRequest(http.MethodPost, "/organizations/acme/workspaces", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/vnd.api+json")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201; body = %s", rec.Code, rec.Body.String())
+	}
+	if q.createdWS != nil {
+		t.Errorf("existing workspace was recreated: %+v", q.createdWS)
+	}
+}
+
+func TestCreateProjectRejectsAnInvalidName(t *testing.T) {
+	q := &stubQuerier{org: store.Organization{ID: "org-1", Name: "acme"}}
+	handler := newTestAPI(t, q)
+
+	for _, name := range []string{"core:prod", " app", "app "} {
+		body := `{"data":{"type":"projects","attributes":{"name":"` + name + `"}}}`
+		req := httptest.NewRequest(http.MethodPost, "/organizations/acme/projects", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/vnd.api+json")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("create %q status = %d, want 400; body = %s", name, rec.Code, rec.Body.String())
+		}
+	}
+	if q.createdProj != nil {
+		t.Errorf("project was created for an invalid name: %+v", q.createdProj)
+	}
+}
