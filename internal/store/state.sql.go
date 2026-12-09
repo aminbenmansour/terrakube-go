@@ -833,7 +833,7 @@ func (q *Queries) ListActiveJobsByOrganization(ctx context.Context, name string)
 const listActiveJobsByWorkspace = `-- name: ListActiveJobsByWorkspace :many
 SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version FROM job
 WHERE workspace_id = $1
-  AND status IN ('pending', 'running', 'queue', 'waitingApproval')
+  AND status IN ('pending', 'approved', 'running', 'queue', 'waitingApproval')
 ORDER BY id DESC
 `
 
