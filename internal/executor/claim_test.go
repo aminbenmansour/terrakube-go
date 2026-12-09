@@ -8,6 +8,7 @@ import (
 
 	"github.com/aminbenmansour/terrakube-go/internal/queue"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
+	vcsprovider "github.com/aminbenmansour/terrakube-go/internal/vcs"
 )
 
 // fakeLocker grants a job to the first caller and refuses the second, which is
@@ -117,6 +118,61 @@ func TestStaleClaimIdleOutlivesTheJobTimeout(t *testing.T) {
 		e := New(Deps{JobTimeout: tc.timeout, Logger: testLogger()})
 		if got := e.staleClaimIdle(); got != tc.want {
 			t.Errorf("staleClaimIdle(%s) = %s, want %s", tc.timeout, got, tc.want)
+		}
+	}
+}
+
+func TestWorkspaceLockHoldsTheRun(t *testing.T) {
+	st := &reliabilityStore{
+		job:       store.Job{ID: 7, Status: "pending", WorkspaceID: "ws-1"},
+		workspace: store.Workspace{ID: "ws-1", Locked: true},
+	}
+	q := &fakeQueue{}
+	e := newTestExecutor(st, q)
+	e.lockedDelay = time.Millisecond
+
+	e.handle(context.Background(), jobMessage("1-1", 7, 0))
+
+	deadline := time.Now().Add(time.Second)
+	for len(q.publishedSnapshot()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	published := q.publishedSnapshot()
+	if len(published) != 1 {
+		t.Fatalf("published = %d, want the held run requeued once", len(published))
+	}
+	if published[0]["job_id"] != "7" || published[0]["attempt"] != 0 {
+		t.Fatalf("requeued %v, want the same job and attempt", published[0])
+	}
+	if len(st.updateJobStatusCalls) != 0 {
+		t.Fatalf("status updates = %v; a held run must not advance", st.updateJobStatusCalls)
+	}
+	if len(q.ackSnapshot()) != 1 {
+		t.Fatalf("acks = %d, want the requeued message acknowledged", len(q.ackSnapshot()))
+	}
+	if len(q.dropped) != 0 {
+		t.Fatalf("dropped live logs for a held run: %v", q.dropped)
+	}
+}
+
+func TestWorkspaceLockExemptsItsOwnPRApplyRun(t *testing.T) {
+	pr := int32(42)
+	own := vcsprovider.PRApplyLockDescription(42)
+	other := vcsprovider.PRApplyLockDescription(7)
+	cases := []struct {
+		name string
+		job  store.Job
+		ws   store.Workspace
+		want bool
+	}{
+		{"unlocked", store.Job{PrNumber: &pr}, store.Workspace{}, false},
+		{"manual lock", store.Job{}, store.Workspace{Locked: true}, true},
+		{"lock from another PR", store.Job{PrNumber: &pr}, store.Workspace{Locked: true, LockDescription: &other}, true},
+		{"own PR apply lock", store.Job{PrNumber: &pr}, store.Workspace{Locked: true, LockDescription: &own}, false},
+	}
+	for _, tc := range cases {
+		if got := workspaceBlocksDispatch(tc.job, tc.ws); got != tc.want {
+			t.Errorf("%s: blocks = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

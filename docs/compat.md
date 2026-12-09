@@ -92,7 +92,11 @@ Workspace creation accepts both `relationships.tags` and
 Workspace locking uses `POST /workspaces/{id}/actions/lock` and
 `/actions/unlock`. Locking preserves any existing `lock_description` (used by
 PR apply locks); unlocking clears it. A locked workspace still accepts run
-creation, matching upstream: the lock blocks dispatch, not the API call. There
+creation, matching upstream: the lock blocks dispatch, not the API call. The
+executor holds the run before its first step and looks again every 30 seconds,
+without spending the run's retry budget; a PR-apply run whose own
+`terrakube apply` comment set `Locked by PR #N apply` is dispatched so it can
+finish and clear the lock (#3730). There
 is no `LOCK`/`UNLOCK` method on `/tfstate/v1`.
 
 State versions are served at `POST /workspaces/{id}/state-versions`,
