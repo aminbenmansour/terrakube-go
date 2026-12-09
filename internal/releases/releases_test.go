@@ -1,6 +1,7 @@
 package releases
 
 import (
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -129,5 +130,90 @@ func TestRejectsNonGet(t *testing.T) {
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/terraform/index.json", nil))
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("status = %d, want 405", rec.Code)
+	}
+}
+
+func TestServesEveryPageOfAPagedIndex(t *testing.T) {
+	var hits atomic.Int64
+	var upstream *httptest.Server
+	upstream = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if r.URL.Query().Get("page") == "2" {
+			_, _ = io.WriteString(w, `[{"id":2}]`)
+			return
+		}
+		w.Header().Set("Link", `<`+upstream.URL+`?page=2>; rel="next"`)
+		_, _ = io.WriteString(w, `[{"id":1}]`)
+	}))
+	defer upstream.Close()
+
+	clock := time.Unix(1_700_000_000, 0)
+	handler := newTestHandler(t, upstream.URL, time.Hour, &clock)
+	rec := get(t, handler)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	var got []struct {
+		ID int `json:"id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(got) != 2 || got[0].ID != 1 || got[1].ID != 2 {
+		t.Fatalf("releases = %+v, want ids 1 and 2", got)
+	}
+
+	// A complete multi-page list is cached for the full TTL, not the partial one.
+	clock = clock.Add(30 * time.Minute)
+	get(t, handler)
+	if got := hits.Load(); got != 2 {
+		t.Fatalf("upstream hits after half the TTL = %d, want 2", got)
+	}
+}
+
+func TestServesThePagesReadWhenALaterPageFails(t *testing.T) {
+	var secondPageHits atomic.Int64
+	var upstream *httptest.Server
+	upstream = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("page") == "2" {
+			secondPageHits.Add(1)
+			http.Error(w, "boom", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Link", `<`+upstream.URL+`?page=2>; rel="next"`)
+		_, _ = io.WriteString(w, `[{"id":1}]`)
+	}))
+	defer upstream.Close()
+
+	clock := time.Unix(1_700_000_000, 0)
+	handler := newTestHandler(t, upstream.URL, time.Hour, &clock)
+	if rec := get(t, handler); rec.Code != http.StatusOK || rec.Body.String() != `[{"id":1}]` {
+		t.Fatalf("partial index = %d %q, want 200 [{\"id\":1}]", rec.Code, rec.Body.String())
+	}
+
+	// A partial list is retried after a minute, not cached for the full hour.
+	clock = clock.Add(30 * time.Second)
+	get(t, handler)
+	if hits := secondPageHits.Load(); hits != 1 {
+		t.Fatalf("second page hits within the partial TTL = %d, want 1", hits)
+	}
+	clock = clock.Add(2 * time.Minute)
+	get(t, handler)
+	if hits := secondPageHits.Load(); hits != 2 {
+		t.Fatalf("second page hits after the partial TTL = %d, want 2", hits)
+	}
+}
+
+func TestWithGithubPerPage(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"https://api.github.com/repos/opentofu/opentofu/releases", "https://api.github.com/repos/opentofu/opentofu/releases?per_page=100"},
+		{"https://api.github.com/repos/opentofu/opentofu/releases?per_page=50", "https://api.github.com/repos/opentofu/opentofu/releases?per_page=50"},
+		{"https://api.github.com/repos/opentofu/opentofu/releases?page=2", "https://api.github.com/repos/opentofu/opentofu/releases?page=2&per_page=100"},
+		{"https://ghe.example/api/v3/repos/opentofu/opentofu/releases", "https://ghe.example/api/v3/repos/opentofu/opentofu/releases?per_page=100"},
+		{"https://releases.hashicorp.com/terraform/index.json", "https://releases.hashicorp.com/terraform/index.json"},
+	} {
+		if got := withGithubPerPage(tc.in); got != tc.want {
+			t.Errorf("withGithubPerPage(%q) = %q, want %q", tc.in, got, tc.want)
+		}
 	}
 }
