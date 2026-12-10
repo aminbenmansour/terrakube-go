@@ -234,10 +234,10 @@ func jobResource(job store.Job) jsonapi.Resource {
 			"prNumber":                       job.PrNumber,
 			"refresh":                        job.Refresh,
 			"refreshOnly":                    false,
-			"replaceAddrs":                   nil,
+			"replaceAddrs":                   jsonStringList(job.ReplaceAddrs),
 			"resolvedTerraformVersion":       job.ResolvedTerraformVersion,
 			"status":                         job.Status,
-			"targetAddrs":                    nil,
+			"targetAddrs":                    jsonStringList(job.TargetAddrs),
 			"templateReference":              job.TemplateReference,
 			"terraformPlan":                  nil,
 			"terraformPlanArtifacts":         nil,
@@ -245,7 +245,7 @@ func jobResource(job store.Job) jsonapi.Resource {
 			"triggeredByJobId":               nil,
 			"updatedBy":                      job.UpdatedBy,
 			"updatedDate":                    timestamp(job.UpdatedDate),
-			"variableNames":                  jobVariableNames(job.VariableNames),
+			"variableNames":                  jsonStringList(job.VariableNames),
 			"variablesAsArguments":           job.VariablesAsArguments,
 			"via":                            job.Via,
 		},
@@ -256,9 +256,9 @@ func jobResource(job store.Job) jsonapi.Resource {
 	}
 }
 
-// jobVariableNames renders the JSON list stored on the job; a run without
-// variables, or one written before the column existed, lists none.
-func jobVariableNames(stored *string) []string {
+// jsonStringList renders one of the JSON lists stored on the job; a run
+// without one, or a row written before the column existed, lists none.
+func jsonStringList(stored *string) []string {
 	if stored == nil || *stored == "" {
 		return nil
 	}
