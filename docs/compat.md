@@ -1801,9 +1801,15 @@ running.
   upstream's API-side step does. A `scheduleTemplates` step creates one
   enabled schedule per template it names in the workspace's organization,
   with that template's cron, and lets the run continue; a name that does not
-  resolve or a cron this API cannot parse fails the run. A flow whose
-  `customScripts` type is reached fails the step with a clear message: that
-  executor is not implemented yet.
+  resolve or a cron this API cannot parse fails the run. A `customScripts`
+  step runs its `commands` in priority order in the workspace with the run's
+  environment plus `workingDirectory`, `organizationId`, `workspaceId`,
+  `jobId` and `stepId`, streaming their output; the step fails when a script
+  exits non-zero. `BASH` is supported, `verbose` prints upstream's banner, and
+  a command without a runtime does nothing as upstream's switch does. A
+  `GROOVY` command fails with a clear message because it needs a JVM. Commands
+  attached to a plan or apply step (`before`, `after`, `beforeInit`) and
+  `onFailure`/`onReject` scripts are not run yet.
 - **Logs**: each command line is published to the Redis stream named after the
   job with `stepId`/`output` fields. The stream is capped at 200,000 records and
   deleted when the job finishes, so Redis does not accumulate one stream per
