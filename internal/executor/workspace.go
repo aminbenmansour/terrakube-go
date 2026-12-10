@@ -12,12 +12,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 
 	internalauth "github.com/aminbenmansour/terrakube-go/internal/auth"
+	"github.com/aminbenmansour/terrakube-go/internal/jobflow"
 	"github.com/aminbenmansour/terrakube-go/internal/storage"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
@@ -35,7 +37,7 @@ type preparedWorkspace struct {
 
 // prepareWorkspace downloads and extracts the run configuration, writes the
 // HTTP backend override and builds the process environment.
-func (e *Executor) prepareWorkspace(ctx context.Context, job store.Job, ws store.Workspace, step store.Step) (*preparedWorkspace, error) {
+func (e *Executor) prepareWorkspace(ctx context.Context, job store.Job, ws store.Workspace, step store.Step, flow jobflow.Step) (*preparedWorkspace, error) {
 	workDir, err := os.MkdirTemp(e.deps.WorkDir, fmt.Sprintf("terrakube-job-%d-", job.ID))
 	if err != nil {
 		return nil, fmt.Errorf("create workspace: %w", err)
@@ -59,7 +61,7 @@ func (e *Executor) prepareWorkspace(ctx context.Context, job store.Job, ws store
 		return nil, err
 	}
 
-	env, secrets, err := e.environment(ctx, job, ws, step)
+	env, secrets, err := e.environment(ctx, job, ws, step, flow)
 	if err != nil {
 		_ = os.RemoveAll(workDir)
 		return nil, err
@@ -319,7 +321,7 @@ func (e *Executor) writeBackendOverride(runDir string, job store.Job, ws store.W
 	return os.WriteFile(filepath.Join(runDir, backendOverrideFile), []byte(content), 0o640)
 }
 
-func (e *Executor) environment(ctx context.Context, job store.Job, ws store.Workspace, step store.Step) ([]string, []string, error) {
+func (e *Executor) environment(ctx context.Context, job store.Job, ws store.Workspace, step store.Step, flow jobflow.Step) ([]string, []string, error) {
 	env := []string{
 		"TF_IN_AUTOMATION=true",
 		"TF_INPUT=0",
@@ -372,8 +374,21 @@ func (e *Executor) environment(ctx context.Context, job store.Job, ws store.Work
 	if err != nil {
 		return nil, nil, transient(fmt.Errorf("load global variables: %w", err))
 	}
+	byCategoryKey := make(map[string]store.Globalvar, len(globals))
 	for _, variable := range globals {
-		if defined[variable.VariableCategory+"\x00"+variable.VariableKey] {
+		byCategoryKey[strings.ToUpper(variable.VariableCategory)+"\x00"+variable.VariableKey] = variable
+	}
+	// A step with inputs names the globals it wants instead of loading every
+	// global of that category, as upstream's loadInputData does; the named
+	// value is a global key, written with or without a leading $.
+	env = append(env, flowInputs(flow.InputsEnv, "ENV", byCategoryKey, defined, &secrets)...)
+	env = append(env, flowInputs(flow.InputsTerraform, "TERRAFORM", byCategoryKey, defined, &secrets)...)
+	for _, variable := range globals {
+		if (variable.VariableCategory == "ENV" && len(flow.InputsEnv) > 0) ||
+			(variable.VariableCategory != "ENV" && len(flow.InputsTerraform) > 0) {
+			continue
+		}
+		if defined[strings.ToUpper(variable.VariableCategory)+"\x00"+variable.VariableKey] {
 			continue
 		}
 		if variable.Sensitive && variable.VariableValue != "" {
@@ -412,6 +427,38 @@ func (e *Executor) environment(ctx context.Context, job store.Job, ws store.Work
 		filtered = append(filtered, entry)
 	}
 	return filtered, secrets, nil
+}
+
+// flowInputs resolves a step's inputsEnv or inputsTerraform entries: each value
+// names an organization global (a leading $ is stripped) whose value becomes
+// the entry's value. A key already defined by the workspace keeps its value.
+func flowInputs(inputs map[string]string, category string, globals map[string]store.Globalvar, defined map[string]bool, secrets *[]string) []string {
+	if len(inputs) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(inputs))
+	for key := range inputs {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	var env []string
+	for _, key := range keys {
+		name := strings.ReplaceAll(strings.TrimSpace(inputs[key]), "$", "")
+		global, ok := globals[category+"\x00"+name]
+		if !ok || defined[category+"\x00"+key] {
+			continue
+		}
+		defined[category+"\x00"+key] = true
+		if global.Sensitive && global.VariableValue != "" {
+			*secrets = append(*secrets, global.VariableValue)
+		}
+		if category == "ENV" {
+			env = append(env, key+"="+global.VariableValue)
+		} else {
+			env = append(env, "TF_VAR_"+key+"="+global.VariableValue)
+		}
+	}
+	return env
 }
 
 // cleanupStaleWorkspaces removes job directories left behind by a crashed or

@@ -23,7 +23,7 @@ func (e *Executor) runCustomScripts(ctx context.Context, job store.Job, ws store
 	jobCtx, stopTimeout := e.jobContext(jobCtx)
 	defer stopTimeout()
 
-	prepared, err := e.prepareWorkspace(jobCtx, job, ws, step)
+	prepared, err := e.prepareWorkspace(jobCtx, job, ws, step, flow)
 	if err != nil {
 		if e.timedOut(jobCtx) {
 			return e.timeoutError(err)

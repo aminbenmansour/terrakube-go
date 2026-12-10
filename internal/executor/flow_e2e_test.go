@@ -131,6 +131,44 @@ func TestExecutorRunsTheTemplateFlow(t *testing.T) {
 			t.Fatalf("steps = %+v, want one completed plan", steps)
 		}
 	})
+	t.Run("step inputs pick organization globals", func(t *testing.T) {
+		for _, global := range []store.CreateGlobalVariableParams{
+			{ID: uuid.NewString(), VariableKey: "SHARED_ENV", VariableValue: "env-value", VariableCategory: "ENV", OrganizationID: orgID},
+			{ID: uuid.NewString(), VariableKey: "UNUSED_ENV", VariableValue: "unused", VariableCategory: "ENV", OrganizationID: orgID},
+			{ID: uuid.NewString(), VariableKey: "SHARED_TF", VariableValue: "tf-value", VariableCategory: "TERRAFORM", OrganizationID: orgID},
+		} {
+			if _, err := st.CreateGlobalVariable(ctx, global); err != nil {
+				t.Fatalf("create global variable: %v", err)
+			}
+		}
+		job := createJob(encode("flow:\n" +
+			"  - type: customScripts\n    step: 100\n" +
+			"    inputsEnv:\n      MY_ENV: $SHARED_ENV\n" +
+			"    inputsTerraform:\n      my_var: $SHARED_TF\n" +
+			"    commands:\n" +
+			"      - runtime: BASH\n        priority: 100\n" +
+			"        script: |\n" +
+			"          echo \"MY_ENV=$MY_ENV\"\n" +
+			"          echo \"TF_VAR=$TF_VAR_my_var\"\n" +
+			"          echo \"UNUSED=${UNUSED_ENV:-missing}\"\n"))
+		if err := e.processJob(ctx, job.ID); err != nil {
+			t.Fatalf("processJob() = %v", err)
+		}
+		steps, err := st.ListStepsByJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("list steps: %v", err)
+		}
+		if len(steps) != 1 || deref(steps[0].Status) != "completed" {
+			t.Fatalf("steps = %+v, want one completed script", steps)
+		}
+		output := deref(steps[0].Output)
+		for _, want := range []string{"MY_ENV=env-value", "TF_VAR=tf-value", "UNUSED=missing"} {
+			if !strings.Contains(output, want) {
+				t.Errorf("output = %q, want %q", output, want)
+			}
+		}
+	})
+
 	t.Run("step hooks run around terraform", func(t *testing.T) {
 		job := createJob(encode("flow:\n" +
 			"  - type: terraformPlan\n    step: 100\n" +
