@@ -34,6 +34,10 @@ type Step struct {
 	// RequireSavedPlan makes an apply fail when the plan step's artifact is
 	// missing, as upstream's flow.requireSavedPlan does.
 	RequireSavedPlan bool
+	// InputsEnv and InputsTerraform name the organization globals a step runs
+	// with, instead of every global of their category.
+	InputsEnv       map[string]string
+	InputsTerraform map[string]string
 }
 
 // Command is one script of a customScripts step: the runtime that runs it,
@@ -95,12 +99,14 @@ func Parse(tcl *string) ([]Step, error) {
 	}
 	var document struct {
 		Flow []struct {
-			Type             string `yaml:"type"`
-			Name             string `yaml:"name"`
-			Step             int    `yaml:"step"`
-			Error            string `yaml:"error"`
-			IgnoreError      bool   `yaml:"ignoreError"`
-			RequireSavedPlan bool   `yaml:"requireSavedPlan"`
+			Type             string            `yaml:"type"`
+			Name             string            `yaml:"name"`
+			Step             int               `yaml:"step"`
+			Error            string            `yaml:"error"`
+			IgnoreError      bool              `yaml:"ignoreError"`
+			RequireSavedPlan bool              `yaml:"requireSavedPlan"`
+			InputsEnv        map[string]string `yaml:"inputsEnv"`
+			InputsTerraform  map[string]string `yaml:"inputsTerraform"`
 			Commands         []struct {
 				Runtime    string `yaml:"runtime"`
 				Script     string `yaml:"script"`
@@ -181,6 +187,8 @@ func Parse(tcl *string) ([]Step, error) {
 			Templates:        templates,
 			IgnoreError:      flow.IgnoreError,
 			RequireSavedPlan: flow.RequireSavedPlan,
+			InputsEnv:        flow.InputsEnv,
+			InputsTerraform:  flow.InputsTerraform,
 		})
 	}
 	return steps, nil
