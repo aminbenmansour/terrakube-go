@@ -80,11 +80,17 @@ func (e *Executor) runPlan(ctx context.Context, job store.Job, ws store.Workspac
 	args = append(args, addressArgs...)
 	err = e.runCommand(jobCtx, prepared.runDir, prepared.env, sink, binary, args...)
 	changes := false
+	failed := false
 	if err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) && exitErr.ExitCode() == 2 && !e.timedOut(jobCtx) && jobCtx.Err() == nil {
 			// -detailed-exitcode uses 2 to signal a non-empty diff.
 			changes = true
+		} else if flow.IgnoreError && !e.timedOut(jobCtx) && jobCtx.Err() == nil {
+			// Upstream treats a failed plan as executable when the step sets
+			// ignoreError, and does not run onFailure for it.
+			failed = true
+			sink.WriteString(fmt.Sprintf("Terraform plan failed, continuing because ignoreError is set: %v\n", err))
 		} else {
 			e.runOnFailureScripts(ctx, jobCtx, job, ws, step, prepared, sink, flow.OnFailure)
 			return e.handleCommandError(ctx, jobCtx, job, step, sink, "terraform plan", err)
@@ -94,15 +100,17 @@ func (e *Executor) runPlan(ctx context.Context, job store.Job, ws store.Workspac
 	if err := e.runStepScripts(ctx, jobCtx, job, ws, step, prepared, sink, "after", flow.Commands); err != nil {
 		return err
 	}
-	if err := e.savePlan(ctx, job, step, prepared.runDir); err != nil {
-		_ = e.completeStep(ctx, job, step, sink, "failed")
-		return fmt.Errorf("save plan artifact: %w", err)
-	}
-	// The JSON rendering is what drift evaluation reads later. It is auxiliary:
-	// losing it only makes the next drift sweep skip this run.
-	if err := e.savePlanJSON(jobCtx, job, step, prepared.runDir, prepared.env, binary); err != nil {
-		e.deps.Logger.Warn("could not archive the plan JSON; drift evaluation will skip this run",
-			"job_id", job.ID, "error", err)
+	if !failed {
+		if err := e.savePlan(ctx, job, step, prepared.runDir); err != nil {
+			_ = e.completeStep(ctx, job, step, sink, "failed")
+			return fmt.Errorf("save plan artifact: %w", err)
+		}
+		// The JSON rendering is what drift evaluation reads later. It is
+		// auxiliary: losing it only makes the next drift sweep skip this run.
+		if err := e.savePlanJSON(jobCtx, job, step, prepared.runDir, prepared.env, binary); err != nil {
+			e.deps.Logger.Warn("could not archive the plan JSON; drift evaluation will skip this run",
+				"job_id", job.ID, "error", err)
+		}
 	}
 	if _, err := e.deps.Store.UpdateJobPlanChanges(ctx, store.UpdateJobPlanChangesParams{
 		ID:          job.ID,
@@ -204,7 +212,10 @@ func (e *Executor) runApply(ctx context.Context, job store.Job, ws store.Workspa
 	}
 	if err := e.runCommand(jobCtx, prepared.runDir, prepared.env, sink, binary, args...); err != nil {
 		e.runOnFailureScripts(ctx, jobCtx, job, ws, step, prepared, sink, flow.OnFailure)
-		return e.handleCommandError(ctx, jobCtx, job, step, sink, "terraform apply", err)
+		if !flow.IgnoreError || e.timedOut(jobCtx) || jobCtx.Err() != nil {
+			return e.handleCommandError(ctx, jobCtx, job, step, sink, "terraform apply", err)
+		}
+		sink.WriteString(fmt.Sprintf("Terraform apply failed, continuing because ignoreError is set: %v\n", err))
 	}
 
 	if err := e.runStepScripts(ctx, jobCtx, job, ws, step, prepared, sink, "after", flow.Commands); err != nil {
