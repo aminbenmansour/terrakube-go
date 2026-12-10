@@ -24,5 +24,10 @@ SET cron = $2,
 WHERE id = $1
 RETURNING *;
 
+-- name: DisableWorkspaceSchedules :exec
+-- A workspace that is deleted stops its schedules, as upstream's
+-- SoftDeleteService.disableWorkspaceSchedules does.
+UPDATE schedule SET enabled = false, updated_date = now() WHERE workspace_id = $1;
+
 -- name: DeleteSchedule :exec
 DELETE FROM schedule WHERE id = $1;
