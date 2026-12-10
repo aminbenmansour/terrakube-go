@@ -28,6 +28,9 @@ type Step struct {
 	Commands  []Command
 	OnFailure []Command
 	Templates []ScheduleTemplate
+	// IgnoreError keeps the run going when the terraform command fails, as
+	// upstream's flow.ignoreError does.
+	IgnoreError bool
 }
 
 // Command is one script of a customScripts step: the runtime that runs it,
@@ -89,11 +92,12 @@ func Parse(tcl *string) ([]Step, error) {
 	}
 	var document struct {
 		Flow []struct {
-			Type     string `yaml:"type"`
-			Name     string `yaml:"name"`
-			Step     int    `yaml:"step"`
-			Error    string `yaml:"error"`
-			Commands []struct {
+			Type        string `yaml:"type"`
+			Name        string `yaml:"name"`
+			Step        int    `yaml:"step"`
+			Error       string `yaml:"error"`
+			IgnoreError bool   `yaml:"ignoreError"`
+			Commands    []struct {
 				Runtime    string `yaml:"runtime"`
 				Script     string `yaml:"script"`
 				Priority   int    `yaml:"priority"`
@@ -164,13 +168,14 @@ func Parse(tcl *string) ([]Step, error) {
 			})
 		}
 		steps = append(steps, Step{
-			Number:    number,
-			Type:      strings.TrimSpace(flow.Type),
-			Name:      name,
-			Error:     flow.Error,
-			Commands:  commands,
-			OnFailure: onFailure,
-			Templates: templates,
+			Number:      number,
+			Type:        strings.TrimSpace(flow.Type),
+			Name:        name,
+			Error:       flow.Error,
+			Commands:    commands,
+			OnFailure:   onFailure,
+			Templates:   templates,
+			IgnoreError: flow.IgnoreError,
 		})
 	}
 	return steps, nil

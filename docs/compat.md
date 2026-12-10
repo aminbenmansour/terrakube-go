@@ -1812,7 +1812,9 @@ running.
   scripts before `terraform init`, `before` scripts after init and before the
   command, and `after` scripts once the command succeeded. A terraform command
   failure, including a failed init, runs the step's `onFailure` scripts and
-  then fails the run as before. `onReject` scripts on an approval step are not
+  then fails the run as before. A step with `ignoreError` completes despite a
+  failed plan or apply and still runs its `after` scripts; a failed apply runs
+  its `onFailure` scripts first. `onReject` scripts on an approval step are not
   run yet.
 - **Logs**: each command line is published to the Redis stream named after the
   job with `stepId`/`output` fields. The stream is capped at 200,000 records and

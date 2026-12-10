@@ -191,6 +191,78 @@ func TestExecutorRunsTheTemplateFlow(t *testing.T) {
 		}
 	})
 
+	t.Run("ignoreError keeps a failed plan from failing the run", func(t *testing.T) {
+		planFails := filepath.Join(t.TempDir(), "tofu")
+		if err := os.WriteFile(planFails, []byte("#!/bin/sh\ncase \"$1\" in init) exit 0;; esac\nexit 1\n"), 0o755); err != nil {
+			t.Fatalf("write failing terraform: %v", err)
+		}
+		ignoring := New(Deps{
+			Store: st, Storage: backend, Layout: layout, Logger: testLogger(),
+			PublicURL: "https://example.invalid", Binary: planFails, WorkDir: t.TempDir(),
+		})
+		job := createJob(encode("flow:\n" +
+			"  - type: terraformPlan\n    step: 100\n    ignoreError: true\n"))
+		if err := ignoring.processJob(ctx, job.ID); err != nil {
+			t.Fatalf("processJob() = %v", err)
+		}
+		final, err := st.GetJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("load job: %v", err)
+		}
+		if final.Status != "completed" {
+			t.Fatalf("status = %q, want completed", final.Status)
+		}
+		steps, err := st.ListStepsByJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("list steps: %v", err)
+		}
+		if len(steps) != 1 || deref(steps[0].Status) != "completed" {
+			t.Fatalf("steps = %+v, want one completed plan", steps)
+		}
+		if output := deref(steps[0].Output); !strings.Contains(output, "continuing because ignoreError is set") {
+			t.Errorf("output = %q, want the ignoreError note", output)
+		}
+	})
+
+	t.Run("ignoreError keeps a failed apply from failing the run", func(t *testing.T) {
+		applyFails := filepath.Join(t.TempDir(), "tofu")
+		if err := os.WriteFile(applyFails, []byte("#!/bin/sh\ncase \"$1\" in plan) : > tfplan;; apply) exit 1;; esac\nexit 0\n"), 0o755); err != nil {
+			t.Fatalf("write failing terraform: %v", err)
+		}
+		ignoring := New(Deps{
+			Store: st, Storage: backend, Layout: layout, Logger: testLogger(),
+			PublicURL: "https://example.invalid", Binary: applyFails, WorkDir: t.TempDir(),
+		})
+		job := createJob(encode("flow:\n" +
+			"  - type: terraformPlan\n    step: 100\n" +
+			"  - type: terraformApply\n    step: 200\n    ignoreError: true\n" +
+			"    commands:\n" +
+			"      - runtime: BASH\n        priority: 100\n        after: true\n        script: echo AFTER_IGNORED\n"))
+		if err := ignoring.processJob(ctx, job.ID); err != nil {
+			t.Fatalf("processJob() = %v", err)
+		}
+		final, err := st.GetJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("load job: %v", err)
+		}
+		if final.Status != "completed" {
+			t.Fatalf("status = %q, want completed", final.Status)
+		}
+		steps, err := st.ListStepsByJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("list steps: %v", err)
+		}
+		if len(steps) != 2 {
+			t.Fatalf("steps = %+v, want the plan and the apply", steps)
+		}
+		if deref(steps[1].Status) != "completed" {
+			t.Fatalf("apply = %q, want completed", deref(steps[1].Status))
+		}
+		if output := deref(steps[1].Output); !strings.Contains(output, "AFTER_IGNORED") {
+			t.Errorf("output = %q, want the after script to run anyway", output)
+		}
+	})
+
 	t.Run("onFailure scripts run when terraform fails", func(t *testing.T) {
 		failingBinary := filepath.Join(t.TempDir(), "tofu")
 		if err := os.WriteFile(failingBinary, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
