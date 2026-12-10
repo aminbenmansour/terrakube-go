@@ -23,6 +23,17 @@ type fakeQuerier struct {
 	createdNotif    store.CreateNotificationConfigurationParams
 	updatedNotif    store.UpdateNotificationConfigurationParams
 	notif           store.NotificationConfiguration
+	jobVariables    store.SetJobVariablesParams
+	job             store.Job
+}
+
+func (f *fakeQuerier) SetJobVariables(_ context.Context, arg store.SetJobVariablesParams) (store.Job, error) {
+	f.jobVariables = arg
+	return store.Job{ID: arg.ID, EncryptedVariables: arg.EncryptedVariables, VariableNames: arg.VariableNames}, nil
+}
+
+func (f *fakeQuerier) GetJob(context.Context, int64) (store.Job, error) {
+	return f.job, nil
 }
 
 func (f *fakeQuerier) CreateVariable(_ context.Context, arg store.CreateVariableParams) (store.Variable, error) {
@@ -289,5 +300,29 @@ func TestWrapWithoutCipherPassesThrough(t *testing.T) {
 	}
 	if q.createdVariable.VariableValue != "plain" {
 		t.Fatalf("stored value = %q, want plaintext", q.createdVariable.VariableValue)
+	}
+}
+
+func TestWrapJobVariables(t *testing.T) {
+	c, _ := NewCipher("k1:"+testKey(1), "")
+	q := &fakeQuerier{}
+	wrapped := Wrap(q, c)
+
+	created, err := wrapped.SetJobVariables(context.Background(), store.SetJobVariablesParams{
+		ID: 7, EncryptedVariables: ptr(`{"region":"eu"}`), VariableNames: ptr("region"),
+	})
+	if err != nil {
+		t.Fatalf("SetJobVariables() = %v", err)
+	}
+	assertCiphertext(t, "stored job variables", *q.jobVariables.EncryptedVariables)
+	if *created.EncryptedVariables != `{"region":"eu"}` {
+		t.Fatalf("returned job variables = %q, want the plaintext map", *created.EncryptedVariables)
+	}
+
+	sealed, _ := c.Encrypt(columnJobVariables, `{"region":"us"}`)
+	q.job = store.Job{ID: 7, EncryptedVariables: &sealed}
+	got, err := wrapped.GetJob(context.Background(), 7)
+	if err != nil || *got.EncryptedVariables != `{"region":"us"}` {
+		t.Fatalf("GetJob() = %v, %v", got.EncryptedVariables, err)
 	}
 }
