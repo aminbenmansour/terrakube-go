@@ -32,6 +32,11 @@ type vcsStub struct {
 	updated    *store.UpdateVCSParams
 	deleted    string
 	cleared    *string
+
+	repoWebhooks        []store.RepoWebhook
+	migratedWorkspaces  []store.Workspace
+	repointed           *store.UpdateRepoWebhookVCSParams
+	removedRepoWebhooks []string
 }
 
 func (s *vcsStub) GetOrganization(context.Context, string) (store.Organization, error) {
@@ -74,6 +79,30 @@ func (s *vcsStub) ClearWorkspaceVCS(_ context.Context, id *string) error {
 
 func (s *vcsStub) DeleteVCS(_ context.Context, id string) error {
 	s.deleted = id
+	return nil
+}
+
+func (s *vcsStub) ListRepoWebhooksByVCS(_ context.Context, id *string) ([]store.RepoWebhook, error) {
+	var out []store.RepoWebhook
+	for _, repoWebhook := range s.repoWebhooks {
+		if repoWebhook.VcsID != nil && *repoWebhook.VcsID == *id {
+			out = append(out, repoWebhook)
+		}
+	}
+	return out, nil
+}
+
+func (s *vcsStub) ListWorkspacesWithMigratedWebhook(context.Context) ([]store.Workspace, error) {
+	return s.migratedWorkspaces, nil
+}
+
+func (s *vcsStub) UpdateRepoWebhookVCS(_ context.Context, arg store.UpdateRepoWebhookVCSParams) (store.RepoWebhook, error) {
+	s.repointed = &arg
+	return store.RepoWebhook{ID: arg.ID, VcsID: arg.VcsID}, nil
+}
+
+func (s *vcsStub) DeleteRepoWebhook(_ context.Context, id string) error {
+	s.removedRepoWebhooks = append(s.removedRepoWebhooks, id)
 	return nil
 }
 
@@ -263,5 +292,35 @@ func TestVCSWorkspaceLink(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, base+"?include=vcs", nil))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"type":"vcs"`) {
 		t.Errorf("include = %d; body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDeleteVCSFreesItsSharedWebhooks(t *testing.T) {
+	unused := store.RepoWebhook{ID: "rw-unused", RepositoryUrl: "github.com/acme/unused", VcsID: strPtr(vcsID)}
+	shared := store.RepoWebhook{ID: "rw-shared", RepositoryUrl: "github.com/acme/shared", VcsID: strPtr(vcsID)}
+	otherVcs := "26262626-2626-4626-8626-262626262626"
+
+	q := newVCSStub()
+	q.repoWebhooks = []store.RepoWebhook{unused, shared}
+	// Another organization still watches one repository through its own
+	// connection: deleting this one must keep that hook alive.
+	q.migratedWorkspaces = []store.Workspace{{
+		ID: "ws-other", OrganizationID: vcsOtherID,
+		Source: strPtr("https://github.com/acme/shared.git"), VcsID: &otherVcs,
+	}}
+
+	rec := httptest.NewRecorder()
+	vcsTestAPI(q).ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/organization/"+vcsOrgID+"/vcs/"+vcsID, nil))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("delete = %d; body = %s", rec.Code, rec.Body.String())
+	}
+	if len(q.removedRepoWebhooks) != 1 || q.removedRepoWebhooks[0] != unused.ID {
+		t.Errorf("removed hooks = %v, want only %s", q.removedRepoWebhooks, unused.ID)
+	}
+	if q.repointed == nil || q.repointed.ID != shared.ID || q.repointed.VcsID == nil || *q.repointed.VcsID != otherVcs {
+		t.Errorf("repointed = %+v, want %s moved to %s", q.repointed, shared.ID, otherVcs)
+	}
+	if q.deleted != vcsID {
+		t.Errorf("deleted = %q, want %s", q.deleted, vcsID)
 	}
 }

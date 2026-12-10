@@ -144,20 +144,63 @@ func (a *API) cleanupSharedWebhook(ctx context.Context, repositoryURL string) {
 		}
 		return
 	}
-	if repoWebhook.VcsID != nil {
-		if provider, err := a.deps.Store.GetVCS(ctx, *repoWebhook.VcsID); err == nil && strValue(repoWebhook.RemoteHookID) != "" {
-			_ = vcsprovider.DeleteWebhook(ctx, vcsprovider.Connection{
-				Type:           provider.VcsType,
-				ClientID:       strValue(provider.ClientID),
-				APIURL:         strValue(provider.ApiUrl),
-				AccessToken:    strValue(provider.AccessToken),
-				PrivateKey:     strValue(provider.PrivateKey),
-				ConnectionType: strValue(provider.ConnectionType),
-				AllowLocal:     a.deps.VCSAllowLocal,
-			}, "https://"+repoWebhook.RepositoryUrl, strValue(repoWebhook.RemoteHookID))
+	a.deleteSharedWebhook(ctx, repoWebhook)
+}
+
+// deleteSharedWebhook removes a repository hook from the provider and forgets
+// its row. A provider failure is logged: the row must go either way or it keeps
+// the VCS connection from being deleted (#4108).
+func (a *API) deleteSharedWebhook(ctx context.Context, repoWebhook store.RepoWebhook) {
+	if repoWebhook.VcsID != nil && strValue(repoWebhook.RemoteHookID) != "" {
+		if provider, err := a.deps.Store.GetVCS(ctx, *repoWebhook.VcsID); err == nil {
+			if err := vcsprovider.DeleteWebhook(ctx, vcsConnection(provider, a.deps.VCSAllowLocal),
+				"https://"+repoWebhook.RepositoryUrl, strValue(repoWebhook.RemoteHookID)); err != nil {
+				a.deps.Logger.Warn("delete shared repository webhook", "repository_url", repoWebhook.RepositoryUrl, "error", err)
+			}
 		}
 	}
 	_ = a.deps.Store.DeleteRepoWebhook(ctx, repoWebhook.ID)
+}
+
+// releaseSharedWebhooks frees the shared repository hooks tied to a VCS
+// connection before it is deleted (#4108). A hook no live migrated workspace
+// uses any more is removed from the provider and its row deleted; one another
+// organization's workspaces still use moves to their connection, so the delete
+// cannot hit the repo_webhook foreign key.
+func (a *API) releaseSharedWebhooks(ctx context.Context, vcsID string) error {
+	rows, err := a.deps.Store.ListRepoWebhooksByVCS(ctx, &vcsID)
+	if err != nil {
+		return err
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	workspaces, err := a.deps.Store.ListWorkspacesWithMigratedWebhook(ctx)
+	if err != nil {
+		return err
+	}
+	for _, repoWebhook := range rows {
+		var successor *string
+		for _, ws := range workspaces {
+			if webhookpkg.NormalizeRepository(strValue(ws.Source)) != repoWebhook.RepositoryUrl {
+				continue
+			}
+			if ws.VcsID != nil && *ws.VcsID != vcsID {
+				successor = ws.VcsID
+				break
+			}
+		}
+		if successor == nil {
+			a.deleteSharedWebhook(ctx, repoWebhook)
+			continue
+		}
+		if _, err := a.deps.Store.UpdateRepoWebhookVCS(ctx, store.UpdateRepoWebhookVCSParams{
+			ID: repoWebhook.ID, VcsID: successor,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // repoURLForWebhook resolves the normalized repository a webhook belongs to

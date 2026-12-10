@@ -645,7 +645,12 @@ migrated workspace on the same normalized repository, at
 secret, and the provider id is stored on the `repo_webhook` row rather than the
 workspace's. The union of the migrated workspaces' triggers decides the
 subscription, and deleting the last migrated webhook removes the shared hook
-and its row. The registration is driven by the webhook save rather than a
+and its row. Deleting a VCS connection first releases the shared hooks that
+point at it (#4108): a hook no live migrated workspace still uses is deleted
+from the provider and its row removed, and a hook another organization's
+workspaces still watch through their own connection moves to that connection,
+so the row never blocks the delete on its foreign key. The registration is
+driven by the webhook save rather than a
 periodic sync job. The result of the last sync is written to `syncError` on
 every migrated webhook of the repository, so the workspace settings can explain
 a failed registration; a nil result clears it. Bitbucket Cloud registers the

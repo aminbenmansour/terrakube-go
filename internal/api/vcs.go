@@ -239,6 +239,12 @@ func (a *API) deleteVCS(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if err := a.releaseSharedWebhooks(r.Context(), provider.ID); err != nil {
+		if !a.writeStoreError(w, "release vcs webhooks", err) {
+			a.internalError(w, "release vcs webhooks", err)
+		}
+		return
+	}
 	if err := a.deps.Store.ClearWorkspaceVCS(r.Context(), strPtr(provider.ID)); err != nil {
 		if !a.writeStoreError(w, "clear vcs workspaces", err) {
 			a.internalError(w, "clear vcs workspaces", err)

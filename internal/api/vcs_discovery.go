@@ -118,7 +118,10 @@ func (a *API) testVCSConnection(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) discoveryConnection(ctx context.Context) vcsprovider.Connection {
-	provider := ctx.Value(vcsProviderKey{}).(store.Vc)
+	return vcsConnection(ctx.Value(vcsProviderKey{}).(store.Vc), a.deps.VCSAllowLocal)
+}
+
+func vcsConnection(provider store.Vc, allowLocal bool) vcsprovider.Connection {
 	return vcsprovider.Connection{
 		Type:           provider.VcsType,
 		ClientID:       strValue(provider.ClientID),
@@ -126,7 +129,7 @@ func (a *API) discoveryConnection(ctx context.Context) vcsprovider.Connection {
 		AccessToken:    strValue(provider.AccessToken),
 		PrivateKey:     strValue(provider.PrivateKey),
 		ConnectionType: strValue(provider.ConnectionType),
-		AllowLocal:     a.deps.VCSAllowLocal,
+		AllowLocal:     allowLocal,
 	}
 }
 

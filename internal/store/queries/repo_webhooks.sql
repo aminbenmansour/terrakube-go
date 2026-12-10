@@ -24,6 +24,16 @@ RETURNING *;
 -- name: DeleteRepoWebhook :exec
 DELETE FROM repo_webhook WHERE id = $1;
 
+-- name: ListRepoWebhooksByVCS :many
+SELECT * FROM repo_webhook WHERE vcs_id = $1 ORDER BY repository_url;
+
+-- name: UpdateRepoWebhookVCS :one
+UPDATE repo_webhook
+SET vcs_id = $2,
+    updated_date = now()
+WHERE id = $1
+RETURNING *;
+
 -- name: ListWorkspacesWithMigratedWebhook :many
 SELECT w.*
 FROM workspace w

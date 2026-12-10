@@ -274,6 +274,7 @@ type Querier interface {
 	ListProvidersByOrganization(ctx context.Context, organizationID string) ([]Provider, error)
 	ListReferencesByCollection(ctx context.Context, collectionID string) ([]Reference, error)
 	ListReferencesByWorkspace(ctx context.Context, workspaceID string) ([]Reference, error)
+	ListRepoWebhooksByVCS(ctx context.Context, vcsID *string) ([]RepoWebhook, error)
 	ListRunTriggersByOrganization(ctx context.Context, organizationID string) ([]WorkspaceRunTrigger, error)
 	ListSSHKeySecrets(ctx context.Context) ([]ListSSHKeySecretsRow, error)
 	ListSSHKeySecretsAfter(ctx context.Context, arg ListSSHKeySecretsAfterParams) ([]ListSSHKeySecretsAfterRow, error)
@@ -391,6 +392,7 @@ type Querier interface {
 	UpdateProviderVersion(ctx context.Context, arg UpdateProviderVersionParams) (Version, error)
 	UpdateRepoWebhookDeliveryStatus(ctx context.Context, arg UpdateRepoWebhookDeliveryStatusParams) error
 	UpdateRepoWebhookRemoteHook(ctx context.Context, arg UpdateRepoWebhookRemoteHookParams) (RepoWebhook, error)
+	UpdateRepoWebhookVCS(ctx context.Context, arg UpdateRepoWebhookVCSParams) (RepoWebhook, error)
 	UpdateRunTrigger(ctx context.Context, arg UpdateRunTriggerParams) (WorkspaceRunTrigger, error)
 	UpdateSSHKey(ctx context.Context, arg UpdateSSHKeyParams) (Ssh, error)
 	UpdateSchedule(ctx context.Context, arg UpdateScheduleParams) (Schedule, error)

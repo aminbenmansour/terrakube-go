@@ -52,6 +52,26 @@ func (s *stubQuerier) DeleteRepoWebhook(_ context.Context, id string) error {
 	return nil
 }
 
+func (s *stubQuerier) ListRepoWebhooksByVCS(_ context.Context, id *string) ([]store.RepoWebhook, error) {
+	var out []store.RepoWebhook
+	for _, hook := range s.repoWebhooks {
+		if hook.VcsID != nil && *hook.VcsID == *id {
+			out = append(out, hook)
+		}
+	}
+	return out, nil
+}
+
+func (s *stubQuerier) UpdateRepoWebhookVCS(_ context.Context, arg store.UpdateRepoWebhookVCSParams) (store.RepoWebhook, error) {
+	for i, hook := range s.repoWebhooks {
+		if hook.ID == arg.ID {
+			s.repoWebhooks[i].VcsID = arg.VcsID
+			return s.repoWebhooks[i], nil
+		}
+	}
+	return store.RepoWebhook{}, pgx.ErrNoRows
+}
+
 func (s *stubQuerier) ListWorkspacesWithMigratedWebhook(context.Context) ([]store.Workspace, error) {
 	var migrated []store.Workspace
 	for _, workspace := range s.workspaces {
