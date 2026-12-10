@@ -45,6 +45,7 @@ const (
 	TypeApproval             = "approval"
 	TypeCustomScripts        = "customScripts"
 	TypeDisableWorkspace     = "disableWorkspace"
+	TypePolicyEvaluation     = "policyEvaluation"
 	TypeScheduleTemplates    = "scheduleTemplates"
 	TypeYamlError            = "yamlError"
 )

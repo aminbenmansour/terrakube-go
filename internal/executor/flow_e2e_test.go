@@ -131,6 +131,34 @@ func TestExecutorRunsTheTemplateFlow(t *testing.T) {
 			t.Fatalf("steps = %+v, want one completed plan", steps)
 		}
 	})
+	t.Run("policy evaluation step", func(t *testing.T) {
+		job := createJob(encode("flow:\n" +
+			"  - type: terraformPlan\n    step: 100\n" +
+			"  - type: policyEvaluation\n    step: 150\n" +
+			"  - type: terraformApply\n    step: 200\n"))
+		if err := e.processJob(ctx, job.ID); err != nil {
+			t.Fatalf("processJob() = %v", err)
+		}
+		final, err := st.GetJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("load job: %v", err)
+		}
+		if final.Status != "completed" {
+			t.Fatalf("status = %q, want completed (the policy ran with the plan)", final.Status)
+		}
+		steps, err := st.ListStepsByJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("list steps: %v", err)
+		}
+		if len(steps) != 3 {
+			t.Fatalf("steps = %+v, want three", steps)
+		}
+		for _, step := range steps {
+			if deref(step.Status) != "completed" {
+				t.Errorf("step %d = %q, want completed", step.StepNumber, deref(step.Status))
+			}
+		}
+	})
 
 	t.Run("schedule templates", func(t *testing.T) {
 		templateName := "nightly-" + orgID[:8]

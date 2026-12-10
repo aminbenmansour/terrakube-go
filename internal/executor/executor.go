@@ -545,6 +545,16 @@ func (e *Executor) processJob(ctx context.Context, jobID int64) error {
 				return e.failJob(ctx, job, ws, step, err)
 			}
 			continue
+		case jobflow.TypePolicyEvaluation:
+			// Go evaluates the policies inside the plan step, which stored the
+			// job's evaluations and gates its approval, so upstream's separate
+			// OPA step has nothing left to do.
+			e.deps.Logger.Info("policy evaluation already ran with the plan; completing the step",
+				"job_id", job.ID, "step_number", step.StepNumber)
+			_, _ = e.deps.Store.UpdateStepStatus(ctx, store.UpdateStepStatusParams{
+				ID:     step.ID,
+				Status: stringPointer("completed"),
+			})
 		case jobflow.TypeYamlError:
 			message := flow.Error
 			if message == "" {
