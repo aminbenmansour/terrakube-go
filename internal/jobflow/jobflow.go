@@ -1,0 +1,159 @@
+// Package jobflow reads the flow a job's TCL template carries. Upstream's
+// TclService parses the same base64 YAML into steps and, at execution, looks
+// the current step up by number to learn its type.
+package jobflow
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/google/uuid"
+	"go.yaml.in/yaml/v3"
+
+	"github.com/aminbenmansour/terrakube-go/internal/store"
+)
+
+// Step is one flow entry: the step number the executor keys on, its type and
+// the name the run page shows.
+type Step struct {
+	Number int32
+	Type   string
+	Name   string
+	Error  string
+}
+
+// flowTypeYamlError is the type of the single step synthesized from a template
+// that cannot be read. The executor fails the run with the flow's error.
+const (
+	TypeTerraformPlan        = "terraformPlan"
+	TypeTerraformPlanDestroy = "terraformPlanDestroy"
+	TypeTerraformApply       = "terraformApply"
+	TypeTerraformDestroy     = "terraformDestroy"
+	TypeApproval             = "approval"
+	TypeYamlError            = "yamlError"
+)
+
+// YamlErrorStep is the step upstream seeds when a template's flow cannot be
+// read, so the run fails with the message instead of running a default plan.
+func YamlErrorStep(err error) Step {
+	return Step{
+		Number: 100,
+		Type:   TypeYamlError,
+		Name:   "Template Yaml Error, check API logs",
+		Error:  err.Error(),
+	}
+}
+
+// Parse decodes a template's TCL, the base64 of a YAML document with a flow
+// list. An empty document, a flow without steps or a step without a positive
+// number is an error: a run must not fall back to a plan when the template
+// cannot be read.
+func Parse(tcl *string) ([]Step, error) {
+	if tcl == nil || strings.TrimSpace(*tcl) == "" {
+		return nil, nil
+	}
+	decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(*tcl))
+	if err != nil {
+		return nil, errors.New("the template is not base64 TCL")
+	}
+	var document struct {
+		Flow []struct {
+			Type  string `yaml:"type"`
+			Name  string `yaml:"name"`
+			Step  int    `yaml:"step"`
+			Error string `yaml:"error"`
+		} `yaml:"flow"`
+	}
+	if err := yaml.Unmarshal(decoded, &document); err != nil {
+		return nil, errors.New("the template is not a YAML flow")
+	}
+	if len(document.Flow) == 0 {
+		return nil, errors.New("Yaml Template does not have any flow")
+	}
+	steps := make([]Step, 0, len(document.Flow))
+	seen := make(map[int32]bool, len(document.Flow))
+	for _, flow := range document.Flow {
+		if flow.Step <= 0 {
+			return nil, fmt.Errorf("flow step %d is not a positive number", flow.Step)
+		}
+		number := int32(flow.Step)
+		if seen[number] {
+			return nil, fmt.Errorf("flow names step %d more than once", flow.Step)
+		}
+		seen[number] = true
+		name := strings.TrimSpace(flow.Name)
+		if name == "" {
+			name = "Running Step" + strconv.Itoa(flow.Step)
+		}
+		steps = append(steps, Step{
+			Number: number,
+			Type:   strings.TrimSpace(flow.Type),
+			Name:   name,
+			Error:  flow.Error,
+		})
+	}
+	return steps, nil
+}
+
+// TypeForStep returns the flow type of the given step number, or "" when the
+// job has no template TCL. It is how the executor picks the command instead of
+// assuming the step numbers.
+func TypeForStep(tcl *string, number int32) (Step, bool, error) {
+	steps, err := Parse(tcl)
+	if err != nil {
+		return Step{}, false, err
+	}
+	for _, step := range steps {
+		if step.Number == number {
+			return step, true, nil
+		}
+	}
+	return Step{}, false, nil
+}
+
+// DefaultSteps is the plan, approval and apply flow used when a job has no
+// template TCL, as upstream's Terraform-Plan-and-Apply template seeds it.
+func DefaultSteps() []Step {
+	return []Step{
+		{Number: 100, Type: TypeTerraformPlan, Name: "Terraform Plan"},
+		{Number: 150, Type: TypeApproval, Name: "Approve Plan"},
+		{Number: 200, Type: TypeTerraformApply, Name: "Terraform Apply"},
+	}
+}
+
+// CreateSteps writes one pending step per flow entry, in flow order.
+func CreateSteps(ctx context.Context, querier store.Querier, jobID int64, steps []Step) error {
+	for _, step := range steps {
+		name := step.Name
+		status := "pending"
+		if _, err := querier.CreateStep(ctx, store.CreateStepParams{
+			ID:         uuid.NewString(),
+			JobID:      jobID,
+			StepNumber: step.Number,
+			Name:       &name,
+			Status:     &status,
+			LogStatus:  &status,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Seed parses a job's TCL and returns the steps to create: the flow's own
+// steps, a single yamlError step when the template cannot be read, or the
+// default plan/approval/apply flow when the job has no TCL at all.
+func Seed(tcl *string) []Step {
+	steps, err := Parse(tcl)
+	if err != nil {
+		return []Step{YamlErrorStep(err)}
+	}
+	if steps == nil {
+		return DefaultSteps()
+	}
+	return steps
+}
