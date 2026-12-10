@@ -1816,8 +1816,11 @@ running.
   failed plan or apply and still runs its `after` scripts; a failed apply runs
   its `onFailure` scripts first. A step with `requireSavedPlan` fails its apply
   with a clear message when the plan step's saved plan is missing or empty,
-  instead of planning fresh inside apply. `onReject` scripts on an approval
-  step are not run yet.
+  instead of planning fresh inside apply. A step that sets `inputsEnv` or
+  `inputsTerraform` loads the organization globals it names (each value is a
+  global's key, with or without a leading `$`) instead of every global of that
+  category; the workspace's own variables still win and keep their names.
+  `onReject` scripts on an approval step are not run yet.
 - **Logs**: each command line is published to the Redis stream named after the
   job with `stepId`/`output` fields. The stream is capped at 200,000 records and
   deleted when the job finishes, so Redis does not accumulate one stream per

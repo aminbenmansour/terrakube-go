@@ -118,6 +118,27 @@ func TestParseReadsRequireSavedPlan(t *testing.T) {
 	}
 }
 
+func TestParseReadsStepInputs(t *testing.T) {
+	tcl := encode("flow:\n" +
+		"  - type: terraformPlan\n" +
+		"    step: 100\n" +
+		"    inputsEnv:\n" +
+		"      MY_ENV: $SHARED_ENV\n" +
+		"    inputsTerraform:\n" +
+		"      my_var: $SHARED_TF\n")
+	steps, err := Parse(tcl)
+	if err != nil {
+		t.Fatalf("Parse() = %v", err)
+	}
+	wantEnv := map[string]string{"MY_ENV": "$SHARED_ENV"}
+	wantTerraform := map[string]string{"my_var": "$SHARED_TF"}
+	if len(steps) != 1 || !reflect.DeepEqual(steps[0].InputsEnv, wantEnv) ||
+		!reflect.DeepEqual(steps[0].InputsTerraform, wantTerraform) {
+		t.Errorf("inputs = %+v / %+v, want %+v / %+v",
+			steps[0].InputsEnv, steps[0].InputsTerraform, wantEnv, wantTerraform)
+	}
+}
+
 func TestParseReadsScheduleTemplates(t *testing.T) {
 	tcl := encode("flow:\n" +
 		"  - type: scheduleTemplates\n" +

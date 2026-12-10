@@ -32,7 +32,7 @@ func (e *Executor) runPlan(ctx context.Context, job store.Job, ws store.Workspac
 	defer stopTimeout()
 
 	binary := e.binary(ws)
-	prepared, err := e.prepareWorkspace(jobCtx, job, ws, step)
+	prepared, err := e.prepareWorkspace(jobCtx, job, ws, step, flow)
 	if err != nil {
 		if e.timedOut(jobCtx) {
 			return e.timeoutError(err)
@@ -139,7 +139,7 @@ func (e *Executor) runApply(ctx context.Context, job store.Job, ws store.Workspa
 	defer stopTimeout()
 
 	binary := e.binary(ws)
-	prepared, err := e.prepareWorkspace(jobCtx, job, ws, step)
+	prepared, err := e.prepareWorkspace(jobCtx, job, ws, step, flow)
 	if err != nil {
 		if e.timedOut(jobCtx) {
 			return e.timeoutError(err)

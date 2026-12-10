@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/aminbenmansour/terrakube-go/internal/jobflow"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
 
@@ -53,7 +54,8 @@ func TestEnvironmentStripsBackendConfigFromInitArguments(t *testing.T) {
 	env, _, err := e.environment(context.Background(),
 		store.Job{ID: 7, OrganizationID: "org-1", WorkspaceID: "ws-1"},
 		store.Workspace{ID: "ws-1"},
-		store.Step{ID: "step-1"})
+		store.Step{ID: "step-1"},
+		jobflow.Step{})
 	if err != nil {
 		t.Fatalf("environment: %v", err)
 	}
