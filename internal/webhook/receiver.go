@@ -286,6 +286,9 @@ func applyPRWorkflow(delivery Delivery, trigger store.WebhookEvent) Delivery {
 // template for an apply, as upstream's handlePrCommentCommand does.
 func (r *Receiver) dispatch(ctx context.Context, workspace store.Workspace, provider string, trigger store.WebhookEvent, delivery Delivery, connection vcsprovider.Connection) (bool, error) {
 	if !delivery.IsComment {
+		if refused, err := r.refuseBranchRestriction(ctx, workspace, connection, delivery, trigger.TemplateID); err != nil || refused {
+			return false, err
+		}
 		return true, r.startRun(ctx, workspace, provider, trigger, delivery)
 	}
 	switch delivery.CommentCommand {
@@ -294,6 +297,9 @@ func (r *Receiver) dispatch(ctx context.Context, workspace store.Workspace, prov
 			r.deps.Logger.Info("ignoring PR plan comment: PR workflow is disabled",
 				"workspace_id", workspace.ID)
 			return false, nil
+		}
+		if refused, err := r.refuseBranchRestriction(ctx, workspace, connection, delivery, trigger.TemplateID); err != nil || refused {
+			return false, err
 		}
 		return true, r.startRun(ctx, workspace, provider, trigger, delivery)
 	case "apply":
@@ -311,6 +317,11 @@ func (r *Receiver) dispatch(ctx context.Context, workspace store.Workspace, prov
 		}
 		applyTrigger := trigger
 		applyTrigger.TemplateID = strings.TrimSpace(*workspace.DefaultTemplate)
+		// Before the lock below, so a refused command does not leave the
+		// workspace locked.
+		if refused, err := r.refuseBranchRestriction(ctx, workspace, connection, delivery, applyTrigger.TemplateID); err != nil || refused {
+			return false, err
+		}
 		if refusal := r.prApplyRefusal(ctx, workspace, provider, connection, delivery); refusal != "" {
 			r.postPRNotice(ctx, connection, workspace, delivery, refusal)
 			return false, nil
@@ -330,6 +341,33 @@ func (r *Receiver) dispatch(ctx context.Context, workspace store.Workspace, prov
 	default:
 		return false, nil
 	}
+}
+
+// refuseBranchRestriction applies the workspace's branch restriction before a
+// webhook run is created. It reads the template only when the workspace
+// restricts apply, and tells the pull request why a comment command did not run.
+func (r *Receiver) refuseBranchRestriction(ctx context.Context, workspace store.Workspace, connection vcsprovider.Connection, delivery Delivery, templateID string) (bool, error) {
+	if !workspace.RestrictApplyToConfiguredBranch || sourceOf(delivery) == sourceRelease {
+		return false, nil
+	}
+	template, err := r.deps.Store.GetTemplate(ctx, templateID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// startRun reports the missing template, without a run either way.
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	reason := branchRestrictionRefusal(workspace, sourceOf(delivery), delivery.Branch, template.Tcl)
+	if reason == "" {
+		return false, nil
+	}
+	r.deps.Logger.Info("webhook run refused by the branch restriction",
+		"workspace_id", workspace.ID, "event", delivery.Event, "branch", delivery.Branch, "reason", reason)
+	if delivery.IsComment {
+		r.postPRNotice(ctx, connection, workspace, delivery, "## Terrakube\n\n⚠️ "+reason)
+	}
+	return true, nil
 }
 
 // prApplyRefusal decides whether the author of a "terrakube apply" comment may
