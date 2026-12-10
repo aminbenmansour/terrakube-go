@@ -719,6 +719,17 @@ filters on paths the changed files of a pull request are read from the provider
 API (GitHub `/files`, GitLab `/changes`, Bitbucket's diff, Azure's latest
 iteration) before the trigger is chosen.
 
+With `TERRAKUBE_WEBHOOK_PR_BASE_BRANCH_FILTER=true` (upstream's
+`io.terrakube.webhook.pr-base-branch-filter`, off by default), a pull-request
+delivery or pull-request comment is additionally routed only to a workspace
+whose configured branch the pull request targets (#3847). The target branch is
+read from the payload (`pull_request.base.ref`, GitLab's
+`object_attributes.target_branch`, Bitbucket's `destination.branch.name`, Azure
+DevOps's `targetRefName`); the workspace branch is a comma-separated list,
+`refs/heads/` and `refs/tags/` prefixes are stripped from both sides, a missing
+target branch fails closed, and a workspace with no branch or with
+`remote-content` is not filtered. Push and release deliveries are unaffected.
+
 A matching trigger starts the normal run: `via` is `Github`, `Gitlab`,
 `Bitbucket` or `AzureDevops`, `status=pending`, `refresh`, `plan_changes`, the
 trigger template and its `tcl`, the delivery commit in `commit_id` and the
