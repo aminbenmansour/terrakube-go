@@ -127,6 +127,9 @@ type Querier interface {
 	DeleteWebhookEvent(ctx context.Context, id string) error
 	DeleteWorkspaceTag(ctx context.Context, id string) error
 	DenyCliAuthSession(ctx context.Context, id string) error
+	// A workspace that is deleted stops its schedules, as upstream's
+	// SoftDeleteService.disableWorkspaceSchedules does.
+	DisableWorkspaceSchedules(ctx context.Context, workspaceID string) error
 	FailCliAuthSession(ctx context.Context, id string) error
 	FailStuckNotificationOutbox(ctx context.Context, arg FailStuckNotificationOutboxParams) (int64, error)
 	FailStuckRunTriggerEvents(ctx context.Context, arg FailStuckRunTriggerEventsParams) (int64, error)
