@@ -17,18 +17,19 @@ import (
 // pass while nothing moves.
 type workspaceStub struct {
 	store.Querier
-	orgs        []store.Organization
-	workspaces  []store.Workspace
-	projects    []store.Project
-	sshKeys     []store.Ssh
-	agents      []store.Agent
-	vcs         []store.Vc
-	created     *store.CreateWorkspaceParams
-	updated     *store.UpdateWorkspaceParams
-	nameTaken   bool
-	jobs        []store.Job
-	steps       []store.Step
-	softDeleted []string
+	orgs              []store.Organization
+	workspaces        []store.Workspace
+	projects          []store.Project
+	sshKeys           []store.Ssh
+	agents            []store.Agent
+	vcs               []store.Vc
+	created           *store.CreateWorkspaceParams
+	updated           *store.UpdateWorkspaceParams
+	nameTaken         bool
+	jobs              []store.Job
+	steps             []store.Step
+	softDeleted       []string
+	disabledSchedules []string
 }
 
 func (s *workspaceStub) GetOrganization(_ context.Context, id string) (store.Organization, error) {
@@ -132,6 +133,11 @@ func newWorkspaceStub() *workspaceStub {
 
 func (s *workspaceStub) SoftDeleteWorkspace(_ context.Context, id string) error {
 	s.softDeleted = append(s.softDeleted, id)
+	return nil
+}
+
+func (s *workspaceStub) DisableWorkspaceSchedules(_ context.Context, workspaceID string) error {
+	s.disabledSchedules = append(s.disabledSchedules, workspaceID)
 	return nil
 }
 
@@ -583,6 +589,9 @@ func TestDeleteWorkspaceCancelsItsActiveRuns(t *testing.T) {
 	}
 	if len(s.softDeleted) != 1 || s.softDeleted[0] != relWorkspace {
 		t.Fatalf("soft deleted = %v, want %s", s.softDeleted, relWorkspace)
+	}
+	if len(s.disabledSchedules) != 1 || s.disabledSchedules[0] != relWorkspace {
+		t.Errorf("disabled schedules = %v, want %s", s.disabledSchedules, relWorkspace)
 	}
 	if s.jobs[0].Status != "cancelled" {
 		t.Errorf("running job = %q, want cancelled", s.jobs[0].Status)

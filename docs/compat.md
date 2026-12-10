@@ -1513,8 +1513,10 @@ The API dispatches schedules itself (upstream uses Quartz): every 20 seconds it
 scans the elapsed seconds for matches, so a non-zero seconds field fires
 regardless of tick phase, and creates an ordinary plan/approval/apply run with
 `via=SCHEDULE`, `created_by=serviceAccount`, the schedule's `tcl` or its
-template's body and the template reference. It skips a locked workspace and a
-template that has left the workspace's organization, as upstream's trigger does.
+template's body and the template reference. It skips a locked or deleted
+workspace and a template that has left the workspace's organization, as
+upstream's trigger does. Deleting a workspace disables its schedules, as
+upstream's delete hook does.
 Expressions are Quartz's six or seven fields (seconds first; one of
 day-of-month/day-of-week must be `?`; weekdays are 1 = Sunday through 7 =
 Saturday); the calendar extensions (`L`, `W`, `#`) and month/weekday names are
