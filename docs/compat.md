@@ -158,6 +158,16 @@ the run inside Terraform instead of answering `400` at run creation, and the
 TFE layer relies on token scoping rather than upstream's workspace-manage
 check.
 
+A CLI run may also name `data.attributes.target-addrs` and
+`data.attributes.replace-addrs`, lists of resource addresses (#3433, #3700).
+Each becomes an `address` row (`TARGET`/`REPLACE`, the executor's source of
+truth) and the requested lists are kept in `job.target_addrs` /
+`job.replace_addrs` for the run details. At dispatch they become `-target` and
+`-replace` flags on the plan, and on a fresh apply when the saved plan is
+missing; a saved plan already carries them. The addresses are passed as
+separate argv entries rather than through `TF_CLI_ARGS_plan`, so quotes in an
+address need no shell escaping.
+
 `GET /runs/{id}?include=plan,apply` adds the related plan/apply resources under
 `included`, and `run-events` is exposed as an empty to-many relationship.
 
