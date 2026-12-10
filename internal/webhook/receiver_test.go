@@ -360,3 +360,45 @@ func TestPingIsAcknowledgedWithoutARun(t *testing.T) {
 		t.Fatalf("status = %d, queued = %v", status, queue.queued)
 	}
 }
+
+const testPullRequestBody = `{"action":"opened","number":42,` +
+	`"pull_request":{"head":{"ref":"feature","sha":"def456"},"base":{"ref":"develop"}},` +
+	`"sender":{"login":"octocat"},` +
+	`"repository":{"clone_url":"https://github.com/acme/infra.git","html_url":"https://github.com/acme/infra"}}`
+
+func TestPullRequestBaseBranchFilter(t *testing.T) {
+	cases := []struct {
+		name    string
+		filter  bool
+		wantRun bool
+	}{
+		{"filter off runs the pull request", false, true},
+		{"filter on skips another target", true, false},
+	}
+	for _, tc := range cases {
+		stub := newStubStore("GITHUB")
+		queue := &stubQueue{}
+		stub.workspace.Branch = stringPtr("main")
+		stub.events[0] = store.WebhookEvent{
+			ID: "37373737-3737-4737-8737-373737373737", WebhookID: testHookID,
+			Branch: "feature", Path: "*", PathType: "PATTERN", Event: "PULL_REQUEST",
+			TemplateID: testTplID, Priority: 1,
+		}
+		handler := New(Deps{Store: stub, Queue: queue, PRBaseBranchFilter: tc.filter})
+
+		status := post(t, handler, testPullRequestBody, map[string]string{
+			"X-GitHub-Event":      "pull_request",
+			"X-GitHub-Delivery":   "delivery-pr-" + tc.name,
+			"X-Hub-Signature-256": githubSignature(testWSID, testPullRequestBody),
+		})
+		if status != http.StatusOK {
+			t.Fatalf("%s: status = %d", tc.name, status)
+		}
+		if got := stub.job.Via != ""; got != tc.wantRun {
+			t.Errorf("%s: started run = %v, want %v", tc.name, got, tc.wantRun)
+		}
+		if tc.wantRun && len(queue.queued) != 1 {
+			t.Errorf("%s: queued = %v, want one job", tc.name, queue.queued)
+		}
+	}
+}

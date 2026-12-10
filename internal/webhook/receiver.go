@@ -43,6 +43,10 @@ type Deps struct {
 	// VCSAllowLocal permits a VCS API URL on loopback, as the API's own
 	// discovery setting does.
 	VCSAllowLocal bool
+	// PRBaseBranchFilter routes a pull request only to workspaces whose
+	// configured branch it targets. Off by default, as upstream's
+	// io.terrakube.webhook.pr-base-branch-filter is.
+	PRBaseBranchFilter bool
 }
 
 // Receiver turns a verified delivery into a run.
@@ -167,6 +171,12 @@ func (r *Receiver) accept(ctx context.Context, webhookID string, headers http.He
 		return http.StatusOK, nil
 	}
 	delivery = applyPRWorkflow(delivery, trigger)
+	if r.deps.PRBaseBranchFilter && !prBranchAllowed(strValue(workspace.Branch), delivery) {
+		r.deps.Logger.Debug("pull request targets another branch than the workspace's",
+			"webhook_id", hook.ID, "workspace_id", workspace.ID,
+			"target_branch", delivery.BaseBranch, "workspace_branch", strValue(workspace.Branch))
+		return http.StatusOK, nil
+	}
 
 	deliveryID := deliveryID(headerValue(headers, "X-GitHub-Delivery", "X-Gitlab-Event-UUID", "Idempotency-Key"), body)
 	rows, err := r.deps.Store.RecordWebhookDelivery(ctx, store.RecordWebhookDeliveryParams{
@@ -206,6 +216,7 @@ func (r *Receiver) resolveCommentPullRequest(ctx context.Context, connection vcs
 		return false
 	}
 	delivery.Branch = info.Branch
+	delivery.BaseBranch = info.BaseBranch
 	delivery.Commit = info.Commit
 	delivery.Files = info.Files
 	return true

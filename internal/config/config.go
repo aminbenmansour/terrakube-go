@@ -81,6 +81,10 @@ type Config struct {
 	// downstream runs. Off stops new dependent runs without touching the
 	// configured edges; upstream's io.terrakube.run-trigger.event-worker-enabled.
 	RunTriggerDispatch bool
+	// WebhookPRBaseBranchFilter routes a pull request only to workspaces whose
+	// configured branch it targets, as upstream's
+	// io.terrakube.webhook.pr-base-branch-filter does when enabled.
+	WebhookPRBaseBranchFilter bool
 	// WebhookV1Disabled answers 404 on /webhook/v1 and forces new shared-provider
 	// webhooks to v2; upstream's io.terrakube.webhook.v1.disabled.
 	WebhookV1Disabled bool
@@ -174,6 +178,7 @@ func Load() (Config, error) {
 		RateBurst:                   int(envInt64([]string{"TERRAKUBE_RATE_BURST"}, 0)),
 		VCSAllowLocal:               envBool("TERRAKUBE_VCS_ALLOW_LOCAL", false),
 		RunTriggerDispatch:          envBool("TERRAKUBE_RUN_TRIGGER_DISPATCH_ENABLED", true),
+		WebhookPRBaseBranchFilter:   envBool("TERRAKUBE_WEBHOOK_PR_BASE_BRANCH_FILTER", false),
 		WebhookV1Disabled:           envBool("TERRAKUBE_WEBHOOK_V1_DISABLED", true),
 		WebhookV1MigrationOnStartup: envBool("TERRAKUBE_WEBHOOK_V1_MIGRATION_ON_STARTUP", true),
 		MetricsToken:                env("TERRAKUBE_METRICS_TOKEN", ""),

@@ -225,17 +225,19 @@ func run() error {
 	}))
 	if !cfg.WebhookV1Disabled {
 		handler.Mount("/webhook/v1", webhook.New(webhook.Deps{
-			Store:         querier,
-			Queue:         q,
-			Logger:        logger,
-			VCSAllowLocal: cfg.VCSAllowLocal,
+			Store:              querier,
+			Queue:              q,
+			Logger:             logger,
+			VCSAllowLocal:      cfg.VCSAllowLocal,
+			PRBaseBranchFilter: cfg.WebhookPRBaseBranchFilter,
 		}))
 	}
 	handler.Mount("/webhook/v2", webhook.NewShared(webhook.Deps{
-		Store:         querier,
-		Queue:         q,
-		Logger:        logger,
-		VCSAllowLocal: cfg.VCSAllowLocal,
+		Store:              querier,
+		Queue:              q,
+		Logger:             logger,
+		VCSAllowLocal:      cfg.VCSAllowLocal,
+		PRBaseBranchFilter: cfg.WebhookPRBaseBranchFilter,
 	}))
 	handler.Mount("/registry/v1", api.NewPublicRegistry(api.Deps{
 		Logger:      logger,

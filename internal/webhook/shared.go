@@ -203,6 +203,12 @@ func (r *Receiver) dispatchToWorkspaces(ctx context.Context, repoWebhook store.R
 		if !ok {
 			continue
 		}
+		if r.deps.PRBaseBranchFilter && !prBranchAllowed(strValue(workspace.Branch), delivery) {
+			r.deps.Logger.Debug("pull request targets another branch than the workspace's",
+				"workspace_id", workspace.ID,
+				"target_branch", delivery.BaseBranch, "workspace_branch", strValue(workspace.Branch))
+			continue
+		}
 		ran, err := r.dispatch(ctx, workspace, connection.VcsType, trigger, applyPRWorkflow(delivery, trigger), providerConnection)
 		if err != nil {
 			return started, err
