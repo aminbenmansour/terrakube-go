@@ -186,6 +186,14 @@ func (e *Executor) runApply(ctx context.Context, job store.Job, ws store.Workspa
 	}); err == nil {
 		hasPlan = e.downloadPlan(jobCtx, job, planStep, prepared.runDir) == nil
 	}
+	if flow.RequireSavedPlan {
+		planPath := filepath.Join(prepared.runDir, planFileName)
+		info, statErr := os.Stat(planPath)
+		if !hasPlan || statErr != nil || info.Size() == 0 {
+			_ = e.completeStep(ctx, job, step, sink, "failed")
+			return errors.New("requireSavedPlan is enabled, but the saved plan is missing or empty; run a new plan before applying")
+		}
+	}
 	args := []string{"apply", "-auto-approve", "-input=false", "-no-color"}
 	if hasPlan {
 		args = append(args, planFileName)

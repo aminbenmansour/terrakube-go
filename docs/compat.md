@@ -1814,8 +1814,10 @@ running.
   failure, including a failed init, runs the step's `onFailure` scripts and
   then fails the run as before. A step with `ignoreError` completes despite a
   failed plan or apply and still runs its `after` scripts; a failed apply runs
-  its `onFailure` scripts first. `onReject` scripts on an approval step are not
-  run yet.
+  its `onFailure` scripts first. A step with `requireSavedPlan` fails its apply
+  with a clear message when the plan step's saved plan is missing or empty,
+  instead of planning fresh inside apply. `onReject` scripts on an approval
+  step are not run yet.
 - **Logs**: each command line is published to the Redis stream named after the
   job with `stepId`/`output` fields. The stream is capped at 200,000 records and
   deleted when the job finishes, so Redis does not accumulate one stream per
