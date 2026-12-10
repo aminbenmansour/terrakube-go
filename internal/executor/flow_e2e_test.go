@@ -132,6 +132,101 @@ func TestExecutorRunsTheTemplateFlow(t *testing.T) {
 		}
 	})
 
+	t.Run("schedule templates", func(t *testing.T) {
+		templateName := "nightly-" + orgID[:8]
+		template, err := st.CreateTemplate(ctx, store.CreateTemplateParams{
+			ID: uuid.NewString(), Name: &templateName, OrganizationID: orgID, Tcl: encode("flow:\n  - type: terraformPlan\n    step: 100\n"),
+		})
+		if err != nil {
+			t.Fatalf("create template: %v", err)
+		}
+		job := createJob(encode("flow:\n" +
+			"  - type: scheduleTemplates\n    step: 100\n" +
+			"    templates:\n      - name: " + templateName + "\n        schedule: '0 0 0 * * ?'\n" +
+			"  - type: terraformPlan\n    step: 200\n"))
+		if err := e.processJob(ctx, job.ID); err != nil {
+			t.Fatalf("processJob() = %v", err)
+		}
+		final, err := st.GetJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("load job: %v", err)
+		}
+		if final.Status != "completed" {
+			t.Fatalf("status = %q, want completed (the plan after the schedules ran)", final.Status)
+		}
+		schedules, err := st.ListSchedulesByWorkspace(ctx, wsID)
+		if err != nil {
+			t.Fatalf("list schedules: %v", err)
+		}
+		if len(schedules) != 1 || !schedules[0].Enabled ||
+			schedules[0].TemplateReference == nil || *schedules[0].TemplateReference != template.ID {
+			t.Fatalf("schedules = %+v, want one enabled schedule for %s", schedules, template.ID)
+		}
+	})
+
+	t.Run("disable workspace", func(t *testing.T) {
+		disabledWS := uuid.NewString()
+		if _, err := st.CreateWorkspace(ctx, store.CreateWorkspaceParams{
+			ID: disabledWS, Name: "flow-e2e-disabled", OrganizationID: orgID,
+			ProjectID: &projectID, IacType: "opentofu",
+		}); err != nil {
+			t.Fatalf("create workspace: %v", err)
+		}
+		cron := "0 0 0 * * ?"
+		if _, err := st.CreateSchedule(ctx, store.CreateScheduleParams{
+			ID: uuid.NewString(), Cron: &cron, Enabled: true, WorkspaceID: disabledWS,
+		}); err != nil {
+			t.Fatalf("create schedule: %v", err)
+		}
+		waiting, err := st.CreateJob(ctx, store.CreateJobParams{
+			OrganizationID: orgID, WorkspaceID: disabledWS, Status: "pending", Via: "SCHEDULE",
+		})
+		if err != nil {
+			t.Fatalf("create waiting job: %v", err)
+		}
+		job, err := st.CreateJob(ctx, store.CreateJobParams{
+			OrganizationID: orgID, WorkspaceID: disabledWS, Status: "pending",
+			Via: "SCHEDULE", Tcl: encode("flow:\n  - type: disableWorkspace\n    step: 100\n"),
+		})
+		if err != nil {
+			t.Fatalf("create job: %v", err)
+		}
+		if err := jobflow.CreateSteps(ctx, st, job.ID, jobflow.Seed(job.Tcl)); err != nil {
+			t.Fatalf("seed steps: %v", err)
+		}
+		if err := e.processJob(ctx, job.ID); err != nil {
+			t.Fatalf("processJob() = %v", err)
+		}
+		final, err := st.GetJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("load job: %v", err)
+		}
+		if final.Status != "completed" {
+			t.Fatalf("status = %q, want completed", final.Status)
+		}
+		var deleted bool
+		if err := pool.QueryRow(ctx, "SELECT deleted FROM workspace WHERE id = $1", disabledWS).Scan(&deleted); err != nil {
+			t.Fatalf("load workspace: %v", err)
+		}
+		if !deleted {
+			t.Errorf("workspace deleted = false, want true")
+		}
+		schedules, err := st.ListSchedulesByWorkspace(ctx, disabledWS)
+		if err != nil {
+			t.Fatalf("list schedules: %v", err)
+		}
+		if len(schedules) != 1 || schedules[0].Enabled {
+			t.Errorf("schedules = %+v, want one disabled schedule", schedules)
+		}
+		cancelled, err := st.GetJob(ctx, waiting.ID)
+		if err != nil {
+			t.Fatalf("load waiting job: %v", err)
+		}
+		if cancelled.Status != "cancelled" {
+			t.Errorf("waiting job = %q, want cancelled", cancelled.Status)
+		}
+	})
+
 	t.Run("unreadable template", func(t *testing.T) {
 		job := createJob(stringPointer("not base64"))
 		// A failed run reports its cause to the consumer, which logs it; the
