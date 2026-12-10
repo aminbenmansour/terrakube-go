@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -31,10 +32,12 @@ const (
 )
 
 type runAttributes struct {
-	IsDestroy *bool         `json:"is-destroy"`
-	AutoApply *bool         `json:"auto-apply"`
-	Refresh   *bool         `json:"refresh"`
-	Variables []runVariable `json:"variables"`
+	IsDestroy    *bool         `json:"is-destroy"`
+	AutoApply    *bool         `json:"auto-apply"`
+	Refresh      *bool         `json:"refresh"`
+	Variables    []runVariable `json:"variables"`
+	TargetAddrs  []string      `json:"target-addrs"`
+	ReplaceAddrs []string      `json:"replace-addrs"`
 }
 
 func (a *API) createRun(w http.ResponseWriter, r *http.Request) {
@@ -136,6 +139,12 @@ func (a *API) createRun(w http.ResponseWriter, r *http.Request) {
 			a.internalError(w, "store run variables", err)
 			return
 		}
+	}
+
+	if err := a.storeRunAddresses(r.Context(), jobID, attrs.TargetAddrs, attrs.ReplaceAddrs); err != nil {
+		_, _ = a.deps.Store.UpdateJobStatus(r.Context(), store.UpdateJobStatusParams{ID: jobID, Status: "failed"})
+		a.internalError(w, "store run addresses", err)
+		return
 	}
 
 	// The CLI uploads its configuration through a configuration version, so the
@@ -659,4 +668,40 @@ func parseRunID(raw string) (int64, error) {
 
 func (a *API) tfeURL(path string) string {
 	return strings.TrimRight(a.deps.PublicURL, "/") + "/remote/tfe/v2" + path
+}
+
+// storeRunAddresses writes the requested -target/-replace addresses as address
+// rows, the executor's source of truth, and keeps the lists on the job for the
+// run details. Both lists are absent when the run names none.
+func (a *API) storeRunAddresses(ctx context.Context, jobID int64, targets, replaces []string) error {
+	if len(targets) == 0 && len(replaces) == 0 {
+		return nil
+	}
+	for kind, addresses := range map[string][]string{"TARGET": targets, "REPLACE": replaces} {
+		for _, name := range addresses {
+			if _, err := a.deps.Store.CreateAddress(ctx, store.CreateAddressParams{
+				ID: uuid.NewString(), Name: name, Type: kind, JobID: jobID,
+			}); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err := a.deps.Store.SetJobAddresses(ctx, store.SetJobAddressesParams{
+		ID:           jobID,
+		TargetAddrs:  optionalJSONList(targets),
+		ReplaceAddrs: optionalJSONList(replaces),
+	}); err != nil {
+		return err
+	}
+	return nil
+}
+
+// optionalJSONList stores a list as JSON, or NULL when the run named none, as
+// upstream's string list converter does.
+func optionalJSONList(values []string) *string {
+	if len(values) == 0 {
+		return nil
+	}
+	encoded, _ := json.Marshal(values)
+	return stringPointer(string(encoded))
 }
