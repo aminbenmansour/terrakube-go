@@ -34,6 +34,7 @@ const (
 	TypeTerraformApply       = "terraformApply"
 	TypeTerraformDestroy     = "terraformDestroy"
 	TypeApproval             = "approval"
+	TypePolicyEvaluation     = "policyEvaluation"
 	TypeYamlError            = "yamlError"
 )
 
