@@ -255,6 +255,77 @@ func TestExecutorRunsTheTemplateFlow(t *testing.T) {
 		}
 	})
 
+	t.Run("bash custom script", func(t *testing.T) {
+		job := createJob(encode("flow:\n" +
+			"  - type: customScripts\n    step: 100\n" +
+			"    commands:\n" +
+			"      - runtime: BASH\n        priority: 100\n" +
+			"        script: |\n          echo hello from the script\n          printf 'written' > custom-output.txt\n"))
+		if err := e.processJob(ctx, job.ID); err != nil {
+			t.Fatalf("processJob() = %v", err)
+		}
+		final, err := st.GetJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("load job: %v", err)
+		}
+		if final.Status != "completed" {
+			t.Fatalf("status = %q, want completed", final.Status)
+		}
+		steps, err := st.ListStepsByJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("list steps: %v", err)
+		}
+		if len(steps) != 1 || deref(steps[0].Status) != "completed" {
+			t.Fatalf("steps = %+v, want one completed script", steps)
+		}
+		if !strings.Contains(deref(steps[0].Output), "hello from the script") {
+			t.Errorf("output = %q, want the script's echo", deref(steps[0].Output))
+		}
+	})
+
+	t.Run("a failing custom script fails the run", func(t *testing.T) {
+		job := createJob(encode("flow:\n" +
+			"  - type: customScripts\n    step: 100\n" +
+			"    commands:\n" +
+			"      - runtime: BASH\n        priority: 100\n" +
+			"        script: |\n          echo refusing\n          exit 3\n"))
+		if err := e.processJob(ctx, job.ID); err == nil {
+			t.Fatalf("processJob() = nil, want the script failure")
+		}
+		final, err := st.GetJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("load job: %v", err)
+		}
+		if final.Status != "failed" {
+			t.Fatalf("status = %q, want failed", final.Status)
+		}
+		steps, err := st.ListStepsByJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("list steps: %v", err)
+		}
+		if len(steps) != 1 || deref(steps[0].Status) != "failed" {
+			t.Fatalf("steps = %+v, want one failed script", steps)
+		}
+	})
+
+	t.Run("groovy custom script is not supported", func(t *testing.T) {
+		job := createJob(encode("flow:\n" +
+			"  - type: customScripts\n    step: 100\n" +
+			"    commands:\n" +
+			"      - runtime: GROOVY\n        priority: 100\n" +
+			"        script: println 'hello'\n"))
+		if err := e.processJob(ctx, job.ID); err == nil || !strings.Contains(err.Error(), "GROOVY") {
+			t.Fatalf("processJob() = %v, want the Groovy refusal", err)
+		}
+		final, err := st.GetJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("load job: %v", err)
+		}
+		if final.Status != "failed" {
+			t.Fatalf("status = %q, want failed", final.Status)
+		}
+	})
+
 	t.Run("unreadable template", func(t *testing.T) {
 		job := createJob(stringPointer("not base64"))
 		// A failed run reports its cause to the consumer, which logs it; the

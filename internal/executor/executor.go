@@ -555,6 +555,14 @@ func (e *Executor) processJob(ctx context.Context, jobID int64) error {
 				ID:     step.ID,
 				Status: stringPointer("completed"),
 			})
+		case jobflow.TypeCustomScripts:
+			if err := e.runCustomScripts(ctx, job, ws, step, flow); err != nil {
+				if errors.Is(err, errJobCancelled) || ctx.Err() != nil || isTransient(err) {
+					return err
+				}
+				return e.failJob(ctx, job, ws, step, err)
+			}
+			continue
 		case jobflow.TypeYamlError:
 			message := flow.Error
 			if message == "" {
