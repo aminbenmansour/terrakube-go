@@ -127,7 +127,7 @@ func (s *stubStore) GetTemplate(_ context.Context, id string) (store.Template, e
 
 func (s *stubStore) CreateJob(_ context.Context, arg store.CreateJobParams) (store.Job, error) {
 	s.job = arg
-	return store.Job{ID: 77, WorkspaceID: arg.WorkspaceID}, nil
+	return store.Job{ID: 77, WorkspaceID: arg.WorkspaceID, Tcl: arg.Tcl}, nil
 }
 
 func (s *stubStore) CreateStep(_ context.Context, _ store.CreateStepParams) (store.Step, error) {

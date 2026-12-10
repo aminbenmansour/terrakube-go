@@ -7,9 +7,9 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/aminbenmansour/terrakube-go/internal/jobflow"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
 
@@ -192,26 +192,9 @@ func (d *Dispatcher) fire(ctx context.Context, schedule store.Schedule) error {
 		return fmt.Errorf("create job: %w", err)
 	}
 
-	steps := []struct {
-		number int32
-		name   string
-	}{
-		{planStepNumber, "Terraform Plan"},
-		{approvalStepNumber, "Approve Plan"},
-		{applyStepNumber, "Terraform Apply"},
-	}
-	for _, step := range steps {
-		if _, err := d.Store.CreateStep(ctx, store.CreateStepParams{
-			ID:         uuid.NewString(),
-			JobID:      job.ID,
-			StepNumber: step.number,
-			Name:       strptr(step.name),
-			Status:     strptr("pending"),
-			LogStatus:  strptr("pending"),
-		}); err != nil {
-			d.failJob(ctx, job.ID)
-			return fmt.Errorf("create step: %w", err)
-		}
+	if err := jobflow.CreateSteps(ctx, d.Store, job.ID, jobflow.Seed(job.Tcl)); err != nil {
+		d.failJob(ctx, job.ID)
+		return fmt.Errorf("create step: %w", err)
 	}
 	_ = d.Store.SetWorkspaceLastJob(ctx, store.SetWorkspaceLastJobParams{
 		ID:            ws.ID,
