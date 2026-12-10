@@ -14,6 +14,9 @@ type Delivery struct {
 	Event      string
 	Repository string
 	Branch     string
+	// BaseBranch is a pull request's target branch, which the workspace
+	// branch filter compares against the workspace's configured branch.
+	BaseBranch string
 	Commit     string
 	Actor      string
 	Files      []string

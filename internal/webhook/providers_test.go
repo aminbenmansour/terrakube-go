@@ -285,3 +285,38 @@ func TestBitbucketMultiChangePushFansOut(t *testing.T) {
 		t.Fatalf("v1 delivery = %+v, want the main push", single)
 	}
 }
+
+func TestPullRequestDeliveriesCarryTheTargetBranch(t *testing.T) {
+	github := `{"action":"opened","number":42,` +
+		`"pull_request":{"head":{"ref":"feature","sha":"def"},"base":{"ref":"develop"}},` +
+		`"repository":{"clone_url":"https://github.com/acme/infra.git"}}`
+	gitlab := `{"object_kind":"merge_request","object_attributes":{"iid":9,"action":"open",` +
+		`"source_branch":"feature","target_branch":"develop","last_commit":{"id":"def"}},` +
+		`"project":{"git_http_url":"https://gitlab.com/acme/infra.git"}}`
+	bitbucket := `{"repository":{"full_name":"acme/infra",` +
+		`"links":{"html":{"href":"https://bitbucket.org/acme/infra"}}},` +
+		`"pullrequest":{"id":7,"source":{"branch":{"name":"feature"},"commit":{"hash":"def"}},` +
+		`"destination":{"branch":{"name":"develop"}},"links":{"diff":{"href":""}}}}`
+	azure := `{"eventType":"git.pullrequest.created","resource":{"pullRequestId":5,` +
+		`"sourceRefName":"refs/heads/feature","targetRefName":"refs/heads/develop",` +
+		`"lastMergeSourceCommit":{"commitId":"def"},` +
+		`"repository":{"webUrl":"https://dev.azure.com/acme/infra/_git/infra"}}}`
+
+	cases := []struct {
+		name string
+		got  Delivery
+	}{
+		{"github", func() Delivery { d, _ := parseGitHub("pull_request", []byte(github)); return d }()},
+		{"gitlab", func() Delivery { d, _ := parseGitLab([]byte(gitlab)); return d }()},
+		{"bitbucket", func() Delivery { d, _ := parseBitbucket("pullrequest:created", []byte(bitbucket)); return d }()},
+		{"azure", func() Delivery { d, _ := parseAzure([]byte(azure)); return d }()},
+	}
+	for _, tc := range cases {
+		if tc.got.BaseBranch != "develop" {
+			t.Errorf("%s: base branch = %q, want develop", tc.name, tc.got.BaseBranch)
+		}
+		if tc.got.Branch != "feature" {
+			t.Errorf("%s: branch = %q, want the head branch feature", tc.name, tc.got.Branch)
+		}
+	}
+}

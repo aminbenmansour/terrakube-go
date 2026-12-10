@@ -34,6 +34,9 @@ type githubPayload struct {
 			Ref string `json:"ref"`
 			SHA string `json:"sha"`
 		} `json:"head"`
+		Base struct {
+			Ref string `json:"ref"`
+		} `json:"base"`
 		User struct {
 			Login string `json:"login"`
 		} `json:"user"`
@@ -102,6 +105,7 @@ func parseGitHub(event string, body []byte) (delivery Delivery, handled bool) {
 		delivery.Event = eventPullRequest
 		delivery.PullRequestNumber = payload.Number
 		delivery.Branch = payload.PullRequest.Head.Ref
+		delivery.BaseBranch = payload.PullRequest.Base.Ref
 		delivery.Commit = payload.PullRequest.Head.SHA
 		if payload.PullRequest.User.Login != "" {
 			delivery.Actor = payload.PullRequest.User.Login
@@ -168,6 +172,7 @@ type gitlabPayload struct {
 	ObjectAttributes *struct {
 		Action       string      `json:"action"`
 		SourceBranch string      `json:"source_branch"`
+		TargetBranch string      `json:"target_branch"`
 		Note         string      `json:"note"`
 		NoteableType string      `json:"noteable_type"`
 		ID           json.Number `json:"id"`
@@ -227,6 +232,7 @@ func parseGitLab(body []byte) (delivery Delivery, handled bool) {
 		}
 		delivery.Event = eventPullRequest
 		delivery.Branch = payload.ObjectAttributes.SourceBranch
+		delivery.BaseBranch = payload.ObjectAttributes.TargetBranch
 		if payload.ObjectAttributes.LastCommit != nil {
 			delivery.Commit = payload.ObjectAttributes.LastCommit.ID
 		}
@@ -250,6 +256,7 @@ func parseGitLab(body []byte) (delivery Delivery, handled bool) {
 		delivery.CommentBody = strings.TrimSpace(payload.ObjectAttributes.Note)
 		delivery.PullRequestNumber = payload.MergeRequest.IID
 		delivery.Branch = payload.MergeRequest.SourceBranch
+		delivery.BaseBranch = payload.MergeRequest.TargetBranch
 		if payload.MergeRequest.LastCommit != nil {
 			delivery.Commit = payload.MergeRequest.LastCommit.ID
 		}
@@ -434,6 +441,7 @@ func parseBitbucketDeliveries(event string, body []byte) ([]Delivery, bool) {
 		delivery.Event = eventPullRequest
 		delivery.PullRequestNumber = payload.PullRequest.ID
 		delivery.Branch = payload.PullRequest.Source.Branch.Name
+		delivery.BaseBranch = payload.PullRequest.Destination.Branch.Name
 		delivery.Commit = payload.PullRequest.Source.Commit.Hash
 		delivery.DiffURL = payload.PullRequest.Links.Diff.Href
 		return []Delivery{delivery}, true
@@ -454,6 +462,7 @@ func parseBitbucketDeliveries(event string, body []byte) ([]Delivery, bool) {
 		delivery.CommentBody = body
 		delivery.PullRequestNumber = payload.PullRequest.ID
 		delivery.Branch = payload.PullRequest.Source.Branch.Name
+		delivery.BaseBranch = payload.PullRequest.Destination.Branch.Name
 		delivery.Commit = payload.PullRequest.Source.Commit.Hash
 		delivery.DiffURL = payload.PullRequest.Links.Diff.Href
 		if payload.Comment.User.DisplayName != "" {
@@ -585,6 +594,9 @@ func parseAzure(body []byte) (delivery Delivery, handled bool) {
 		delivery.Event = eventPullRequest
 		delivery.PullRequestNumber = resource.PullRequestID
 		delivery.Branch = azureBranch(resource.SourceRefName)
+		// shortcut: Azure DevOps omits targetRefName on some deliveries and
+		// upstream falls back to its REST API; that read is not made here.
+		delivery.BaseBranch = azureBranch(resource.TargetRefName)
 		delivery.Commit = resource.LastMergeSourceCommit.CommitID
 		delivery.Actor = resource.CreatedBy.name()
 		return delivery, true
@@ -600,6 +612,7 @@ func parseAzure(body []byte) (delivery Delivery, handled bool) {
 		delivery.CommentBody = comment
 		delivery.PullRequestNumber = resource.PullRequest.PullRequestID
 		delivery.Branch = azureBranch(resource.PullRequest.SourceRefName)
+		delivery.BaseBranch = azureBranch(resource.PullRequest.TargetRefName)
 		delivery.Commit = resource.PullRequest.LastMergeSourceCommit.CommitID
 		delivery.Actor = resource.Comment.Author.name()
 		if delivery.Repository == "" {
