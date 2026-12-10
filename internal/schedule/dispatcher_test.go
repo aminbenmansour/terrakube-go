@@ -160,6 +160,18 @@ func TestTickSkipsLockedWorkspaceAndUnparseableCron(t *testing.T) {
 	}
 }
 
+func TestTickSkipsDeletedWorkspace(t *testing.T) {
+	d, fs, _ := newDispatcherFixture("0 * * * * ?")
+	fs.workspace.Deleted = true
+
+	start := time.Date(2026, 11, 26, 9, 59, 50, 0, time.UTC)
+	tickAt(d, start)
+	tickAt(d, start.Add(10*time.Second))
+	if len(fs.jobs) != 0 {
+		t.Fatalf("jobs = %d, want none for a deleted workspace", len(fs.jobs))
+	}
+}
+
 func TestTickUsesTheTemplateOfTheWorkspaceOrganization(t *testing.T) {
 	expression := "0 * * * * ?"
 	d, fs, _ := newDispatcherFixture(expression)

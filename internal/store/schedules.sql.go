@@ -60,6 +60,17 @@ func (q *Queries) DeleteSchedule(ctx context.Context, id string) error {
 	return err
 }
 
+const disableWorkspaceSchedules = `-- name: DisableWorkspaceSchedules :exec
+UPDATE schedule SET enabled = false, updated_date = now() WHERE workspace_id = $1
+`
+
+// A workspace that is deleted stops its schedules, as upstream's
+// SoftDeleteService.disableWorkspaceSchedules does.
+func (q *Queries) DisableWorkspaceSchedules(ctx context.Context, workspaceID string) error {
+	_, err := q.db.Exec(ctx, disableWorkspaceSchedules, workspaceID)
+	return err
+}
+
 const getSchedule = `-- name: GetSchedule :one
 SELECT id, cron, description, tcl, template_reference, enabled, workspace_id, created_date, updated_date, created_by, updated_by FROM schedule WHERE id = $1
 `

@@ -152,6 +152,13 @@ func (d *Dispatcher) fire(ctx context.Context, schedule store.Schedule) error {
 			"schedule_id", schedule.ID, "workspace_id", ws.ID)
 		return nil
 	}
+	if ws.Deleted {
+		// A deleted workspace has its schedules disabled; this also covers a
+		// schedule left enabled before that was done.
+		d.logger().Info("workspace is deleted; skipping scheduled run",
+			"schedule_id", schedule.ID, "workspace_id", ws.ID)
+		return nil
+	}
 
 	var (
 		tcl               *string
