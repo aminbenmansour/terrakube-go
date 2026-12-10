@@ -18,7 +18,7 @@ SET approved_by = $2,
     status = 'pending',
     updated_date = now()
 WHERE id = $1
-RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments
+RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments, target_addrs, replace_addrs
 `
 
 type ApproveJobParams struct {
@@ -65,6 +65,8 @@ func (q *Queries) ApproveJob(ctx context.Context, arg ApproveJobParams) (Job, er
 		&i.EncryptedVariables,
 		&i.VariableNames,
 		&i.VariablesAsArguments,
+		&i.TargetAddrs,
+		&i.ReplaceAddrs,
 	)
 	return i, err
 }
@@ -97,7 +99,7 @@ WHERE id = (
     LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
-RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments
+RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments, target_addrs, replace_addrs
 `
 
 // Claims one finished run that a webhook started and whose commit status has
@@ -141,6 +143,8 @@ func (q *Queries) ClaimJobCommitStatus(ctx context.Context) (Job, error) {
 		&i.EncryptedVariables,
 		&i.VariableNames,
 		&i.VariablesAsArguments,
+		&i.TargetAddrs,
+		&i.ReplaceAddrs,
 	)
 	return i, err
 }
@@ -161,7 +165,7 @@ WHERE id = (
     LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
-RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments
+RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments, target_addrs, replace_addrs
 `
 
 // Claims one terminal pull-request run whose result has not been posted. The
@@ -206,6 +210,8 @@ func (q *Queries) ClaimJobPRComment(ctx context.Context) (Job, error) {
 		&i.EncryptedVariables,
 		&i.VariableNames,
 		&i.VariablesAsArguments,
+		&i.TargetAddrs,
+		&i.ReplaceAddrs,
 	)
 	return i, err
 }
@@ -310,7 +316,7 @@ const createJob = `-- name: CreateJob :one
 INSERT INTO job (organization_id, workspace_id, command, status, output, via, auto_apply, refresh, plan_changes, created_by, tcl, template_reference,
                  triggered_by_job_id, cascade_depth, commit_id, override_branch)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
-RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments
+RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments, target_addrs, replace_addrs
 `
 
 type CreateJobParams struct {
@@ -388,6 +394,8 @@ func (q *Queries) CreateJob(ctx context.Context, arg CreateJobParams) (Job, erro
 		&i.EncryptedVariables,
 		&i.VariableNames,
 		&i.VariablesAsArguments,
+		&i.TargetAddrs,
+		&i.ReplaceAddrs,
 	)
 	return i, err
 }
@@ -590,7 +598,7 @@ func (q *Queries) GetHistoryByJobReference(ctx context.Context, arg GetHistoryBy
 }
 
 const getJob = `-- name: GetJob :one
-SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments FROM job WHERE id = $1
+SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments, target_addrs, replace_addrs FROM job WHERE id = $1
 `
 
 func (q *Queries) GetJob(ctx context.Context, id int64) (Job, error) {
@@ -632,12 +640,14 @@ func (q *Queries) GetJob(ctx context.Context, id int64) (Job, error) {
 		&i.EncryptedVariables,
 		&i.VariableNames,
 		&i.VariablesAsArguments,
+		&i.TargetAddrs,
+		&i.ReplaceAddrs,
 	)
 	return i, err
 }
 
 const getJobByWorkspaceAndTrigger = `-- name: GetJobByWorkspaceAndTrigger :one
-SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments FROM job
+SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments, target_addrs, replace_addrs FROM job
 WHERE workspace_id = $1 AND triggered_by_job_id = $2
 ORDER BY id DESC
 LIMIT 1
@@ -687,6 +697,8 @@ func (q *Queries) GetJobByWorkspaceAndTrigger(ctx context.Context, arg GetJobByW
 		&i.EncryptedVariables,
 		&i.VariableNames,
 		&i.VariablesAsArguments,
+		&i.TargetAddrs,
+		&i.ReplaceAddrs,
 	)
 	return i, err
 }
@@ -787,7 +799,7 @@ func (q *Queries) GetStepByJobAndNumber(ctx context.Context, arg GetStepByJobAnd
 }
 
 const listActiveJobsByOrganization = `-- name: ListActiveJobsByOrganization :many
-SELECT j.id, j.organization_id, j.workspace_id, j.command, j.status, j.output, j.template_reference, j.tcl, j.via, j.auto_apply, j.deleted, j.comments, j.commit_id, j.approved_by, j.approved_at, j.plan_changes, j.refresh, j.created_date, j.created_by, j.updated_date, j.updated_by, j.override_source, j.override_branch, j.triggered_by_job_id, j.cascade_depth, j.pr_number, j.pr_comment_id, j.command_comment_id, j.pr_apply_enabled, j.pr_comment_error, j.commit_status_date, j.resolved_terraform_version, j.encrypted_variables, j.variable_names, j.variables_as_arguments
+SELECT j.id, j.organization_id, j.workspace_id, j.command, j.status, j.output, j.template_reference, j.tcl, j.via, j.auto_apply, j.deleted, j.comments, j.commit_id, j.approved_by, j.approved_at, j.plan_changes, j.refresh, j.created_date, j.created_by, j.updated_date, j.updated_by, j.override_source, j.override_branch, j.triggered_by_job_id, j.cascade_depth, j.pr_number, j.pr_comment_id, j.command_comment_id, j.pr_apply_enabled, j.pr_comment_error, j.commit_status_date, j.resolved_terraform_version, j.encrypted_variables, j.variable_names, j.variables_as_arguments, j.target_addrs, j.replace_addrs
 FROM job j
 JOIN organization o ON o.id = j.organization_id
 WHERE o.name = $1
@@ -840,6 +852,8 @@ func (q *Queries) ListActiveJobsByOrganization(ctx context.Context, name string)
 			&i.EncryptedVariables,
 			&i.VariableNames,
 			&i.VariablesAsArguments,
+			&i.TargetAddrs,
+			&i.ReplaceAddrs,
 		); err != nil {
 			return nil, err
 		}
@@ -852,7 +866,7 @@ func (q *Queries) ListActiveJobsByOrganization(ctx context.Context, name string)
 }
 
 const listActiveJobsByWorkspace = `-- name: ListActiveJobsByWorkspace :many
-SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments FROM job
+SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments, target_addrs, replace_addrs FROM job
 WHERE workspace_id = $1
   AND status IN ('pending', 'approved', 'running', 'queue', 'waitingApproval')
 ORDER BY id DESC
@@ -903,6 +917,8 @@ func (q *Queries) ListActiveJobsByWorkspace(ctx context.Context, workspaceID str
 			&i.EncryptedVariables,
 			&i.VariableNames,
 			&i.VariablesAsArguments,
+			&i.TargetAddrs,
+			&i.ReplaceAddrs,
 		); err != nil {
 			return nil, err
 		}
@@ -939,7 +955,7 @@ func (q *Queries) ListArchivesByHistory(ctx context.Context, historyID string) (
 }
 
 const listJobsByOrganization = `-- name: ListJobsByOrganization :many
-SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments FROM job
+SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments, target_addrs, replace_addrs FROM job
 WHERE organization_id = $1 AND deleted = false
 ORDER BY id DESC
 `
@@ -989,6 +1005,8 @@ func (q *Queries) ListJobsByOrganization(ctx context.Context, organizationID str
 			&i.EncryptedVariables,
 			&i.VariableNames,
 			&i.VariablesAsArguments,
+			&i.TargetAddrs,
+			&i.ReplaceAddrs,
 		); err != nil {
 			return nil, err
 		}
@@ -1001,7 +1019,7 @@ func (q *Queries) ListJobsByOrganization(ctx context.Context, organizationID str
 }
 
 const listJobsByWorkspace = `-- name: ListJobsByWorkspace :many
-SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments FROM job
+SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments, target_addrs, replace_addrs FROM job
 WHERE workspace_id = $1 AND deleted = false
 ORDER BY id DESC
 `
@@ -1051,6 +1069,8 @@ func (q *Queries) ListJobsByWorkspace(ctx context.Context, workspaceID string) (
 			&i.EncryptedVariables,
 			&i.VariableNames,
 			&i.VariablesAsArguments,
+			&i.TargetAddrs,
+			&i.ReplaceAddrs,
 		); err != nil {
 			return nil, err
 		}
@@ -1146,7 +1166,7 @@ SET override_source = $2,
     override_branch = $3,
     updated_date = now()
 WHERE id = $1
-RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments
+RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments, target_addrs, replace_addrs
 `
 
 type SetJobOverrideSourceParams struct {
@@ -1194,6 +1214,8 @@ func (q *Queries) SetJobOverrideSource(ctx context.Context, arg SetJobOverrideSo
 		&i.EncryptedVariables,
 		&i.VariableNames,
 		&i.VariablesAsArguments,
+		&i.TargetAddrs,
+		&i.ReplaceAddrs,
 	)
 	return i, err
 }
@@ -1205,7 +1227,7 @@ SET pr_number = $2,
     command_comment_id = $4,
     updated_date = now()
 WHERE id = $1
-RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments
+RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments, target_addrs, replace_addrs
 `
 
 type SetJobPRDetailsParams struct {
@@ -1259,6 +1281,8 @@ func (q *Queries) SetJobPRDetails(ctx context.Context, arg SetJobPRDetailsParams
 		&i.EncryptedVariables,
 		&i.VariableNames,
 		&i.VariablesAsArguments,
+		&i.TargetAddrs,
+		&i.ReplaceAddrs,
 	)
 	return i, err
 }
@@ -1267,7 +1291,7 @@ const setJobVariables = `-- name: SetJobVariables :one
 UPDATE job
 SET encrypted_variables = $2, variable_names = $3, variables_as_arguments = $4
 WHERE id = $1
-RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments
+RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments, target_addrs, replace_addrs
 `
 
 type SetJobVariablesParams struct {
@@ -1321,6 +1345,8 @@ func (q *Queries) SetJobVariables(ctx context.Context, arg SetJobVariablesParams
 		&i.EncryptedVariables,
 		&i.VariableNames,
 		&i.VariablesAsArguments,
+		&i.TargetAddrs,
+		&i.ReplaceAddrs,
 	)
 	return i, err
 }
@@ -1406,7 +1432,7 @@ UPDATE job
 SET plan_changes = $2,
     updated_date = now()
 WHERE id = $1
-RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments
+RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments, target_addrs, replace_addrs
 `
 
 type UpdateJobPlanChangesParams struct {
@@ -1453,6 +1479,8 @@ func (q *Queries) UpdateJobPlanChanges(ctx context.Context, arg UpdateJobPlanCha
 		&i.EncryptedVariables,
 		&i.VariableNames,
 		&i.VariablesAsArguments,
+		&i.TargetAddrs,
+		&i.ReplaceAddrs,
 	)
 	return i, err
 }
@@ -1509,7 +1537,7 @@ WITH updated AS (
     ON CONFLICT DO NOTHING
     RETURNING id
 )
-SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments FROM job WHERE job.id = $1 AND EXISTS (SELECT 1 FROM updated)
+SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments, target_addrs, replace_addrs FROM job WHERE job.id = $1 AND EXISTS (SELECT 1 FROM updated)
 `
 
 type UpdateJobStatusParams struct {
@@ -1572,6 +1600,8 @@ func (q *Queries) UpdateJobStatus(ctx context.Context, arg UpdateJobStatusParams
 		&i.EncryptedVariables,
 		&i.VariableNames,
 		&i.VariablesAsArguments,
+		&i.TargetAddrs,
+		&i.ReplaceAddrs,
 	)
 	return i, err
 }
