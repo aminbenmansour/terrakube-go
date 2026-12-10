@@ -40,11 +40,19 @@ func (e *Executor) runCustomScripts(ctx context.Context, job store.Job, ws store
 		return errJobCancelled
 	}
 
-	// Upstream keeps the commands in a TreeMap keyed by priority, so a later
-	// command with the same priority replaces the earlier one and the order is
-	// by that number.
-	byPriority := make(map[int]jobflow.Command, len(flow.Commands))
-	for _, command := range flow.Commands {
+	if err := e.runScriptList(ctx, jobCtx, job, ws, step, prepared, sink, flow.Commands); err != nil {
+		return e.handleCommandError(ctx, jobCtx, job, step, sink, "custom script", err)
+	}
+	return e.completeStep(ctx, job, step, sink, "completed")
+}
+
+// runScriptList runs a flow's scripts in priority order in the prepared
+// workspace and returns the first failure. Upstream keeps them in a TreeMap
+// keyed by priority, so a later command with the same priority replaces the
+// earlier one and the order is by that number.
+func (e *Executor) runScriptList(ctx, jobCtx context.Context, job store.Job, ws store.Workspace, step store.Step, prepared *preparedWorkspace, sink *logSink, commands []jobflow.Command) error {
+	byPriority := make(map[int]jobflow.Command, len(commands))
+	for _, command := range commands {
 		byPriority[command.Priority] = command
 	}
 	priorities := make([]int, 0, len(byPriority))
@@ -53,15 +61,7 @@ func (e *Executor) runCustomScripts(ctx context.Context, job store.Job, ws store
 	}
 	sort.Ints(priorities)
 
-	scriptEnv := append([]string{}, prepared.env...)
-	scriptEnv = append(scriptEnv,
-		"workingDirectory="+prepared.runDir,
-		"organizationId="+job.OrganizationID,
-		"workspaceId="+ws.ID,
-		"jobId="+strconv.FormatInt(job.ID, 10),
-		"stepId="+step.ID,
-	)
-
+	scriptEnv := scriptEnvironment(prepared, job, ws, step)
 	for _, priority := range priorities {
 		command := byPriority[priority]
 		if command.Verbose {
@@ -72,16 +72,15 @@ func (e *Executor) runCustomScripts(ctx context.Context, job store.Job, ws store
 		case "BASH":
 			script := filepath.Join(prepared.workDir, fmt.Sprintf("custom-script-%d.sh", priority))
 			if err := os.WriteFile(script, []byte(command.Script), 0o700); err != nil {
-				return e.handleCommandError(ctx, jobCtx, job, step, sink, "write custom script", err)
+				return err
 			}
 			if err := e.runCommand(jobCtx, prepared.runDir, scriptEnv, sink, "bash", script); err != nil {
 				sink.WriteString(fmt.Sprintf("Script exit code != 0: %v\n", err))
-				return e.handleCommandError(ctx, jobCtx, job, step, sink, "custom script", err)
+				return err
 			}
 		case "GROOVY":
 			reason := errors.New("the template's customScripts step uses the GROOVY runtime, which the executor does not support")
 			sink.WriteString(reason.Error() + "\n")
-			_ = e.completeStep(ctx, job, step, sink, "failed")
 			return reason
 		case "":
 			// Upstream's switch has no default: a command without a runtime
@@ -96,5 +95,52 @@ func (e *Executor) runCustomScripts(ctx context.Context, job store.Job, ws store
 			sink.WriteString("End Execution...\n")
 		}
 	}
-	return e.completeStep(ctx, job, step, sink, "completed")
+	return nil
+}
+
+// scriptEnvironment is the run's environment plus the variables upstream's
+// script engine exposes to every script.
+func scriptEnvironment(prepared *preparedWorkspace, job store.Job, ws store.Workspace, step store.Step) []string {
+	env := append([]string{}, prepared.env...)
+	return append(env,
+		"workingDirectory="+prepared.runDir,
+		"organizationId="+job.OrganizationID,
+		"workspaceId="+ws.ID,
+		"jobId="+strconv.FormatInt(job.ID, 10),
+		"stepId="+step.ID,
+	)
+}
+
+// runStepScripts runs the scripts a terraform step attaches to one phase
+// (beforeInit, before or after). The first failure fails the step, as upstream
+// skips the terraform command when a before script fails.
+func (e *Executor) runStepScripts(ctx, jobCtx context.Context, job store.Job, ws store.Workspace, step store.Step, prepared *preparedWorkspace, sink *logSink, phase string, commands []jobflow.Command) error {
+	var selected []jobflow.Command
+	for _, command := range commands {
+		if (phase == "beforeInit" && command.BeforeInit) ||
+			(phase == "before" && command.Before && !command.BeforeInit) ||
+			(phase == "after" && command.After) {
+			selected = append(selected, command)
+		}
+	}
+	if len(selected) == 0 {
+		return nil
+	}
+	if err := e.runScriptList(ctx, jobCtx, job, ws, step, prepared, sink, selected); err != nil {
+		return e.handleCommandError(ctx, jobCtx, job, step, sink, phase+" script", err)
+	}
+	return nil
+}
+
+// runOnFailureScripts runs a step's onFailure scripts after a terraform command
+// failed. Their own failures are logged: the terraform failure is the cause the
+// run reports.
+func (e *Executor) runOnFailureScripts(ctx, jobCtx context.Context, job store.Job, ws store.Workspace, step store.Step, prepared *preparedWorkspace, sink *logSink, commands []jobflow.Command) {
+	if len(commands) == 0 {
+		return
+	}
+	sink.WriteString("Terraform operation failed, running onFailure scripts\n")
+	if err := e.runScriptList(ctx, jobCtx, job, ws, step, prepared, sink, commands); err != nil {
+		e.deps.Logger.Warn("onFailure script failed", "job_id", job.ID, "step_id", step.ID, "error", err)
+	}
 }

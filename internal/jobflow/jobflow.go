@@ -26,16 +26,20 @@ type Step struct {
 	Name      string
 	Error     string
 	Commands  []Command
+	OnFailure []Command
 	Templates []ScheduleTemplate
 }
 
 // Command is one script of a customScripts step: the runtime that runs it,
 // the script itself and the order and verbosity upstream gives it.
 type Command struct {
-	Runtime  string
-	Script   string
-	Priority int
-	Verbose  bool
+	Runtime    string
+	Script     string
+	Priority   int
+	Verbose    bool
+	Before     bool
+	After      bool
+	BeforeInit bool
 }
 
 // ScheduleTemplate is one entry of a scheduleTemplates step: a template of the
@@ -90,11 +94,20 @@ func Parse(tcl *string) ([]Step, error) {
 			Step     int    `yaml:"step"`
 			Error    string `yaml:"error"`
 			Commands []struct {
+				Runtime    string `yaml:"runtime"`
+				Script     string `yaml:"script"`
+				Priority   int    `yaml:"priority"`
+				Verbose    bool   `yaml:"verbose"`
+				Before     bool   `yaml:"before"`
+				After      bool   `yaml:"after"`
+				BeforeInit bool   `yaml:"beforeInit"`
+			} `yaml:"commands"`
+			OnFailure []struct {
 				Runtime  string `yaml:"runtime"`
 				Script   string `yaml:"script"`
 				Priority int    `yaml:"priority"`
 				Verbose  bool   `yaml:"verbose"`
-			} `yaml:"commands"`
+			} `yaml:"onFailure"`
 			Templates []struct {
 				Name     string `yaml:"name"`
 				Schedule string `yaml:"schedule"`
@@ -125,6 +138,18 @@ func Parse(tcl *string) ([]Step, error) {
 		var commands []Command
 		for _, command := range flow.Commands {
 			commands = append(commands, Command{
+				Runtime:    strings.ToUpper(strings.TrimSpace(command.Runtime)),
+				Script:     command.Script,
+				Priority:   command.Priority,
+				Verbose:    command.Verbose,
+				Before:     command.Before,
+				After:      command.After,
+				BeforeInit: command.BeforeInit,
+			})
+		}
+		var onFailure []Command
+		for _, command := range flow.OnFailure {
+			onFailure = append(onFailure, Command{
 				Runtime:  strings.ToUpper(strings.TrimSpace(command.Runtime)),
 				Script:   command.Script,
 				Priority: command.Priority,
@@ -144,6 +169,7 @@ func Parse(tcl *string) ([]Step, error) {
 			Name:      name,
 			Error:     flow.Error,
 			Commands:  commands,
+			OnFailure: onFailure,
 			Templates: templates,
 		})
 	}

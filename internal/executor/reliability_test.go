@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/aminbenmansour/terrakube-go/internal/jobflow"
 	"github.com/aminbenmansour/terrakube-go/internal/queue"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 	"github.com/aminbenmansour/terrakube-go/internal/tfstate"
@@ -188,7 +189,7 @@ func TestRunPlanStopsWhenJobIsCancelled(t *testing.T) {
 	e.cancelPollInterval = 5 * time.Millisecond
 
 	start := time.Now()
-	err := e.runPlan(ctx, st.job, st.workspace, store.Step{ID: "step-1", JobID: 9, StepNumber: 100, Status: ptr("pending")}, false)
+	err := e.runPlan(ctx, st.job, st.workspace, store.Step{ID: "step-1", JobID: 9, StepNumber: 100, Status: ptr("pending")}, jobflow.Step{}, false)
 	elapsed := time.Since(start)
 
 	if !errors.Is(err, errJobCancelled) {

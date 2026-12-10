@@ -131,6 +131,94 @@ func TestExecutorRunsTheTemplateFlow(t *testing.T) {
 			t.Fatalf("steps = %+v, want one completed plan", steps)
 		}
 	})
+	t.Run("step hooks run around terraform", func(t *testing.T) {
+		job := createJob(encode("flow:\n" +
+			"  - type: terraformPlan\n    step: 100\n" +
+			"    commands:\n" +
+			"      - runtime: BASH\n        priority: 100\n        beforeInit: true\n        script: echo BEFORE_INIT_MARK\n" +
+			"      - runtime: BASH\n        priority: 200\n        before: true\n        script: echo BEFORE_MARK\n" +
+			"      - runtime: BASH\n        priority: 300\n        after: true\n        script: echo AFTER_MARK\n"))
+		if err := e.processJob(ctx, job.ID); err != nil {
+			t.Fatalf("processJob() = %v", err)
+		}
+		steps, err := st.ListStepsByJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("list steps: %v", err)
+		}
+		if len(steps) != 1 || deref(steps[0].Status) != "completed" {
+			t.Fatalf("steps = %+v, want one completed plan", steps)
+		}
+		output := deref(steps[0].Output)
+		order := []string{"BEFORE_INIT_MARK", "Executing terraform init", "BEFORE_MARK", "Executing terraform plan", "AFTER_MARK"}
+		previous := -1
+		for _, marker := range order {
+			at := strings.Index(output, marker)
+			if at < 0 || at < previous {
+				t.Fatalf("output = %q, want %q after the previous marker", output, marker)
+			}
+			previous = at
+		}
+	})
+
+	t.Run("a before script fails the run without planning", func(t *testing.T) {
+		job := createJob(encode("flow:\n" +
+			"  - type: terraformPlan\n    step: 100\n" +
+			"    commands:\n" +
+			"      - runtime: BASH\n        priority: 100\n        before: true\n        script: exit 4\n"))
+		if err := e.processJob(ctx, job.ID); err == nil {
+			t.Fatalf("processJob() = nil, want the script failure")
+		}
+		final, err := st.GetJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("load job: %v", err)
+		}
+		if final.Status != "failed" {
+			t.Fatalf("status = %q, want failed", final.Status)
+		}
+		steps, err := st.ListStepsByJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("list steps: %v", err)
+		}
+		if len(steps) != 1 || deref(steps[0].Status) != "failed" {
+			t.Fatalf("steps = %+v, want one failed plan", steps)
+		}
+		output := deref(steps[0].Output)
+		if !strings.Contains(output, "Script exit code != 0") {
+			t.Errorf("output = %q, want the script failure", output)
+		}
+		if strings.Contains(output, "Executing terraform plan") {
+			t.Errorf("output = %q, the plan must not run after a failed before script", output)
+		}
+	})
+
+	t.Run("onFailure scripts run when terraform fails", func(t *testing.T) {
+		failingBinary := filepath.Join(t.TempDir(), "tofu")
+		if err := os.WriteFile(failingBinary, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+			t.Fatalf("write failing terraform: %v", err)
+		}
+		failing := New(Deps{
+			Store: st, Storage: backend, Layout: layout, Logger: testLogger(),
+			PublicURL: "https://example.invalid", Binary: failingBinary, WorkDir: t.TempDir(),
+		})
+		job := createJob(encode("flow:\n" +
+			"  - type: terraformPlan\n    step: 100\n" +
+			"    onFailure:\n" +
+			"      - runtime: BASH\n        priority: 100\n        script: echo ON_FAILURE\n"))
+		if err := failing.processJob(ctx, job.ID); err == nil {
+			t.Fatalf("processJob() = nil, want the terraform failure")
+		}
+		steps, err := st.ListStepsByJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("list steps: %v", err)
+		}
+		if len(steps) != 1 || deref(steps[0].Status) != "failed" {
+			t.Fatalf("steps = %+v, want one failed plan", steps)
+		}
+		if output := deref(steps[0].Output); !strings.Contains(output, "ON_FAILURE") {
+			t.Errorf("output = %q, want the onFailure script's echo", output)
+		}
+	})
+
 	t.Run("policy evaluation step", func(t *testing.T) {
 		job := createJob(encode("flow:\n" +
 			"  - type: terraformPlan\n    step: 100\n" +

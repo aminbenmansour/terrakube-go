@@ -57,6 +57,45 @@ func TestParseReadsCommands(t *testing.T) {
 	}
 }
 
+func TestParseReadsStepHooks(t *testing.T) {
+	tcl := encode("flow:\n" +
+		"  - type: terraformPlan\n" +
+		"    step: 100\n" +
+		"    commands:\n" +
+		"      - runtime: BASH\n" +
+		"        priority: 100\n" +
+		"        beforeInit: true\n" +
+		"        script: echo init\n" +
+		"      - runtime: BASH\n" +
+		"        priority: 200\n" +
+		"        before: true\n" +
+		"        script: echo before\n" +
+		"      - runtime: BASH\n" +
+		"        priority: 300\n" +
+		"        after: true\n" +
+		"        script: echo after\n" +
+		"    onFailure:\n" +
+		"      - runtime: BASH\n" +
+		"        priority: 100\n" +
+		"        script: echo failed\n")
+	steps, err := Parse(tcl)
+	if err != nil {
+		t.Fatalf("Parse() = %v", err)
+	}
+	wantCommands := []Command{
+		{Runtime: "BASH", Priority: 100, BeforeInit: true, Script: "echo init"},
+		{Runtime: "BASH", Priority: 200, Before: true, Script: "echo before"},
+		{Runtime: "BASH", Priority: 300, After: true, Script: "echo after"},
+	}
+	wantOnFailure := []Command{{Runtime: "BASH", Priority: 100, Script: "echo failed"}}
+	if len(steps) != 1 || !reflect.DeepEqual(steps[0].Commands, wantCommands) {
+		t.Errorf("commands = %+v, want %+v", steps[0].Commands, wantCommands)
+	}
+	if !reflect.DeepEqual(steps[0].OnFailure, wantOnFailure) {
+		t.Errorf("onFailure = %+v, want %+v", steps[0].OnFailure, wantOnFailure)
+	}
+}
+
 func TestParseReadsScheduleTemplates(t *testing.T) {
 	tcl := encode("flow:\n" +
 		"  - type: scheduleTemplates\n" +

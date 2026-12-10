@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aminbenmansour/terrakube-go/internal/jobflow"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 	"github.com/aminbenmansour/terrakube-go/internal/tfstate"
 )
@@ -247,7 +248,7 @@ func TestRunPlanTimesOut(t *testing.T) {
 	e.cancelPollInterval = 5 * time.Millisecond
 
 	start := time.Now()
-	err := e.runPlan(ctx, st.job, st.workspace, store.Step{ID: "step-1", JobID: 11, StepNumber: 100, Status: ptr("pending")}, false)
+	err := e.runPlan(ctx, st.job, st.workspace, store.Step{ID: "step-1", JobID: 11, StepNumber: 100, Status: ptr("pending")}, jobflow.Step{}, false)
 	elapsed := time.Since(start)
 
 	if err == nil || !strings.Contains(err.Error(), "timed out") {
