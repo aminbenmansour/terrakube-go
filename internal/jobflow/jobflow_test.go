@@ -107,6 +107,17 @@ func TestParseReadsIgnoreError(t *testing.T) {
 	}
 }
 
+func TestParseReadsRequireSavedPlan(t *testing.T) {
+	tcl := encode("flow:\n  - type: terraformApply\n    step: 200\n    requireSavedPlan: true\n")
+	steps, err := Parse(tcl)
+	if err != nil {
+		t.Fatalf("Parse() = %v", err)
+	}
+	if len(steps) != 1 || !steps[0].RequireSavedPlan {
+		t.Errorf("steps = %+v, want requireSavedPlan on the apply", steps)
+	}
+}
+
 func TestParseReadsScheduleTemplates(t *testing.T) {
 	tcl := encode("flow:\n" +
 		"  - type: scheduleTemplates\n" +
