@@ -18,12 +18,21 @@ import (
 )
 
 // Step is one flow entry: the step number the executor keys on, its type and
-// the name the run page shows.
+// the name the run page shows. A scheduleTemplates step carries the templates
+// to schedule.
 type Step struct {
-	Number int32
-	Type   string
-	Name   string
-	Error  string
+	Number    int32
+	Type      string
+	Name      string
+	Error     string
+	Templates []ScheduleTemplate
+}
+
+// ScheduleTemplate is one entry of a scheduleTemplates step: a template of the
+// job's organization, by name, and the cron it runs on.
+type ScheduleTemplate struct {
+	Name     string
+	Schedule string
 }
 
 // flowTypeYamlError is the type of the single step synthesized from a template
@@ -34,6 +43,9 @@ const (
 	TypeTerraformApply       = "terraformApply"
 	TypeTerraformDestroy     = "terraformDestroy"
 	TypeApproval             = "approval"
+	TypeCustomScripts        = "customScripts"
+	TypeDisableWorkspace     = "disableWorkspace"
+	TypeScheduleTemplates    = "scheduleTemplates"
 	TypeYamlError            = "yamlError"
 )
 
@@ -62,10 +74,14 @@ func Parse(tcl *string) ([]Step, error) {
 	}
 	var document struct {
 		Flow []struct {
-			Type  string `yaml:"type"`
-			Name  string `yaml:"name"`
-			Step  int    `yaml:"step"`
-			Error string `yaml:"error"`
+			Type      string `yaml:"type"`
+			Name      string `yaml:"name"`
+			Step      int    `yaml:"step"`
+			Error     string `yaml:"error"`
+			Templates []struct {
+				Name     string `yaml:"name"`
+				Schedule string `yaml:"schedule"`
+			} `yaml:"templates"`
 		} `yaml:"flow"`
 	}
 	if err := yaml.Unmarshal(decoded, &document); err != nil {
@@ -89,11 +105,19 @@ func Parse(tcl *string) ([]Step, error) {
 		if name == "" {
 			name = "Running Step" + strconv.Itoa(flow.Step)
 		}
+		var templates []ScheduleTemplate
+		for _, template := range flow.Templates {
+			templates = append(templates, ScheduleTemplate{
+				Name:     strings.TrimSpace(template.Name),
+				Schedule: strings.TrimSpace(template.Schedule),
+			})
+		}
 		steps = append(steps, Step{
-			Number: number,
-			Type:   strings.TrimSpace(flow.Type),
-			Name:   name,
-			Error:  flow.Error,
+			Number:    number,
+			Type:      strings.TrimSpace(flow.Type),
+			Name:      name,
+			Error:     flow.Error,
+			Templates: templates,
 		})
 	}
 	return steps, nil
