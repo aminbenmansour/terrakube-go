@@ -1631,6 +1631,28 @@ func (s *stubQuerier) GetProject(_ context.Context, id string) (store.Project, e
 	return store.Project{}, pgx.ErrNoRows
 }
 
+func (s *stubQuerier) UpdateProject(_ context.Context, arg store.UpdateProjectParams) (store.Project, error) {
+	for i, project := range s.projects {
+		if project.ID == arg.ID {
+			s.projects[i].Name = arg.Name
+			s.projects[i].Description = arg.Description
+			return s.projects[i], s.err
+		}
+	}
+	return store.Project{}, pgx.ErrNoRows
+}
+
+func (s *stubQuerier) DeleteProject(_ context.Context, id string) error {
+	kept := s.projects[:0]
+	for _, project := range s.projects {
+		if project.ID != id {
+			kept = append(kept, project)
+		}
+	}
+	s.projects = kept
+	return s.err
+}
+
 func (s *stubQuerier) CreateWorkspace(_ context.Context, arg store.CreateWorkspaceParams) (store.Workspace, error) {
 	return store.Workspace{
 		ID: arg.ID, Name: arg.Name, OrganizationID: arg.OrganizationID, ProjectID: arg.ProjectID,

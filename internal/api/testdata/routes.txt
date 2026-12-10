@@ -10,6 +10,7 @@ DELETE /organization/{organizationID}/collection/{collectionID}/item/{itemID}/
 DELETE /organization/{organizationID}/collection/{collectionID}/reference/{referenceID}
 DELETE /organization/{organizationID}/globalvar/{globalVarID}/
 DELETE /organization/{organizationID}/module/{moduleID}/
+DELETE /organization/{organizationID}/project/{projectID}/
 DELETE /organization/{organizationID}/project/{projectID}/projectAccess/{projectAccessID}/
 DELETE /organization/{organizationID}/provider/{providerID}/
 DELETE /organization/{organizationID}/provider/{providerID}/version/{versionID}/
@@ -61,6 +62,7 @@ GET /organization/{organizationID}/notificationConfiguration/{configurationID}
 GET /organization/{organizationID}/policyExemption
 GET /organization/{organizationID}/policySet
 GET /organization/{organizationID}/project
+GET /organization/{organizationID}/project/{projectID}/
 GET /organization/{organizationID}/project/{projectID}/projectAccess
 GET /organization/{organizationID}/project/{projectID}/projectAccess/{projectAccessID}/
 GET /organization/{organizationID}/provider
@@ -118,6 +120,7 @@ PATCH /organization/{organizationID}/globalvar/{globalVarID}/
 PATCH /organization/{organizationID}/job/{jobID}/
 PATCH /organization/{organizationID}/module/{moduleID}/
 PATCH /organization/{organizationID}/module/{moduleID}/version/{versionID}/
+PATCH /organization/{organizationID}/project/{projectID}/
 PATCH /organization/{organizationID}/project/{projectID}/projectAccess/{projectAccessID}/
 PATCH /organization/{organizationID}/provider/{providerID}/
 PATCH /organization/{organizationID}/provider/{providerID}/version/{versionID}/

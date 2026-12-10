@@ -125,9 +125,14 @@ func New(deps Deps) http.Handler {
 		// Projects and workspaces scoped to an organization.
 		r.Get("/project", a.listProjects)
 		r.With(a.requireWrite(canManageWorkspace)).Post("/project", a.createProject)
-		// Project access grants: Settings > Projects > Access.
+		// Project access grants: Settings > Projects > Access. The UI also
+		// edits and deletes a project through its organization href, as Elide
+		// serves both forms.
 		r.Route("/project/{projectID}", func(r chi.Router) {
 			r.Use(a.projectInOrganization)
+			r.Get("/", a.getProject)
+			r.With(a.requireWrite(canManageWorkspace)).Patch("/", a.updateProject)
+			r.With(a.requireWrite(canManageWorkspace)).Delete("/", a.deleteProject)
 			r.Get("/projectAccess", a.listProjectAccess)
 			r.With(a.requireWrite(canManageWorkspace)).Post("/projectAccess", a.createProjectAccess)
 			r.Route("/projectAccess/{projectAccessID}", func(r chi.Router) {
