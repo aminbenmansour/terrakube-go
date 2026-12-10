@@ -762,7 +762,8 @@ A matching trigger starts the normal run: `via` is `Github`, `Gitlab`,
 `Bitbucket` or `AzureDevops`, `status=pending`, `refresh`, `plan_changes`, the
 trigger template and its `tcl`, the delivery commit in `commit_id` and the
 branch in `override_branch` (`refs/tags/:tag` for a release), followed by the
-plan, approval and apply steps and the executor queue. Bitbucket's author is the
+plan, approval and apply steps (or the trigger template's own TCL flow, see the
+executor contract) and the executor queue. Bitbucket's author is the
 push commit's email (`Name <email>`), Azure's the `pushedBy`/`createdBy`
 display name. That actor is stored as the run's `created_by` after upstream's
 audit normalization (#3704): control, format and separator characters are
@@ -1763,12 +1764,22 @@ running.
   `TF_HTTP_PASSWORD` with `TF_HTTP_USERNAME=terraform`. The API confines that
   token to the job's organization and workspace and stops accepting it when the
   step finishes.
-- **Steps**: plan is step `100`, approval `150`, apply `200`. Plan runs
-  `init` and `plan -detailed-exitcode -out=tfplan`; exit code `2` records
+- **Steps**: a job's steps come from its template's TCL, the base64 YAML
+  `flow` upstream's `TclService` reads: each entry's `step` is the step number,
+  its `type` is the command the executor runs and its `name` is what the run
+  page shows. A job with no TCL (a Terraform CLI run) keeps plan `100`,
+  approval `150` and apply `200`. A template that cannot be decoded seeds one
+  `yamlError` step and the run fails with the reason instead of running a
+  default plan. `terraformPlan`/`terraformPlanDestroy` run `init` and
+  `plan -detailed-exitcode -out=tfplan`; exit code `2` records
   `plan_changes=true`. The saved plan is stored under the upstream plan key and
-  applied by step `200`. `is-destroy` runs `plan -destroy`. `auto-apply` jobs
-  approve themselves and continue; otherwise the job moves to
-  `waitingApproval`.
+  applied by a `terraformApply` step; `terraformDestroy` runs
+  `apply -destroy`. `is-destroy` runs `plan -destroy`. An `approval` step moves
+  the job to `waitingApproval`; `auto-apply` jobs approve themselves and
+  continue, and a policy violation still waits for a person. A flow whose
+  `customScripts`, `disableWorkspace`, `policyEvaluation` or
+  `scheduleTemplates` type is reached fails the step with a clear message:
+  those executors are not implemented yet.
 - **Logs**: each command line is published to the Redis stream named after the
   job with `stepId`/`output` fields. The stream is capped at 200,000 records and
   deleted when the job finishes, so Redis does not accumulate one stream per
