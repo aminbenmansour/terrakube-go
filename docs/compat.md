@@ -758,6 +758,20 @@ DevOps's `targetRefName`); the workspace branch is a comma-separated list,
 target branch fails closed, and a workspace with no branch or with
 `remote-content` is not filtered. Push and release deliveries are unaffected.
 
+A workspace with `restrict_apply_to_configured_branch` also holds the runs a
+webhook event starts (#3821). A plan-only template, whose flow has only
+`terraformPlan`/`terraformPlanDestroy` steps, may always run. Otherwise a push
+must be on the workspace's first configured branch; a pull request event or a
+`terrakube plan|apply` comment on one may only run a plan-only template,
+whatever its branch, because a fork's branch can share its name; and a release
+starts, with the executor checking below that the released commit is on the
+branch. A refused run starts no job and is logged at info level; a refused
+comment command also gets a notice on the pull request. The check runs before
+a PR apply command locks the workspace. In the executor, an apply or destroy
+started by a webhook on a restricted workspace refuses a commit that is not an
+ancestor of the configured branch's tip, fetching the branch or the history a
+shallow clone lacks; a branch that cannot be fetched is a refusal, not a pass.
+
 A matching trigger starts the normal run: `via` is `Github`, `Gitlab`,
 `Bitbucket` or `AzureDevops`, `status=pending`, `refresh`, `plan_changes`, the
 trigger template and its `tcl`, the delivery commit in `commit_id` and the
