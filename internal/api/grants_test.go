@@ -157,3 +157,23 @@ func TestProjectAccessDelete(t *testing.T) {
 		t.Fatalf("delete status = %d, want 204: %s", rec.Code, rec.Body.String())
 	}
 }
+
+// The UI edits and deletes a project through its organization href.
+func TestProjectNestedInOrganizationIsEditable(t *testing.T) {
+	q, handler := grantsAPI(t)
+	path := "/organization/" + capturedRelOrg + "/project/" + capturedRelP1
+
+	rec := doGrant(t, handler, http.MethodPatch, path,
+		`{"data":{"type":"project","attributes":{"name":"renamed"}}}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"renamed"`) {
+		t.Fatalf("patch = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doGrant(t, handler, http.MethodDelete, path, "")
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("delete = %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(q.projects) != 0 {
+		t.Errorf("projects left = %+v, want the project deleted", q.projects)
+	}
+}

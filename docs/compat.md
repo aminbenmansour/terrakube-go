@@ -941,7 +941,7 @@ Captured from `azbuilder/api-server:2.34.3`; the responses are in
 | Resource | Routes |
 | --- | --- |
 | organization | `GET/POST /organization`, `GET/PATCH/DELETE /organization/{id}` |
-| project | `GET/POST /organization/{id}/project`, `GET/PATCH/DELETE /project/{id}`, `GET /project/{id}/workspace` |
+| project | `GET/POST /organization/{id}/project`, `GET/PATCH/DELETE /project/{id}`, `GET/PATCH/DELETE /organization/{id}/project/{id}`, `GET /project/{id}/workspace` |
 | workspace | `GET/POST /organization/{id}/workspace`, `GET/PATCH/DELETE /workspace/{id}`, and the same pair under `/organization/{id}/workspace/{id}` |
 | variable | `GET/POST /workspace/{id}/variable`, `GET/PATCH/DELETE /variable/{id}`, and the same under `/organization/{id}/workspace/{id}/variable[/{id}]` |
 | job | `GET /organization/{id}/job`, `GET/PATCH /organization/{id}/job/{id}` |
