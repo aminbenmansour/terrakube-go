@@ -651,6 +651,11 @@ func (a *API) deleteWorkspace(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	// Upstream's delete hook disables the workspace's schedules too, otherwise
+	// the dispatcher keeps starting runs for a deleted workspace.
+	if err := a.deps.Store.DisableWorkspaceSchedules(r.Context(), id); err != nil {
+		a.deps.Logger.Warn("disable deleted workspace schedules", "workspace_id", id, "error", err)
+	}
 	a.cancelActiveJobs(r.Context(), id)
 	w.WriteHeader(http.StatusNoContent)
 }
