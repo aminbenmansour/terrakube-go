@@ -96,6 +96,17 @@ func TestParseReadsStepHooks(t *testing.T) {
 	}
 }
 
+func TestParseReadsIgnoreError(t *testing.T) {
+	tcl := encode("flow:\n  - type: terraformPlan\n    step: 100\n    ignoreError: true\n")
+	steps, err := Parse(tcl)
+	if err != nil {
+		t.Fatalf("Parse() = %v", err)
+	}
+	if len(steps) != 1 || !steps[0].IgnoreError {
+		t.Errorf("steps = %+v, want ignoreError on the plan", steps)
+	}
+}
+
 func TestParseReadsScheduleTemplates(t *testing.T) {
 	tcl := encode("flow:\n" +
 		"  - type: scheduleTemplates\n" +
