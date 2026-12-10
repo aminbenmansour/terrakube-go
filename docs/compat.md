@@ -1807,9 +1807,13 @@ running.
   `jobId` and `stepId`, streaming their output; the step fails when a script
   exits non-zero. `BASH` is supported, `verbose` prints upstream's banner, and
   a command without a runtime does nothing as upstream's switch does. A
-  `GROOVY` command fails with a clear message because it needs a JVM. Commands
-  attached to a plan or apply step (`before`, `after`, `beforeInit`) and
-  `onFailure`/`onReject` scripts are not run yet.
+  `GROOVY` command fails with a clear message because it needs a JVM. A plan,
+  apply or destroy step also runs the commands it carries: `beforeInit`
+  scripts before `terraform init`, `before` scripts after init and before the
+  command, and `after` scripts once the command succeeded. A terraform command
+  failure, including a failed init, runs the step's `onFailure` scripts and
+  then fails the run as before. `onReject` scripts on an approval step are not
+  run yet.
 - **Logs**: each command line is published to the Redis stream named after the
   job with `stepId`/`output` fields. The stream is capped at 200,000 records and
   deleted when the job finishes, so Redis does not accumulate one stream per
