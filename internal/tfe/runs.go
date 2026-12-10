@@ -31,9 +31,10 @@ const (
 )
 
 type runAttributes struct {
-	IsDestroy *bool `json:"is-destroy"`
-	AutoApply *bool `json:"auto-apply"`
-	Refresh   *bool `json:"refresh"`
+	IsDestroy *bool         `json:"is-destroy"`
+	AutoApply *bool         `json:"auto-apply"`
+	Refresh   *bool         `json:"refresh"`
+	Variables []runVariable `json:"variables"`
 }
 
 func (a *API) createRun(w http.ResponseWriter, r *http.Request) {
@@ -85,6 +86,11 @@ func (a *API) createRun(w http.ResponseWriter, r *http.Request) {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Request", err.Error())
 		return
 	}
+	variables, err := parseRunVariables(attrs.Variables)
+	if err != nil {
+		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Variables", err.Error())
+		return
+	}
 	isDestroy := attrs.IsDestroy != nil && *attrs.IsDestroy
 	autoApply := attrs.AutoApply != nil && *attrs.AutoApply
 	refresh := true
@@ -112,6 +118,25 @@ func (a *API) createRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jobID := job.ID
+
+	if variables != nil {
+		encrypted, err := runVariablesJSON(variables)
+		if err != nil {
+			_, _ = a.deps.Store.UpdateJobStatus(r.Context(), store.UpdateJobStatusParams{ID: jobID, Status: "failed"})
+			a.internalError(w, "encode run variables", err)
+			return
+		}
+		if _, err := a.deps.Store.SetJobVariables(r.Context(), store.SetJobVariablesParams{
+			ID:                   jobID,
+			EncryptedVariables:   stringPointer(encrypted),
+			VariableNames:        stringPointer(runVariableNames(variables)),
+			VariablesAsArguments: true,
+		}); err != nil {
+			_, _ = a.deps.Store.UpdateJobStatus(r.Context(), store.UpdateJobStatusParams{ID: jobID, Status: "failed"})
+			a.internalError(w, "store run variables", err)
+			return
+		}
+	}
 
 	// The CLI uploads its configuration through a configuration version, so the
 	// job carries the tarball URL in override_source and the reserved
