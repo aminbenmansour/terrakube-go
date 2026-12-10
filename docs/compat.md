@@ -1795,10 +1795,15 @@ running.
   continue, and a policy violation still waits for a person. A
   `policyEvaluation` step completes: Go evaluates a workspace's policies
   inside the plan step, which stores the job's evaluations and gates its
-  approval, so upstream's separate OPA step has nothing to add. A flow whose
-  `customScripts`, `disableWorkspace` or `scheduleTemplates` type is reached
-  fails the step with a clear message: those executors are not implemented
-  yet.
+  approval, so upstream's separate OPA step has nothing to add. A
+  `disableWorkspace` step finishes the run, disables the workspace's
+  schedules, cancels its other active runs and soft deletes the workspace, as
+  upstream's API-side step does. A `scheduleTemplates` step creates one
+  enabled schedule per template it names in the workspace's organization,
+  with that template's cron, and lets the run continue; a name that does not
+  resolve or a cron this API cannot parse fails the run. A flow whose
+  `customScripts` type is reached fails the step with a clear message: that
+  executor is not implemented yet.
 - **Logs**: each command line is published to the Redis stream named after the
   job with `stepId`/`output` fields. The stream is capped at 200,000 records and
   deleted when the job finishes, so Redis does not accumulate one stream per

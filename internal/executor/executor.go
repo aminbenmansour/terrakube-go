@@ -22,6 +22,7 @@ import (
 
 	"github.com/aminbenmansour/terrakube-go/internal/jobflow"
 	"github.com/aminbenmansour/terrakube-go/internal/queue"
+	"github.com/aminbenmansour/terrakube-go/internal/schedule"
 	"github.com/aminbenmansour/terrakube-go/internal/storage"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 	"github.com/aminbenmansour/terrakube-go/internal/telemetry"
@@ -525,6 +526,25 @@ func (e *Executor) processJob(ctx context.Context, jobID int64) error {
 				return e.failJob(ctx, job, ws, step, err)
 			}
 			return e.finishJob(ctx, job, ws, "completed")
+		case jobflow.TypeDisableWorkspace:
+			// Upstream runs this in the API: the run completes, the workspace's
+			// schedules stop, its other runs are cancelled and the workspace is
+			// soft deleted.
+			if err := e.disableWorkspaceFlow(ctx, job, ws, step); err != nil {
+				if errors.Is(err, errJobCancelled) || ctx.Err() != nil || isTransient(err) {
+					return err
+				}
+				return e.failJob(ctx, job, ws, step, err)
+			}
+			return nil
+		case jobflow.TypeScheduleTemplates:
+			if err := e.scheduleFlowTemplates(ctx, job, ws, step, flow); err != nil {
+				if errors.Is(err, errJobCancelled) || ctx.Err() != nil || isTransient(err) {
+					return err
+				}
+				return e.failJob(ctx, job, ws, step, err)
+			}
+			continue
 		case jobflow.TypePolicyEvaluation:
 			// Go evaluates the policies inside the plan step, which stored the
 			// job's evaluations and gates its approval, so upstream's separate
@@ -552,6 +572,81 @@ func (e *Executor) processJob(ctx context.Context, jobID int64) error {
 				fmt.Errorf("the template's %q step type is not supported yet", flowType))
 		}
 	}
+}
+
+// disableWorkspaceFlow finishes the run and soft deletes its workspace, the
+// same effects upstream's ScheduleJob has for a disableWorkspace step. The
+// schedule and job clean-up is best effort, as upstream logs and carries on.
+func (e *Executor) disableWorkspaceFlow(ctx context.Context, job store.Job, ws store.Workspace, step store.Step) error {
+	if _, err := e.deps.Store.UpdateStepStatus(ctx, store.UpdateStepStatusParams{
+		ID:     step.ID,
+		Status: stringPointer("completed"),
+	}); err != nil {
+		return err
+	}
+	if err := e.finishJob(ctx, job, ws, "completed"); err != nil {
+		return err
+	}
+	e.deps.Logger.Info("disabling workspace", "job_id", job.ID, "workspace_id", ws.ID)
+	if err := e.deps.Store.DisableWorkspaceSchedules(ctx, ws.ID); err != nil {
+		e.deps.Logger.Warn("disable workspace schedules", "workspace_id", ws.ID, "error", err)
+	}
+	jobs, err := e.deps.Store.ListActiveJobsByWorkspace(ctx, ws.ID)
+	if err != nil {
+		e.deps.Logger.Warn("list a disabled workspace's runs", "workspace_id", ws.ID, "error", err)
+	}
+	for _, other := range jobs {
+		if _, err := e.deps.Store.UpdateJobStatus(ctx, store.UpdateJobStatusParams{ID: other.ID, Status: "cancelled"}); err != nil {
+			e.deps.Logger.Warn("cancel a disabled workspace's run", "job_id", other.ID, "error", err)
+			continue
+		}
+		if err := e.deps.Store.CancelOpenSteps(ctx, other.ID); err != nil {
+			e.deps.Logger.Warn("cancel a disabled workspace's steps", "job_id", other.ID, "error", err)
+		}
+	}
+	if err := e.deps.Store.SoftDeleteWorkspace(ctx, ws.ID); err != nil {
+		e.deps.Logger.Warn("soft delete a disabled workspace", "workspace_id", ws.ID, "error", err)
+	}
+	return nil
+}
+
+// scheduleFlowTemplates creates one schedule per entry of a scheduleTemplates
+// step, each naming a template of the workspace's organization by name, then
+// lets the run continue with its next step.
+func (e *Executor) scheduleFlowTemplates(ctx context.Context, job store.Job, ws store.Workspace, step store.Step, flow jobflow.Step) error {
+	templates, err := e.deps.Store.ListTemplatesByOrganization(ctx, ws.OrganizationID)
+	if err != nil {
+		return fmt.Errorf("list templates: %w", err)
+	}
+	byName := make(map[string]store.Template, len(templates))
+	for _, template := range templates {
+		byName[derefString(template.Name)] = template
+	}
+	for _, entry := range flow.Templates {
+		template, ok := byName[entry.Name]
+		if entry.Name == "" || !ok {
+			return fmt.Errorf("the scheduleTemplates step names template %q, which is not in the workspace's organization", entry.Name)
+		}
+		cron := entry.Schedule
+		if _, err := schedule.Parse(cron); err != nil {
+			return fmt.Errorf("schedule template %q has an unsupported cron %q: %w", entry.Name, cron, err)
+		}
+		if _, err := e.deps.Store.CreateSchedule(ctx, store.CreateScheduleParams{
+			ID:                uuid.NewString(),
+			Cron:              &cron,
+			Description:       stringPointer("Schedule from Job " + strconv.FormatInt(job.ID, 10)),
+			TemplateReference: &template.ID,
+			Enabled:           true,
+			WorkspaceID:       ws.ID,
+		}); err != nil {
+			return fmt.Errorf("create schedule from job %d: %w", job.ID, err)
+		}
+	}
+	_, err = e.deps.Store.UpdateStepStatus(ctx, store.UpdateStepStatusParams{
+		ID:     step.ID,
+		Status: stringPointer("completed"),
+	})
+	return err
 }
 
 func (e *Executor) approveAutomatically(ctx context.Context, job store.Job) error {

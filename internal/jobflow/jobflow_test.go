@@ -31,6 +31,28 @@ func TestParseReadsTheFlow(t *testing.T) {
 	}
 }
 
+func TestParseReadsScheduleTemplates(t *testing.T) {
+	tcl := encode("flow:\n" +
+		"  - type: scheduleTemplates\n" +
+		"    step: 100\n" +
+		"    templates:\n" +
+		"      - name: nightly\n" +
+		"        schedule: '0 0 0 * * ?'\n" +
+		"      - name: weekly\n" +
+		"        schedule: '0 0 0 ? * 1'\n")
+	steps, err := Parse(tcl)
+	if err != nil {
+		t.Fatalf("Parse() = %v", err)
+	}
+	want := []ScheduleTemplate{
+		{Name: "nightly", Schedule: "0 0 0 * * ?"},
+		{Name: "weekly", Schedule: "0 0 0 ? * 1"},
+	}
+	if len(steps) != 1 || !reflect.DeepEqual(steps[0].Templates, want) {
+		t.Errorf("templates = %+v, want %+v", steps, want)
+	}
+}
+
 func TestParseRejectsUnreadableTemplates(t *testing.T) {
 	plain := "flow:\n  - type: terraformPlan\n    step: 100\n"
 	cases := []struct {
