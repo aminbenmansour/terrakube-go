@@ -20,6 +20,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/aminbenmansour/terrakube-go/internal/jobflow"
 	"github.com/aminbenmansour/terrakube-go/internal/queue"
 	"github.com/aminbenmansour/terrakube-go/internal/storage"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
@@ -440,8 +441,26 @@ func (e *Executor) processJob(ctx context.Context, jobID int64) error {
 			return transient(err)
 		}
 
-		switch step.StepNumber {
-		case planStepNumber:
+		flow, found, err := jobflow.TypeForStep(job.Tcl, step.StepNumber)
+		if err != nil {
+			return e.failJob(ctx, job, ws, step, err)
+		}
+		flowType := flow.Type
+		if !found {
+			// A run without a template TCL (a Terraform CLI run) keeps the
+			// upstream step numbers.
+			switch step.StepNumber {
+			case planStepNumber:
+				flowType = jobflow.TypeTerraformPlan
+			case approvalStepNumber:
+				flowType = jobflow.TypeApproval
+			case applyStepNumber:
+				flowType = jobflow.TypeTerraformApply
+			}
+		}
+
+		switch flowType {
+		case jobflow.TypeTerraformPlan, jobflow.TypeTerraformPlanDestroy:
 			if job.Via == "DRIFT" {
 				if err := e.runDriftEvaluation(ctx, job, ws, step); err != nil {
 					if errors.Is(err, errJobCancelled) || ctx.Err() != nil || isTransient(err) {
@@ -451,7 +470,9 @@ func (e *Executor) processJob(ctx context.Context, jobID int64) error {
 				}
 				return nil
 			}
-			if err := e.runPlan(ctx, job, ws, step); err != nil {
+			destroy := flowType == jobflow.TypeTerraformPlanDestroy ||
+				(job.Command != nil && strings.EqualFold(*job.Command, "destroy"))
+			if err := e.runPlan(ctx, job, ws, step, destroy); err != nil {
 				if errors.Is(err, errJobCancelled) || ctx.Err() != nil || isTransient(err) {
 					return err
 				}
@@ -478,8 +499,10 @@ func (e *Executor) processJob(ctx context.Context, jobID int64) error {
 				}
 				e.deps.Logger.Warn("job is not auto-approved: policy violations need review", "job_id", job.ID)
 			}
-			return e.waitForApproval(ctx, job, ws)
-		case approvalStepNumber:
+			// A plan-only template has no further step, so the run finishes;
+			// an approval step waits for its decision.
+			continue
+		case jobflow.TypeApproval:
 			if job.ApprovedAt.Valid {
 				_, _ = e.deps.Store.UpdateStepStatus(ctx, store.UpdateStepStatusParams{
 					ID:     step.ID,
@@ -489,23 +512,34 @@ func (e *Executor) processJob(ctx context.Context, jobID int64) error {
 				continue
 			}
 			return e.waitForApproval(ctx, job, ws)
-		case applyStepNumber:
-			if !job.ApprovedAt.Valid {
-				return e.waitForApproval(ctx, job, ws)
-			}
-			if err := e.runApply(ctx, job, ws, step); err != nil {
+		case jobflow.TypeTerraformApply, jobflow.TypeTerraformDestroy:
+			// An approval is its own flow step, so an apply that follows one
+			// only runs once that step is done. A template without one applies
+			// directly, as upstream does.
+			destroy := flowType == jobflow.TypeTerraformDestroy ||
+				(job.Command != nil && strings.EqualFold(*job.Command, "destroy"))
+			if err := e.runApply(ctx, job, ws, step, destroy); err != nil {
 				if errors.Is(err, errJobCancelled) || ctx.Err() != nil || isTransient(err) {
 					return err
 				}
 				return e.failJob(ctx, job, ws, step, err)
 			}
 			return e.finishJob(ctx, job, ws, "completed")
-		default:
+		case jobflow.TypeYamlError:
+			message := flow.Error
+			if message == "" {
+				message = "the template's flow could not be read"
+			}
+			return e.failJob(ctx, job, ws, step, errors.New(message))
+		case "":
 			e.deps.Logger.Warn("skipping unknown step", "job_id", job.ID, "step_number", step.StepNumber)
 			_, _ = e.deps.Store.UpdateStepStatus(ctx, store.UpdateStepStatusParams{
 				ID:     step.ID,
 				Status: stringPointer("completed"),
 			})
+		default:
+			return e.failJob(ctx, job, ws, step,
+				fmt.Errorf("the template's %q step type is not supported yet", flowType))
 		}
 	}
 }
