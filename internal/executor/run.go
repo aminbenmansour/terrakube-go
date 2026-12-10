@@ -131,6 +131,12 @@ func (e *Executor) runApply(ctx context.Context, job store.Job, ws store.Workspa
 	}
 	defer func() { _ = os.RemoveAll(prepared.workDir) }()
 
+	// The branch restriction is checked before the apply runs anything: a
+	// release tag can point at a commit from another branch.
+	if err := requireCommitOnBranch(jobCtx, job, ws, prepared.runDir); err != nil {
+		return err
+	}
+
 	sink := newLogSink(ctx, e.deps.Queue, e.deps.Logger, job.ID, step.ID, newRedactor(prepared.secrets))
 	if !e.startStep(ctx, job, step) {
 		return errJobCancelled
