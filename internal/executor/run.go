@@ -64,6 +64,12 @@ func (e *Executor) runPlan(ctx context.Context, job store.Job, ws store.Workspac
 		return err
 	}
 	args = append(args, variableArgs...)
+	addressArgs, err := jobAddressArguments(jobCtx, e.deps.Store, job.ID)
+	if err != nil {
+		_ = e.completeStep(ctx, job, step, sink, "failed")
+		return fmt.Errorf("load run addresses: %w", err)
+	}
+	args = append(args, addressArgs...)
 	err = e.runCommand(jobCtx, prepared.runDir, prepared.env, sink, binary, args...)
 	changes := false
 	if err != nil {
@@ -148,14 +154,21 @@ func (e *Executor) runApply(ctx context.Context, job store.Job, ws store.Workspa
 		args = append(args, planFileName)
 	} else {
 		sink.WriteString("Saved plan not available; applying a fresh plan\n")
-		// A saved plan already carries the variables; a fresh plan needs them
-		// again, and Terraform refuses -var when a saved plan is given.
+		// A saved plan already carries the variables and addresses; a fresh
+		// plan needs them again, and Terraform refuses -var when a saved plan
+		// is given.
 		variableArgs, err := jobVariableArguments(job)
 		if err != nil {
 			_ = e.completeStep(ctx, job, step, sink, "failed")
 			return err
 		}
 		args = append(args, variableArgs...)
+		addressArgs, err := jobAddressArguments(jobCtx, e.deps.Store, job.ID)
+		if err != nil {
+			_ = e.completeStep(ctx, job, step, sink, "failed")
+			return fmt.Errorf("load run addresses: %w", err)
+		}
+		args = append(args, addressArgs...)
 	}
 	if err := e.runCommand(jobCtx, prepared.runDir, prepared.env, sink, binary, args...); err != nil {
 		return e.handleCommandError(ctx, jobCtx, job, step, sink, "terraform apply", err)

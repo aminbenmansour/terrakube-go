@@ -38,6 +38,7 @@ type Querier interface {
 	CountWorkspacesWithSSHKey(ctx context.Context, sshID *string) (int64, error)
 	CreateAccess(ctx context.Context, arg CreateAccessParams) (Access, error)
 	CreateAction(ctx context.Context, arg CreateActionParams) (Action, error)
+	CreateAddress(ctx context.Context, arg CreateAddressParams) (Address, error)
 	CreateAgent(ctx context.Context, arg CreateAgentParams) (Agent, error)
 	CreateArchive(ctx context.Context, arg CreateArchiveParams) (TempArchive, error)
 	CreateCliAuthSession(ctx context.Context, arg CreateCliAuthSessionParams) (CliAuthSession, error)
@@ -214,6 +215,7 @@ type Querier interface {
 	ListActiveJobsByOrganization(ctx context.Context, name string) ([]Job, error)
 	ListActiveJobsByWorkspace(ctx context.Context, workspaceID string) ([]Job, error)
 	ListActivePolicyExemptions(ctx context.Context, arg ListActivePolicyExemptionsParams) ([]PolicyExemption, error)
+	ListAddressesByJob(ctx context.Context, jobID int64) ([]Address, error)
 	ListAgentsByOrganization(ctx context.Context, organizationID string) ([]Agent, error)
 	ListAllFederatedClaims(ctx context.Context) ([]FederatedClaim, error)
 	ListArchivesByHistory(ctx context.Context, historyID string) ([]TempArchive, error)
@@ -331,6 +333,7 @@ type Querier interface {
 	RecordWebhookDelivery(ctx context.Context, arg RecordWebhookDeliveryParams) (int64, error)
 	SetCliAuthSessionIdentity(ctx context.Context, arg SetCliAuthSessionIdentityParams) error
 	SetGlobalVariableSecret(ctx context.Context, arg SetGlobalVariableSecretParams) error
+	SetJobAddresses(ctx context.Context, arg SetJobAddressesParams) (Job, error)
 	SetJobOverrideSource(ctx context.Context, arg SetJobOverrideSourceParams) (Job, error)
 	SetJobPRDetails(ctx context.Context, arg SetJobPRDetailsParams) (Job, error)
 	SetJobVariables(ctx context.Context, arg SetJobVariablesParams) (Job, error)

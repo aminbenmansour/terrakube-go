@@ -355,7 +355,7 @@ func TestJobPatchWithoutStatusChangesNothing(t *testing.T) {
 	}
 }
 
-func TestJobVariableNames(t *testing.T) {
+func TestJobJSONStringList(t *testing.T) {
 	cases := []struct {
 		name   string
 		stored *string
@@ -367,7 +367,7 @@ func TestJobVariableNames(t *testing.T) {
 		{"broken column", strPtr("region"), ""},
 	}
 	for _, tc := range cases {
-		got := strings.Join(jobVariableNames(tc.stored), ",")
+		got := strings.Join(jsonStringList(tc.stored), ",")
 		if got != tc.want {
 			t.Errorf("%s: names = %q, want %q", tc.name, got, tc.want)
 		}

@@ -38,6 +38,17 @@ type Action struct {
 	UpdatedBy       *string            `json:"updated_by"`
 }
 
+type Address struct {
+	ID          string             `json:"id"`
+	Name        string             `json:"name"`
+	Type        string             `json:"type"`
+	CreatedDate pgtype.Timestamptz `json:"created_date"`
+	UpdatedDate pgtype.Timestamptz `json:"updated_date"`
+	CreatedBy   *string            `json:"created_by"`
+	UpdatedBy   *string            `json:"updated_by"`
+	JobID       int64              `json:"job_id"`
+}
+
 type Agent struct {
 	ID             string  `json:"id"`
 	Name           *string `json:"name"`
@@ -199,6 +210,8 @@ type Job struct {
 	EncryptedVariables       *string            `json:"encrypted_variables"`
 	VariableNames            *string            `json:"variable_names"`
 	VariablesAsArguments     bool               `json:"variables_as_arguments"`
+	TargetAddrs              *string            `json:"target_addrs"`
+	ReplaceAddrs             *string            `json:"replace_addrs"`
 }
 
 type Module struct {

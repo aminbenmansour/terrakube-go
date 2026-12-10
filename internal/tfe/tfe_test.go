@@ -79,6 +79,8 @@ type stubQuerier struct {
 
 	createdSteps []store.Step
 	jobVariables *store.SetJobVariablesParams
+	addresses    []store.CreateAddressParams
+	jobAddresses *store.SetJobAddressesParams
 
 	evaluations         []store.ListPolicyEvaluationsByJobRow
 	evaluationsErr      error
@@ -192,6 +194,16 @@ func (s *stubQuerier) UpdateWorkspaceTagValue(_ context.Context, arg store.Updat
 		}
 	}
 	return store.Workspacetag{}, pgx.ErrNoRows
+}
+
+func (s *stubQuerier) CreateAddress(_ context.Context, arg store.CreateAddressParams) (store.Address, error) {
+	s.addresses = append(s.addresses, arg)
+	return store.Address{ID: arg.ID, Name: arg.Name, Type: arg.Type, JobID: arg.JobID}, nil
+}
+
+func (s *stubQuerier) SetJobAddresses(_ context.Context, arg store.SetJobAddressesParams) (store.Job, error) {
+	s.jobAddresses = &arg
+	return s.job, nil
 }
 
 func (s *stubQuerier) SetJobVariables(_ context.Context, arg store.SetJobVariablesParams) (store.Job, error) {
@@ -1875,5 +1887,42 @@ func TestCreateRunRejectsBadVariables(t *testing.T) {
 		if q.jobVariables != nil {
 			t.Errorf("%s: variables were stored", tc.name)
 		}
+	}
+}
+
+func TestCreateRunStoresTheTargetAndReplaceAddresses(t *testing.T) {
+	q := &stubQuerier{
+		workspace: store.Workspace{ID: "ws-1", Name: "dev", OrganizationID: "org-1"},
+		content: store.Content{
+			ID: "cv-1", WorkspaceID: stringPtr("ws-1"), Status: stringPtr("uploaded"),
+		},
+	}
+	handler, _ := newTestAPIWithQueue(t, q, &stubJobQueue{})
+
+	body := `{"data":{"type":"runs","attributes":{` +
+		`"target-addrs":["aws_s3_bucket.b"],` +
+		`"replace-addrs":["aws_instance.server[\"web\"]"]},` +
+		`"relationships":{"workspace":{"data":{"type":"workspaces","id":"ws-1"}},` +
+		`"configuration-version":{"data":{"type":"configuration-versions","id":"cv-1"}}}}}`
+	req := httptest.NewRequest(http.MethodPost, "/runs", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/vnd.api+json")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201; body = %s", rec.Code, rec.Body.String())
+	}
+	if len(q.addresses) != 2 {
+		t.Fatalf("address rows = %+v, want two", q.addresses)
+	}
+	types := map[string]string{}
+	for _, row := range q.addresses {
+		types[row.Name] = row.Type
+	}
+	if types["aws_s3_bucket.b"] != "TARGET" || types[`aws_instance.server["web"]`] != "REPLACE" {
+		t.Errorf("address types = %v", types)
+	}
+	if q.jobAddresses == nil || *q.jobAddresses.TargetAddrs != `["aws_s3_bucket.b"]` ||
+		*q.jobAddresses.ReplaceAddrs != `["aws_instance.server[\"web\"]"]` {
+		t.Errorf("stored lists = %+v", q.jobAddresses)
 	}
 }
