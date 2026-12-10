@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/aminbenmansour/terrakube-go/internal/jobflow"
 	"github.com/aminbenmansour/terrakube-go/internal/storage"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
@@ -24,7 +25,7 @@ const (
 	logLinePrefix = ""
 )
 
-func (e *Executor) runPlan(ctx context.Context, job store.Job, ws store.Workspace, step store.Step, destroy bool) error {
+func (e *Executor) runPlan(ctx context.Context, job store.Job, ws store.Workspace, step store.Step, flow jobflow.Step, destroy bool) error {
 	jobCtx, stopWatching := e.watchJob(ctx, job.ID)
 	defer stopWatching()
 	jobCtx, stopTimeout := e.jobContext(jobCtx)
@@ -47,12 +48,19 @@ func (e *Executor) runPlan(ctx context.Context, job store.Job, ws store.Workspac
 	if !e.startStep(ctx, job, step) {
 		return errJobCancelled
 	}
+	if err := e.runStepScripts(ctx, jobCtx, job, ws, step, prepared, sink, "beforeInit", flow.Commands); err != nil {
+		return err
+	}
 	sink.WriteString("Executing terraform init\n")
 
 	if err := e.runCommand(jobCtx, prepared.runDir, prepared.env, sink, binary, "init", "-input=false", "-no-color"); err != nil {
+		e.runOnFailureScripts(ctx, jobCtx, job, ws, step, prepared, sink, flow.OnFailure)
 		return e.handleCommandError(ctx, jobCtx, job, step, sink, "terraform init", err)
 	}
 
+	if err := e.runStepScripts(ctx, jobCtx, job, ws, step, prepared, sink, "before", flow.Commands); err != nil {
+		return err
+	}
 	sink.WriteString("Executing terraform plan\n")
 	args := []string{"plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=" + planFileName}
 	if destroy {
@@ -78,10 +86,14 @@ func (e *Executor) runPlan(ctx context.Context, job store.Job, ws store.Workspac
 			// -detailed-exitcode uses 2 to signal a non-empty diff.
 			changes = true
 		} else {
+			e.runOnFailureScripts(ctx, jobCtx, job, ws, step, prepared, sink, flow.OnFailure)
 			return e.handleCommandError(ctx, jobCtx, job, step, sink, "terraform plan", err)
 		}
 	}
 
+	if err := e.runStepScripts(ctx, jobCtx, job, ws, step, prepared, sink, "after", flow.Commands); err != nil {
+		return err
+	}
 	if err := e.savePlan(ctx, job, step, prepared.runDir); err != nil {
 		_ = e.completeStep(ctx, job, step, sink, "failed")
 		return fmt.Errorf("save plan artifact: %w", err)
@@ -112,7 +124,7 @@ func (e *Executor) runPlan(ctx context.Context, job store.Job, ws store.Workspac
 	return e.completeStep(ctx, job, step, sink, "completed")
 }
 
-func (e *Executor) runApply(ctx context.Context, job store.Job, ws store.Workspace, step store.Step, destroy bool) error {
+func (e *Executor) runApply(ctx context.Context, job store.Job, ws store.Workspace, step store.Step, flow jobflow.Step, destroy bool) error {
 	jobCtx, stopWatching := e.watchJob(ctx, job.ID)
 	defer stopWatching()
 	jobCtx, stopTimeout := e.jobContext(jobCtx)
@@ -141,12 +153,19 @@ func (e *Executor) runApply(ctx context.Context, job store.Job, ws store.Workspa
 	if !e.startStep(ctx, job, step) {
 		return errJobCancelled
 	}
+	if err := e.runStepScripts(ctx, jobCtx, job, ws, step, prepared, sink, "beforeInit", flow.Commands); err != nil {
+		return err
+	}
 	sink.WriteString("Executing terraform init\n")
 
 	if err := e.runCommand(jobCtx, prepared.runDir, prepared.env, sink, binary, "init", "-input=false", "-no-color"); err != nil {
+		e.runOnFailureScripts(ctx, jobCtx, job, ws, step, prepared, sink, flow.OnFailure)
 		return e.handleCommandError(ctx, jobCtx, job, step, sink, "terraform init", err)
 	}
 
+	if err := e.runStepScripts(ctx, jobCtx, job, ws, step, prepared, sink, "before", flow.Commands); err != nil {
+		return err
+	}
 	if destroy {
 		sink.WriteString("Executing terraform destroy\n")
 	} else {
@@ -184,9 +203,13 @@ func (e *Executor) runApply(ctx context.Context, job store.Job, ws store.Workspa
 		}
 	}
 	if err := e.runCommand(jobCtx, prepared.runDir, prepared.env, sink, binary, args...); err != nil {
+		e.runOnFailureScripts(ctx, jobCtx, job, ws, step, prepared, sink, flow.OnFailure)
 		return e.handleCommandError(ctx, jobCtx, job, step, sink, "terraform apply", err)
 	}
 
+	if err := e.runStepScripts(ctx, jobCtx, job, ws, step, prepared, sink, "after", flow.Commands); err != nil {
+		return err
+	}
 	return e.finishApply(ctx, job, ws, step, sink)
 }
 

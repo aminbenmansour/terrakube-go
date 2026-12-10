@@ -473,7 +473,7 @@ func (e *Executor) processJob(ctx context.Context, jobID int64) error {
 			}
 			destroy := flowType == jobflow.TypeTerraformPlanDestroy ||
 				(job.Command != nil && strings.EqualFold(*job.Command, "destroy"))
-			if err := e.runPlan(ctx, job, ws, step, destroy); err != nil {
+			if err := e.runPlan(ctx, job, ws, step, flow, destroy); err != nil {
 				if errors.Is(err, errJobCancelled) || ctx.Err() != nil || isTransient(err) {
 					return err
 				}
@@ -519,7 +519,7 @@ func (e *Executor) processJob(ctx context.Context, jobID int64) error {
 			// directly, as upstream does.
 			destroy := flowType == jobflow.TypeTerraformDestroy ||
 				(job.Command != nil && strings.EqualFold(*job.Command, "destroy"))
-			if err := e.runApply(ctx, job, ws, step, destroy); err != nil {
+			if err := e.runApply(ctx, job, ws, step, flow, destroy); err != nil {
 				if errors.Is(err, errJobCancelled) || ctx.Err() != nil || isTransient(err) {
 					return err
 				}
