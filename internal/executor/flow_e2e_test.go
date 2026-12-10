@@ -76,7 +76,7 @@ func TestExecutorRunsTheTemplateFlow(t *testing.T) {
 	}
 	source := "https://example.invalid/remote/tfe/v2/configuration-versions/" + contentID + "/terraformContent.tar.gz"
 
-	script := "#!/bin/sh\ncase \"$1\" in\n  plan) : > tfplan ;;\nesac\nexit 0\n"
+	script := "#!/bin/sh\ncase \"$1\" in\n  plan) echo plan > tfplan ;;\nesac\nexit 0\n"
 	binary := filepath.Join(t.TempDir(), "tofu")
 	if err := os.WriteFile(binary, []byte(script), 0o755); err != nil {
 		t.Fatalf("write fake terraform: %v", err)
@@ -188,6 +188,44 @@ func TestExecutorRunsTheTemplateFlow(t *testing.T) {
 		}
 		if strings.Contains(output, "Executing terraform plan") {
 			t.Errorf("output = %q, the plan must not run after a failed before script", output)
+		}
+	})
+
+	t.Run("requireSavedPlan applies the plan the previous step saved", func(t *testing.T) {
+		job := createJob(encode("flow:\n" +
+			"  - type: terraformPlan\n    step: 100\n" +
+			"  - type: terraformApply\n    step: 200\n    requireSavedPlan: true\n"))
+		if err := e.processJob(ctx, job.ID); err != nil {
+			t.Fatalf("processJob() = %v", err)
+		}
+		final, err := st.GetJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("load job: %v", err)
+		}
+		if final.Status != "completed" {
+			t.Fatalf("status = %q, want completed", final.Status)
+		}
+	})
+
+	t.Run("requireSavedPlan fails an apply without a plan artifact", func(t *testing.T) {
+		job := createJob(encode("flow:\n" +
+			"  - type: terraformApply\n    step: 200\n    requireSavedPlan: true\n"))
+		if err := e.processJob(ctx, job.ID); err == nil || !strings.Contains(err.Error(), "requireSavedPlan") {
+			t.Fatalf("processJob() = %v, want the requireSavedPlan refusal", err)
+		}
+		final, err := st.GetJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("load job: %v", err)
+		}
+		if final.Status != "failed" {
+			t.Fatalf("status = %q, want failed", final.Status)
+		}
+		steps, err := st.ListStepsByJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("list steps: %v", err)
+		}
+		if len(steps) != 1 || deref(steps[0].Status) != "failed" {
+			t.Fatalf("steps = %+v, want one failed apply", steps)
 		}
 	})
 
