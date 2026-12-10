@@ -31,6 +31,32 @@ func TestParseReadsTheFlow(t *testing.T) {
 	}
 }
 
+func TestParseReadsCommands(t *testing.T) {
+	tcl := encode("flow:\n" +
+		"  - type: customScripts\n" +
+		"    step: 100\n" +
+		"    commands:\n" +
+		"      - runtime: bash\n" +
+		"        priority: 200\n" +
+		"        verbose: true\n" +
+		"        script: |\n" +
+		"          echo second\n" +
+		"      - runtime: GROOVY\n" +
+		"        priority: 100\n" +
+		"        script: echo first\n")
+	steps, err := Parse(tcl)
+	if err != nil {
+		t.Fatalf("Parse() = %v", err)
+	}
+	want := []Command{
+		{Runtime: "BASH", Priority: 200, Verbose: true, Script: "echo second\n"},
+		{Runtime: "GROOVY", Priority: 100, Script: "echo first"},
+	}
+	if len(steps) != 1 || !reflect.DeepEqual(steps[0].Commands, want) {
+		t.Errorf("commands = %+v, want %+v", steps[0].Commands, want)
+	}
+}
+
 func TestParseReadsScheduleTemplates(t *testing.T) {
 	tcl := encode("flow:\n" +
 		"  - type: scheduleTemplates\n" +

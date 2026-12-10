@@ -25,7 +25,17 @@ type Step struct {
 	Type      string
 	Name      string
 	Error     string
+	Commands  []Command
 	Templates []ScheduleTemplate
+}
+
+// Command is one script of a customScripts step: the runtime that runs it,
+// the script itself and the order and verbosity upstream gives it.
+type Command struct {
+	Runtime  string
+	Script   string
+	Priority int
+	Verbose  bool
 }
 
 // ScheduleTemplate is one entry of a scheduleTemplates step: a template of the
@@ -75,10 +85,16 @@ func Parse(tcl *string) ([]Step, error) {
 	}
 	var document struct {
 		Flow []struct {
-			Type      string `yaml:"type"`
-			Name      string `yaml:"name"`
-			Step      int    `yaml:"step"`
-			Error     string `yaml:"error"`
+			Type     string `yaml:"type"`
+			Name     string `yaml:"name"`
+			Step     int    `yaml:"step"`
+			Error    string `yaml:"error"`
+			Commands []struct {
+				Runtime  string `yaml:"runtime"`
+				Script   string `yaml:"script"`
+				Priority int    `yaml:"priority"`
+				Verbose  bool   `yaml:"verbose"`
+			} `yaml:"commands"`
 			Templates []struct {
 				Name     string `yaml:"name"`
 				Schedule string `yaml:"schedule"`
@@ -106,6 +122,15 @@ func Parse(tcl *string) ([]Step, error) {
 		if name == "" {
 			name = "Running Step" + strconv.Itoa(flow.Step)
 		}
+		var commands []Command
+		for _, command := range flow.Commands {
+			commands = append(commands, Command{
+				Runtime:  strings.ToUpper(strings.TrimSpace(command.Runtime)),
+				Script:   command.Script,
+				Priority: command.Priority,
+				Verbose:  command.Verbose,
+			})
+		}
 		var templates []ScheduleTemplate
 		for _, template := range flow.Templates {
 			templates = append(templates, ScheduleTemplate{
@@ -118,6 +143,7 @@ func Parse(tcl *string) ([]Step, error) {
 			Type:      strings.TrimSpace(flow.Type),
 			Name:      name,
 			Error:     flow.Error,
+			Commands:  commands,
 			Templates: templates,
 		})
 	}
