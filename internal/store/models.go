@@ -196,6 +196,9 @@ type Job struct {
 	PrCommentError           *string            `json:"pr_comment_error"`
 	CommitStatusDate         pgtype.Timestamptz `json:"commit_status_date"`
 	ResolvedTerraformVersion *string            `json:"resolved_terraform_version"`
+	EncryptedVariables       *string            `json:"encrypted_variables"`
+	VariableNames            *string            `json:"variable_names"`
+	VariablesAsArguments     bool               `json:"variables_as_arguments"`
 }
 
 type Module struct {

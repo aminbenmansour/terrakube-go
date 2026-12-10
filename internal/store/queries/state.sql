@@ -52,6 +52,12 @@ INSERT INTO job (organization_id, workspace_id, command, status, output, via, au
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 RETURNING *;
 
+-- name: SetJobVariables :one
+UPDATE job
+SET encrypted_variables = $2, variable_names = $3, variables_as_arguments = $4
+WHERE id = $1
+RETURNING *;
+
 -- name: GetJobByWorkspaceAndTrigger :one
 SELECT * FROM job
 WHERE workspace_id = $1 AND triggered_by_job_id = $2

@@ -17,6 +17,7 @@ const (
 	columnVCSRefreshToken     = "vcs.refresh_token"
 	columnVCSPrivateKey       = "vcs.private_key"
 	columnNotificationSecret  = "notification_configuration.signing_secret"
+	columnJobVariables        = "job.encrypted_variables"
 )
 
 type encryptedStore struct {
@@ -381,4 +382,33 @@ func (s *encryptedStore) ListNotificationConfigurationsByWorkspace(ctx context.C
 		}
 	}
 	return rows, nil
+}
+
+func (s *encryptedStore) SetJobVariables(ctx context.Context, arg store.SetJobVariablesParams) (store.Job, error) {
+	var err error
+	arg.EncryptedVariables, err = s.encryptPtr(columnJobVariables, arg.EncryptedVariables)
+	if err != nil {
+		return store.Job{}, err
+	}
+	row, err := s.Querier.SetJobVariables(ctx, arg)
+	if err != nil {
+		return store.Job{}, err
+	}
+	row.EncryptedVariables, err = s.decryptPtr(columnJobVariables, row.EncryptedVariables)
+	if err != nil {
+		return store.Job{}, err
+	}
+	return row, nil
+}
+
+func (s *encryptedStore) GetJob(ctx context.Context, id int64) (store.Job, error) {
+	row, err := s.Querier.GetJob(ctx, id)
+	if err != nil {
+		return store.Job{}, err
+	}
+	row.EncryptedVariables, err = s.decryptPtr(columnJobVariables, row.EncryptedVariables)
+	if err != nil {
+		return store.Job{}, err
+	}
+	return row, nil
 }

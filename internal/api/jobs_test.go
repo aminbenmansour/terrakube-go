@@ -354,3 +354,22 @@ func TestJobPatchWithoutStatusChangesNothing(t *testing.T) {
 		t.Errorf("status = %q, want untouched", s.jobs[0].Status)
 	}
 }
+
+func TestJobVariableNames(t *testing.T) {
+	cases := []struct {
+		name   string
+		stored *string
+		want   string
+	}{
+		{"none", nil, ""},
+		{"empty column", strPtr(""), ""},
+		{"list", strPtr(`["region","count"]`), "region,count"},
+		{"broken column", strPtr("region"), ""},
+	}
+	for _, tc := range cases {
+		got := strings.Join(jobVariableNames(tc.stored), ",")
+		if got != tc.want {
+			t.Errorf("%s: names = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

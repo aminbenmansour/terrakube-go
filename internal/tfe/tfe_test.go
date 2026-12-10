@@ -78,6 +78,7 @@ type stubQuerier struct {
 	createdArchive *store.CreateArchiveParams
 
 	createdSteps []store.Step
+	jobVariables *store.SetJobVariablesParams
 
 	evaluations         []store.ListPolicyEvaluationsByJobRow
 	evaluationsErr      error
@@ -191,6 +192,11 @@ func (s *stubQuerier) UpdateWorkspaceTagValue(_ context.Context, arg store.Updat
 		}
 	}
 	return store.Workspacetag{}, pgx.ErrNoRows
+}
+
+func (s *stubQuerier) SetJobVariables(_ context.Context, arg store.SetJobVariablesParams) (store.Job, error) {
+	s.jobVariables = &arg
+	return s.job, nil
 }
 
 func (s *stubQuerier) CreateJob(_ context.Context, arg store.CreateJobParams) (store.Job, error) {
@@ -1795,5 +1801,79 @@ func TestConfigurationUploadRejectsOversizeAndEmpty(t *testing.T) {
 	handler.ServeHTTP(rec, oversize)
 	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("oversize upload status = %d, want 413; body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestCreateRunStoresTheCLIVariables(t *testing.T) {
+	q := &stubQuerier{
+		workspace: store.Workspace{ID: "ws-1", Name: "dev", OrganizationID: "org-1"},
+		content: store.Content{
+			ID: "cv-1", WorkspaceID: stringPtr("ws-1"), Status: stringPtr("uploaded"),
+		},
+	}
+	handler, _ := newTestAPIWithQueue(t, q, &stubJobQueue{})
+
+	body := `{"data":{"type":"runs","attributes":{"variables":[` +
+		`{"key":"region","value":"\"eu-west-1\""},` +
+		`{"key":"count","value":"3"},` +
+		`{"key":"skip","value":"null"}]},` +
+		`"relationships":{"workspace":{"data":{"type":"workspaces","id":"ws-1"}},` +
+		`"configuration-version":{"data":{"type":"configuration-versions","id":"cv-1"}}}}}`
+	req := httptest.NewRequest(http.MethodPost, "/runs", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/vnd.api+json")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201; body = %s", rec.Code, rec.Body.String())
+	}
+	if q.jobVariables == nil {
+		t.Fatal("run variables were not stored")
+	}
+	if *q.jobVariables.EncryptedVariables != `{"count":"3","region":"\"eu-west-1\""}` {
+		t.Errorf("stored variables = %q", *q.jobVariables.EncryptedVariables)
+	}
+	if *q.jobVariables.VariableNames != `["count","region"]` {
+		t.Errorf("stored names = %q", *q.jobVariables.VariableNames)
+	}
+	if !q.jobVariables.VariablesAsArguments {
+		t.Error("CLI run variables must be passed as arguments")
+	}
+}
+
+func TestCreateRunRejectsBadVariables(t *testing.T) {
+	cases := []struct {
+		name      string
+		variables string
+		want      string
+	}{
+		{"duplicate", `[{"key":"a","value":"1"},{"key":"a","value":"2"}]`, "more than once"},
+		{"empty value", `[{"key":"a","value":"  "}]`, "empty value"},
+		{"TF_VAR_ prefix", `[{"key":"TF_VAR_a","value":"1"}]`, "must not start with TF_VAR_"},
+		{"invalid name", `[{"key":"a.b","value":"1"}]`, "valid Terraform variable names"},
+		{"missing value", `[{"key":"a"}]`, "string key and a string value"},
+	}
+	for _, tc := range cases {
+		q := &stubQuerier{
+			workspace: store.Workspace{ID: "ws-1", Name: "dev", OrganizationID: "org-1"},
+			content: store.Content{
+				ID: "cv-1", WorkspaceID: stringPtr("ws-1"), Status: stringPtr("uploaded"),
+			},
+		}
+		handler, _ := newTestAPIWithQueue(t, q, &stubJobQueue{})
+		body := `{"data":{"type":"runs","attributes":{"variables":` + tc.variables + `},` +
+			`"relationships":{"workspace":{"data":{"type":"workspaces","id":"ws-1"}},` +
+			`"configuration-version":{"data":{"type":"configuration-versions","id":"cv-1"}}}}}`
+		req := httptest.NewRequest(http.MethodPost, "/runs", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/vnd.api+json")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: status = %d, want 400; body = %s", tc.name, rec.Code, rec.Body.String())
+		} else if !strings.Contains(rec.Body.String(), tc.want) {
+			t.Errorf("%s: body = %s, want %q", tc.name, rec.Body.String(), tc.want)
+		}
+		if q.jobVariables != nil {
+			t.Errorf("%s: variables were stored", tc.name)
+		}
 	}
 }

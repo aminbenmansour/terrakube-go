@@ -58,6 +58,12 @@ func (e *Executor) runPlan(ctx context.Context, job store.Job, ws store.Workspac
 	if job.Command != nil && strings.EqualFold(*job.Command, "destroy") {
 		args = []string{"plan", "-destroy", "-input=false", "-no-color", "-detailed-exitcode", "-out=" + planFileName}
 	}
+	variableArgs, err := jobVariableArguments(job)
+	if err != nil {
+		_ = e.completeStep(ctx, job, step, sink, "failed")
+		return err
+	}
+	args = append(args, variableArgs...)
 	err = e.runCommand(jobCtx, prepared.runDir, prepared.env, sink, binary, args...)
 	changes := false
 	if err != nil {
@@ -142,6 +148,14 @@ func (e *Executor) runApply(ctx context.Context, job store.Job, ws store.Workspa
 		args = append(args, planFileName)
 	} else {
 		sink.WriteString("Saved plan not available; applying a fresh plan\n")
+		// A saved plan already carries the variables; a fresh plan needs them
+		// again, and Terraform refuses -var when a saved plan is given.
+		variableArgs, err := jobVariableArguments(job)
+		if err != nil {
+			_ = e.completeStep(ctx, job, step, sink, "failed")
+			return err
+		}
+		args = append(args, variableArgs...)
 	}
 	if err := e.runCommand(jobCtx, prepared.runDir, prepared.env, sink, binary, args...); err != nil {
 		return e.handleCommandError(ctx, jobCtx, job, step, sink, "terraform apply", err)

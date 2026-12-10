@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -244,8 +245,8 @@ func jobResource(job store.Job) jsonapi.Resource {
 			"triggeredByJobId":               nil,
 			"updatedBy":                      job.UpdatedBy,
 			"updatedDate":                    timestamp(job.UpdatedDate),
-			"variableNames":                  nil,
-			"variablesAsArguments":           false,
+			"variableNames":                  jobVariableNames(job.VariableNames),
+			"variablesAsArguments":           job.VariablesAsArguments,
 			"via":                            job.Via,
 		},
 		Relationships: map[string]jsonapi.Relationship{
@@ -253,6 +254,19 @@ func jobResource(job store.Job) jsonapi.Resource {
 			"workspace":    jsonapi.Link("workspace", job.WorkspaceID),
 		},
 	}
+}
+
+// jobVariableNames renders the JSON list stored on the job; a run without
+// variables, or one written before the column existed, lists none.
+func jobVariableNames(stored *string) []string {
+	if stored == nil || *stored == "" {
+		return nil
+	}
+	var names []string
+	if err := json.Unmarshal([]byte(*stored), &names); err != nil {
+		return nil
+	}
+	return names
 }
 
 // stepResource is the shape upstream returns inside include=step. Our step rows

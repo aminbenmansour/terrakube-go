@@ -140,6 +140,24 @@ configuration tarball URL to `job.override_source` with
 `job.override_branch = remote-content`, creates the CLI steps `100` (plan), `150`
 (approval) and `200` (apply), publishes the job ID to the Redis Stream
 `terrakube:jobs`, and returns the upstream run shape (`run-<job id>`).
+
+A run may carry the variables the CLI collected from `-var`, `-var-file` and
+`TF_VAR_` inputs as `data.attributes.variables`, a list of
+`{"key","value"}` pairs whose values are HCL literals (#3767). Up to 100 valid
+Terraform names are accepted, `TF_VAR_`-prefixed names and duplicates are
+rejected (`400`), a blank value is rejected and the literal `null` leaves the
+workspace value in place. The values are stored as one encrypted JSON map on
+the job (`job.encrypted_variables`) with the names in `job.variable_names` and
+`job.variables_as_arguments=true`; the job resource lists `variableNames` and
+`variablesAsArguments` without the values. At dispatch they outrank the
+workspace variable of the same name: a CLI run's literals become `-var`
+arguments on plan/destroy (and on a fresh apply, never over a saved plan,
+where Terraform refuses them), other runs replace the `TF_VAR_` entry.
+Divergence: the literal itself is not parsed here; a malformed literal fails
+the run inside Terraform instead of answering `400` at run creation, and the
+TFE layer relies on token scoping rather than upstream's workspace-manage
+check.
+
 `GET /runs/{id}?include=plan,apply` adds the related plan/apply resources under
 `included`, and `run-events` is exposed as an empty to-many relationship.
 
@@ -1788,7 +1806,9 @@ running.
   gets a unique directory that is removed afterwards.
 
 The API also serves upstream's executor-facing endpoints outside `/api/v1`.
-`GET /execution/v1/capabilities` answers `{"jobVariables": true}`.
+`GET /execution/v1/capabilities` answers `{"jobVariables": true}`: a Terraform
+CLI run's variables are stored and applied (see Runs), while the Elide job
+resource's `variables` map is not yet accepted.
 `PUT /version/v1/organization/:org/job/:id` pins the Terraform/OpenTofu
 version an executor resolved from the workspace constraint: the body is
 `{"version":"1.16.5"}`, only an executor-service token may call it (step-runner
