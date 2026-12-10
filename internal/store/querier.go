@@ -333,6 +333,7 @@ type Querier interface {
 	SetGlobalVariableSecret(ctx context.Context, arg SetGlobalVariableSecretParams) error
 	SetJobOverrideSource(ctx context.Context, arg SetJobOverrideSourceParams) (Job, error)
 	SetJobPRDetails(ctx context.Context, arg SetJobPRDetailsParams) (Job, error)
+	SetJobVariables(ctx context.Context, arg SetJobVariablesParams) (Job, error)
 	SetNotificationSecret(ctx context.Context, arg SetNotificationSecretParams) error
 	SetPolicyEvaluationStatus(ctx context.Context, arg SetPolicyEvaluationStatusParams) (PolicyEvaluation, error)
 	SetSSHKeySecret(ctx context.Context, arg SetSSHKeySecretParams) error
