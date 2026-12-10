@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/aminbenmansour/terrakube-go/internal/httpapi"
+	"github.com/aminbenmansour/terrakube-go/internal/jobflow"
 	"github.com/aminbenmansour/terrakube-go/internal/jsonapi"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 	vcsprovider "github.com/aminbenmansour/terrakube-go/internal/vcs"
@@ -478,25 +479,9 @@ func (r *Receiver) startRun(ctx context.Context, workspace store.Workspace, prov
 			return err
 		}
 	}
-	for _, step := range []struct {
-		number int32
-		name   string
-	}{
-		{100, "Terraform Plan"},
-		{150, "Approve Plan"},
-		{200, "Terraform Apply"},
-	} {
-		if _, err := r.deps.Store.CreateStep(ctx, store.CreateStepParams{
-			ID:         uuid.NewString(),
-			JobID:      job.ID,
-			StepNumber: step.number,
-			Name:       stringPtr(step.name),
-			Status:     stringPtr("pending"),
-			LogStatus:  stringPtr("pending"),
-		}); err != nil {
-			_, _ = r.deps.Store.UpdateJobStatus(ctx, store.UpdateJobStatusParams{ID: job.ID, Status: "failed"})
-			return err
-		}
+	if err := jobflow.CreateSteps(ctx, r.deps.Store, job.ID, jobflow.Seed(job.Tcl)); err != nil {
+		_, _ = r.deps.Store.UpdateJobStatus(ctx, store.UpdateJobStatusParams{ID: job.ID, Status: "failed"})
+		return err
 	}
 	_ = r.deps.Store.SetWorkspaceLastJob(ctx, store.SetWorkspaceLastJobParams{
 		ID: workspace.ID, LastJobStatus: "pending",

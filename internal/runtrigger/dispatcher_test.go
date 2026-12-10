@@ -2,6 +2,7 @@ package runtrigger
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"io"
 	"log/slog"
@@ -231,6 +232,14 @@ func seedCompletedJob(st *fakeStore) store.Job {
 	return job
 }
 
+func defaultFlowTCL() *string {
+	encoded := base64.StdEncoding.EncodeToString([]byte("flow:\n" +
+		"  - type: terraformPlan\n    step: 100\n" +
+		"  - type: approval\n    step: 150\n" +
+		"  - type: terraformApply\n    step: 200\n"))
+	return &encoded
+}
+
 func addDestination(st *fakeStore, workspaceID, templateID string) store.WorkspaceRunTrigger {
 	st.workspaces[workspaceID] = store.Workspace{
 		ID: workspaceID, OrganizationID: "org", IacType: "terraform",
@@ -238,7 +247,7 @@ func addDestination(st *fakeStore, workspaceID, templateID string) store.Workspa
 	var template *string
 	if templateID != "" {
 		st.templates[templateID] = store.Template{
-			ID: templateID, OrganizationID: "org", Tcl: strptr("flow"),
+			ID: templateID, OrganizationID: "org", Tcl: defaultFlowTCL(),
 		}
 		template = &templateID
 	}

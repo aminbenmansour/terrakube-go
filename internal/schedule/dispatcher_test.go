@@ -2,6 +2,7 @@ package schedule
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"io"
 	"log/slog"
@@ -48,7 +49,7 @@ func (f *fakeStore) GetTemplate(_ context.Context, id string) (store.Template, e
 func (f *fakeStore) CreateJob(_ context.Context, arg store.CreateJobParams) (store.Job, error) {
 	f.jobs = append(f.jobs, arg)
 	f.nextID++
-	return store.Job{ID: f.nextID, OrganizationID: arg.OrganizationID, WorkspaceID: arg.WorkspaceID, Status: arg.Status}, nil
+	return store.Job{ID: f.nextID, OrganizationID: arg.OrganizationID, WorkspaceID: arg.WorkspaceID, Status: arg.Status, Tcl: arg.Tcl}, nil
 }
 
 func (f *fakeStore) CreateStep(_ context.Context, arg store.CreateStepParams) (store.Step, error) {
@@ -188,6 +189,42 @@ func TestTickUsesTheTemplateOfTheWorkspaceOrganization(t *testing.T) {
 	if len(fs.jobs) != 0 {
 		t.Fatalf("jobs = %d, want none for a foreign template", len(fs.jobs))
 	}
+}
+
+func TestTickSeedsTheTemplateFlow(t *testing.T) {
+	expression := "0 * * * * ?"
+	start := time.Date(2026, 11, 26, 9, 59, 50, 0, time.UTC)
+	template := "template-plan"
+	encode := func(flow string) *string {
+		tcl := base64.StdEncoding.EncodeToString([]byte(flow))
+		return &tcl
+	}
+
+	d, fs, _ := newDispatcherFixture(expression)
+	fs.schedules[0].TemplateReference = &template
+	fs.templates = []store.Template{{ID: template, OrganizationID: "org-1",
+		Tcl: encode("flow:\n  - type: terraformPlan\n    name: Plan Only\n    step: 100\n")}}
+	tickAt(d, start)
+	tickAt(d, start.Add(10*time.Second))
+	if len(fs.steps) != 1 || fs.steps[0].StepNumber != 100 || derefName(fs.steps[0].Name) != "Plan Only" {
+		t.Fatalf("steps = %+v, want the flow's single plan", fs.steps)
+	}
+
+	d, fs, _ = newDispatcherFixture(expression)
+	fs.schedules[0].TemplateReference = &template
+	fs.templates = []store.Template{{ID: template, OrganizationID: "org-1", Tcl: encode("flow: [")}}
+	tickAt(d, start)
+	tickAt(d, start.Add(10*time.Second))
+	if len(fs.steps) != 1 || fs.steps[0].StepNumber != 100 || derefName(fs.steps[0].Name) != "Template Yaml Error, check API logs" {
+		t.Fatalf("steps = %+v, want one template error step", fs.steps)
+	}
+}
+
+func derefName(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
 }
 
 func TestTickMarksAJobFailedWhenItCannotBeQueued(t *testing.T) {

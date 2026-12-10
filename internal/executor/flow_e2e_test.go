@@ -1,0 +1,150 @@
+package executor
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/aminbenmansour/terrakube-go/internal/config"
+	"github.com/aminbenmansour/terrakube-go/internal/db"
+	"github.com/aminbenmansour/terrakube-go/internal/jobflow"
+	"github.com/aminbenmansour/terrakube-go/internal/storage"
+	"github.com/aminbenmansour/terrakube-go/internal/store"
+	"github.com/aminbenmansour/terrakube-go/internal/tfstate"
+	"github.com/aminbenmansour/terrakube-go/migrations"
+)
+
+// TestExecutorRunsTheTemplateFlow proves the executor follows a job's TCL flow
+// instead of assuming plan, approval and apply: a plan-only template finishes
+// with the plan, and an unreadable one fails before running anything.
+func TestExecutorRunsTheTemplateFlow(t *testing.T) {
+	databaseURL := os.Getenv("TERRAKUBE_TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("set TERRAKUBE_TEST_DATABASE_URL to run the executor template flow test")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+
+	pool, err := db.NewPool(ctx, databaseURL)
+	if err != nil {
+		t.Fatalf("connect database: %v", err)
+	}
+	defer pool.Close()
+	if err := db.Migrate(ctx, pool, migrations.Files, "."); err != nil {
+		t.Fatalf("migrate database: %v", err)
+	}
+	st := store.New(pool)
+
+	backend, err := storage.New(ctx, config.Storage{Type: config.StorageTypeLocal, LocalPath: t.TempDir()})
+	if err != nil {
+		t.Fatalf("open storage: %v", err)
+	}
+	layout := tfstate.NewLayout("local")
+
+	orgID := uuid.NewString()
+	if _, err := st.CreateOrganization(ctx, store.CreateOrganizationParams{
+		ID: orgID, Name: "flow-e2e-" + orgID[:8], ExecutionMode: "remote",
+	}); err != nil {
+		t.Fatalf("create organization: %v", err)
+	}
+	projectID := uuid.NewString()
+	if _, err := st.CreateProject(ctx, store.CreateProjectParams{
+		ID: projectID, Name: "flow-e2e", OrganizationID: orgID,
+	}); err != nil {
+		t.Fatalf("create project: %v", err)
+	}
+	wsID := uuid.NewString()
+	if _, err := st.CreateWorkspace(ctx, store.CreateWorkspaceParams{
+		ID: wsID, Name: "flow-e2e", OrganizationID: orgID,
+		ProjectID: &projectID, IacType: "opentofu",
+	}); err != nil {
+		t.Fatalf("create workspace: %v", err)
+	}
+
+	contentID := uuid.NewString()
+	archive := tarGz(t, map[string]string{"main.tf": `resource "terraform_data" "example" {}`})
+	if err := backend.Put(ctx, layout.Content(contentID), bytes.NewReader(archive), int64(len(archive)), "application/gzip"); err != nil {
+		t.Fatalf("store configuration: %v", err)
+	}
+	source := "https://example.invalid/remote/tfe/v2/configuration-versions/" + contentID + "/terraformContent.tar.gz"
+
+	script := "#!/bin/sh\ncase \"$1\" in\n  plan) : > tfplan ;;\nesac\nexit 0\n"
+	binary := filepath.Join(t.TempDir(), "tofu")
+	if err := os.WriteFile(binary, []byte(script), 0o755); err != nil {
+		t.Fatalf("write fake terraform: %v", err)
+	}
+
+	e := New(Deps{
+		Store: st, Storage: backend, Layout: layout, Logger: testLogger(),
+		PublicURL: "https://example.invalid", Binary: binary, WorkDir: t.TempDir(),
+	})
+
+	encode := func(flow string) *string {
+		tcl := base64.StdEncoding.EncodeToString([]byte(flow))
+		return &tcl
+	}
+	createJob := func(tcl *string) store.Job {
+		t.Helper()
+		job, err := st.CreateJob(ctx, store.CreateJobParams{
+			OrganizationID: orgID, WorkspaceID: wsID, Status: "pending",
+			Via: "SCHEDULE", Refresh: true, Tcl: tcl,
+		})
+		if err != nil {
+			t.Fatalf("create job: %v", err)
+		}
+		if _, err := st.SetJobOverrideSource(ctx, store.SetJobOverrideSourceParams{
+			ID: job.ID, OverrideSource: &source, OverrideBranch: stringPointer("remote-content"),
+		}); err != nil {
+			t.Fatalf("set configuration source: %v", err)
+		}
+		if err := jobflow.CreateSteps(ctx, st, job.ID, jobflow.Seed(tcl)); err != nil {
+			t.Fatalf("seed steps: %v", err)
+		}
+		return job
+	}
+
+	t.Run("plan only", func(t *testing.T) {
+		job := createJob(encode("flow:\n  - type: terraformPlan\n    name: Plan Only\n    step: 100\n"))
+		if err := e.processJob(ctx, job.ID); err != nil {
+			t.Fatalf("processJob() = %v", err)
+		}
+		final, err := st.GetJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("load job: %v", err)
+		}
+		if final.Status != "completed" {
+			t.Fatalf("status = %q, want completed (a plan-only flow has no approval to wait for)", final.Status)
+		}
+		steps, err := st.ListStepsByJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("list steps: %v", err)
+		}
+		if len(steps) != 1 || steps[0].StepNumber != 100 || deref(steps[0].Status) != "completed" {
+			t.Fatalf("steps = %+v, want one completed plan", steps)
+		}
+	})
+
+	t.Run("unreadable template", func(t *testing.T) {
+		job := createJob(stringPointer("not base64"))
+		// A failed run reports its cause to the consumer, which logs it; the
+		// job row is the record that matters.
+		if err := e.processJob(ctx, job.ID); err == nil || !strings.Contains(err.Error(), "not base64 TCL") {
+			t.Fatalf("processJob() = %v, want the template error", err)
+		}
+		final, err := st.GetJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("load job: %v", err)
+		}
+		if final.Status != "failed" {
+			t.Fatalf("status = %q, want failed", final.Status)
+		}
+	})
+}

@@ -188,7 +188,7 @@ func TestRunPlanStopsWhenJobIsCancelled(t *testing.T) {
 	e.cancelPollInterval = 5 * time.Millisecond
 
 	start := time.Now()
-	err := e.runPlan(ctx, st.job, st.workspace, store.Step{ID: "step-1", JobID: 9, StepNumber: 100, Status: ptr("pending")})
+	err := e.runPlan(ctx, st.job, st.workspace, store.Step{ID: "step-1", JobID: 9, StepNumber: 100, Status: ptr("pending")}, false)
 	elapsed := time.Since(start)
 
 	if !errors.Is(err, errJobCancelled) {

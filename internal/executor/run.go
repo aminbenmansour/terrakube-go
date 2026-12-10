@@ -24,7 +24,7 @@ const (
 	logLinePrefix = ""
 )
 
-func (e *Executor) runPlan(ctx context.Context, job store.Job, ws store.Workspace, step store.Step) error {
+func (e *Executor) runPlan(ctx context.Context, job store.Job, ws store.Workspace, step store.Step, destroy bool) error {
 	jobCtx, stopWatching := e.watchJob(ctx, job.ID)
 	defer stopWatching()
 	jobCtx, stopTimeout := e.jobContext(jobCtx)
@@ -55,7 +55,7 @@ func (e *Executor) runPlan(ctx context.Context, job store.Job, ws store.Workspac
 
 	sink.WriteString("Executing terraform plan\n")
 	args := []string{"plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=" + planFileName}
-	if job.Command != nil && strings.EqualFold(*job.Command, "destroy") {
+	if destroy {
 		args = []string{"plan", "-destroy", "-input=false", "-no-color", "-detailed-exitcode", "-out=" + planFileName}
 	}
 	variableArgs, err := jobVariableArguments(job)
@@ -112,7 +112,7 @@ func (e *Executor) runPlan(ctx context.Context, job store.Job, ws store.Workspac
 	return e.completeStep(ctx, job, step, sink, "completed")
 }
 
-func (e *Executor) runApply(ctx context.Context, job store.Job, ws store.Workspace, step store.Step) error {
+func (e *Executor) runApply(ctx context.Context, job store.Job, ws store.Workspace, step store.Step, destroy bool) error {
 	jobCtx, stopWatching := e.watchJob(ctx, job.ID)
 	defer stopWatching()
 	jobCtx, stopTimeout := e.jobContext(jobCtx)
@@ -141,7 +141,11 @@ func (e *Executor) runApply(ctx context.Context, job store.Job, ws store.Workspa
 		return e.handleCommandError(ctx, jobCtx, job, step, sink, "terraform init", err)
 	}
 
-	sink.WriteString("Executing terraform apply\n")
+	if destroy {
+		sink.WriteString("Executing terraform destroy\n")
+	} else {
+		sink.WriteString("Executing terraform apply\n")
+	}
 	hasPlan := false
 	if planStep, err := e.deps.Store.GetStepByJobAndNumber(ctx, store.GetStepByJobAndNumberParams{
 		JobID:      job.ID,
@@ -169,6 +173,9 @@ func (e *Executor) runApply(ctx context.Context, job store.Job, ws store.Workspa
 			return fmt.Errorf("load run addresses: %w", err)
 		}
 		args = append(args, addressArgs...)
+		if destroy {
+			args = append(args, "-destroy")
+		}
 	}
 	if err := e.runCommand(jobCtx, prepared.runDir, prepared.env, sink, binary, args...); err != nil {
 		return e.handleCommandError(ctx, jobCtx, job, step, sink, "terraform apply", err)

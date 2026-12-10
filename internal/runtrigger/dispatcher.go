@@ -16,10 +16,10 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/aminbenmansour/terrakube-go/internal/jobflow"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
 
@@ -354,27 +354,11 @@ func (d *Dispatcher) enqueue(ctx context.Context, trigger store.WorkspaceRunTrig
 		return fmt.Errorf("create triggered run: %w", err)
 	}
 
-	for _, step := range []struct {
-		number int32
-		name   string
-	}{
-		{planStepNumber, "Terraform Plan"},
-		{approvalStepNumber, "Approve Plan"},
-		{applyStepNumber, "Terraform Apply"},
-	} {
-		if _, err := d.Store.CreateStep(ctx, store.CreateStepParams{
-			ID:         uuid.NewString(),
-			JobID:      created.ID,
-			StepNumber: step.number,
-			Name:       strptr(step.name),
-			Status:     strptr("pending"),
-			LogStatus:  strptr("pending"),
-		}); err != nil {
-			// The executor would treat a partial flow as complete, so remove the
-			// row and let the event retry instead.
-			_ = d.Store.DeleteJob(ctx, created.ID)
-			return fmt.Errorf("create triggered run step: %w", err)
-		}
+	if err := jobflow.CreateSteps(ctx, d.Store, created.ID, jobflow.Seed(created.Tcl)); err != nil {
+		// The executor would treat a partial flow as complete, so remove the
+		// row and let the event retry instead.
+		_ = d.Store.DeleteJob(ctx, created.ID)
+		return fmt.Errorf("create triggered run step: %w", err)
 	}
 
 	_ = d.Store.SetWorkspaceLastJob(ctx, store.SetWorkspaceLastJobParams{

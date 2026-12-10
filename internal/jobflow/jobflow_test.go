@@ -1,0 +1,79 @@
+package jobflow
+
+import (
+	"encoding/base64"
+	"reflect"
+	"testing"
+)
+
+func encode(yaml string) *string {
+	encoded := base64.StdEncoding.EncodeToString([]byte(yaml))
+	return &encoded
+}
+
+func TestParseReadsTheFlow(t *testing.T) {
+	tcl := encode("flow:\n" +
+		"  - type: terraformPlan\n" +
+		"    step: 100\n" +
+		"    name: Terraform Plan\n" +
+		"  - type: terraformApply\n" +
+		"    step: 200\n")
+	steps, err := Parse(tcl)
+	if err != nil {
+		t.Fatalf("Parse() = %v", err)
+	}
+	want := []Step{
+		{Number: 100, Type: "terraformPlan", Name: "Terraform Plan"},
+		{Number: 200, Type: "terraformApply", Name: "Running Step200"},
+	}
+	if !reflect.DeepEqual(steps, want) {
+		t.Errorf("steps = %+v, want %+v", steps, want)
+	}
+}
+
+func TestParseRejectsUnreadableTemplates(t *testing.T) {
+	plain := "flow:\n  - type: terraformPlan\n    step: 100\n"
+	cases := []struct {
+		name string
+		tcl  *string
+	}{
+		{"not base64", &plain},
+		{"not yaml", encode("\x00\x01")},
+		{"no flow", encode("version: 1\n")},
+		{"no step", encode("flow:\n  - type: terraformPlan\n")},
+		{"duplicate step", encode("flow:\n  - type: terraformPlan\n    step: 100\n  - type: approval\n    step: 100\n")},
+	}
+	for _, tc := range cases {
+		if _, err := Parse(tc.tcl); err == nil {
+			t.Errorf("%s: Parse() accepted the template", tc.name)
+		}
+	}
+}
+
+func TestSeed(t *testing.T) {
+	if steps := Seed(nil); !reflect.DeepEqual(steps, DefaultSteps()) {
+		t.Errorf("Seed(nil) = %+v, want the default flow", steps)
+	}
+	broken := "not base64"
+	steps := Seed(&broken)
+	if len(steps) != 1 || steps[0].Type != TypeYamlError || steps[0].Number != 100 {
+		t.Errorf("Seed(broken) = %+v, want a yamlError step", steps)
+	}
+	if steps[0].Error == "" {
+		t.Error("the yamlError step carries no message")
+	}
+}
+
+func TestTypeForStep(t *testing.T) {
+	tcl := encode("flow:\n  - type: terraformPlanDestroy\n    step: 100\n")
+	step, found, err := TypeForStep(tcl, 100)
+	if err != nil || !found || step.Type != TypeTerraformPlanDestroy {
+		t.Errorf("TypeForStep() = %+v, %v, %v", step, found, err)
+	}
+	if _, found, err := TypeForStep(tcl, 150); err != nil || found {
+		t.Errorf("TypeForStep(150) = found %v, %v; want absent", found, err)
+	}
+	if _, found, err := TypeForStep(nil, 100); err != nil || found {
+		t.Errorf("TypeForStep(no TCL) = found %v, %v; want absent", found, err)
+	}
+}
