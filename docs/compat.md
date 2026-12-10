@@ -1790,10 +1790,13 @@ running.
   applied by a `terraformApply` step; `terraformDestroy` runs
   `apply -destroy`. `is-destroy` runs `plan -destroy`. An `approval` step moves
   the job to `waitingApproval`; `auto-apply` jobs approve themselves and
-  continue, and a policy violation still waits for a person. A flow whose
-  `customScripts`, `disableWorkspace`, `policyEvaluation` or
-  `scheduleTemplates` type is reached fails the step with a clear message:
-  those executors are not implemented yet.
+  continue, and a policy violation still waits for a person. A
+  `policyEvaluation` step completes: Go evaluates a workspace's policies
+  inside the plan step, which stores the job's evaluations and gates its
+  approval, so upstream's separate OPA step has nothing to add. A flow whose
+  `customScripts`, `disableWorkspace` or `scheduleTemplates` type is reached
+  fails the step with a clear message: those executors are not implemented
+  yet.
 - **Logs**: each command line is published to the Redis stream named after the
   job with `stepId`/`output` fields. The stream is capped at 200,000 records and
   deleted when the job finishes, so Redis does not accumulate one stream per
