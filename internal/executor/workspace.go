@@ -387,6 +387,11 @@ func (e *Executor) environment(ctx context.Context, job store.Job, ws store.Work
 		}
 	}
 
+	env, err = applyJobVariables(job, env)
+	if err != nil {
+		return nil, nil, fmt.Errorf("load job variables: %w", err)
+	}
+
 	// The HTTP backend override knows only `address`, so -backend-config
 	// arguments written for the workspace's own backend type are rejected by
 	// terraform init. Name what was dropped, never the values (#3858).
