@@ -20,8 +20,10 @@ The executor image differs from the others: it is Alpine-based and includes
 runs them. The API, registry and migrate images are distroless and contain only
 their binary.
 
-Set every repository and tag in your values file. Nothing is published to a
-registry by this repository, so the defaults are placeholders.
+Set every repository and tag in your values file. Tagged releases (`v*`) publish
+`ghcr.io/aminbenmansour/terrakube-{api,executor,registry,migrate}:<tag>` and
+`:latest`, and the chart's `appVersion` matches the release tag. Override the
+tag to pin a different build or to use your own registry.
 
 ## Secret
 

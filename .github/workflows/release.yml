@@ -1,15 +1,76 @@
 name: release
 
+# Tag-triggered image publishing: the images exist before the release page, so
+# `helm install` with appVersion 0.5.0 has something to pull.
 on:
+  push:
+    tags: ["v*"]
   release:
     types: [published]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  sbom:
+  publish:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - service: api
+            dockerfile: deploy/docker/Dockerfile
+          - service: executor
+            dockerfile: deploy/docker/executor.Dockerfile
+          - service: registry
+            dockerfile: deploy/docker/Dockerfile
+          - service: migrate
+            dockerfile: deploy/docker/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/terrakube-${{ matrix.service }}
+          tags: |
+            type=ref,event=tag
+            type=raw,value=latest
+
+      - id: args
+        run: echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            SERVICE=${{ matrix.service }}
+            VERSION=${{ github.ref_name }}
+            COMMIT=${{ github.sha }}
+            DATE=${{ steps.args.outputs.date }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  sbom:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
