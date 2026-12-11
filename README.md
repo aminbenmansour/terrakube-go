@@ -8,10 +8,11 @@ Terraform/OpenTofu CLI (`cloud` block and remote backend), the Terrakube
 Terraform provider and the API clients should keep working while the backend is
 replaced.
 
-> Status: M4 executor hardening released as `v0.4.0`. The TFE v2 CLI workflow,
-> the state backend and the executor (queue reliability, VCS clone, isolation,
-> durable logs and artifacts) are implemented. Upstream UI compatibility (M5)
-> is next.
+> Status: `v0.5.0` covers the upstream React UI (GraphQL and subscriptions) and
+> the M6 parity set: RBAC, teams, templates, VCS providers, policies, the
+> registry, notifications and backups. The TFE v2 CLI workflow, the state backend
+> and the executor are implemented. Remaining known gaps are the template-flow
+> edges listed in the roadmap.
 
 ## Requirements
 
@@ -218,8 +219,12 @@ sealed with a key you removed cannot be recovered.
 | M2 | State backend `/tfstate/v1` (executor HTTP backend) | done — [v0.2.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v0.2.0) |
 | M3 | TFE v2 remote CLI workflow (`terraform init/plan/apply`) | done — [v0.3.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v0.3.0) |
 | M4 | Executor hardening: queue reliability, VCS clone, isolation, durable logs and artifacts | done — [v0.4.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v0.4.0) |
-| M5 | Upstream UI compatibility, GraphQL + subscriptions | planned |
-| M6 | RBAC, templates, VCS, policies, registry, parity | planned |
+| M5 | Upstream UI compatibility, GraphQL + subscriptions | done — [v0.5.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v0.5.0) |
+| M6 | RBAC, templates, VCS, policies, registry, parity | done — [v0.5.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v0.5.0) |
+
+Open template-flow gaps, tracked as issues: Groovy `customScripts` (#311),
+approval-step `commands`/`onReject` (#315), step `artifacts` (#318) and
+`importCommands` (#322).
 
 ## Developing
 
