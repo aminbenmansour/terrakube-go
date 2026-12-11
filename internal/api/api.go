@@ -148,7 +148,7 @@ func New(deps Deps) http.Handler {
 		r.Get("/job", a.listJobs)
 		r.Route("/job/{jobID}", func(r chi.Router) {
 			r.Get("/", a.getJob)
-			r.With(a.requireWrite(canManageJob)).Patch("/", a.updateJob)
+			r.With(a.requireWrite(canApproveJob)).Patch("/", a.updateJob)
 		})
 
 		// Tags: Settings > Tags and the workspace tag editor.
