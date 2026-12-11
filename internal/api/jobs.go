@@ -317,9 +317,21 @@ func (a *API) updateJob(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// The same call the TFE discard action makes, so jobstatus.Wrap publishes the
+	// An approval records who approved the run, so the executor knows the
+	// approval step is done and runs its commands; every other status is the
+	// same call the TFE discard action makes, so jobstatus.Wrap publishes the
 	// change to the GraphQL subscriptions.
-	if _, err := a.deps.Store.UpdateJobStatus(r.Context(), store.UpdateJobStatusParams{ID: job.ID, Status: status}); err != nil {
+	if status == "approved" {
+		if _, err := a.deps.Store.ApproveJob(r.Context(), store.ApproveJobParams{
+			ID:         job.ID,
+			ApprovedBy: callerEmail(r),
+		}); err != nil {
+			if !a.writeStoreError(w, "approve job", err) {
+				a.internalError(w, "approve job", err)
+			}
+			return
+		}
+	} else if _, err := a.deps.Store.UpdateJobStatus(r.Context(), store.UpdateJobStatusParams{ID: job.ID, Status: status}); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			// A cancel committed between the load above and this update; the
 			// conditional update refused to overwrite it.
@@ -342,6 +354,17 @@ func (a *API) updateJob(w http.ResponseWriter, r *http.Request) {
 		ID:            job.WorkspaceID,
 		LastJobStatus: status,
 	})
+	// A decision wakes the run: an approval runs the step's commands and
+	// continues the flow, a rejection runs its onReject scripts. Nothing else
+	// would hand the waiting run back to the executor.
+	// shortcut: a failed publish leaves the run waiting until it is requeued,
+	// requeue from a reconciler when one exists.
+	if (status == "approved" || status == "rejected") && a.deps.Queue != nil {
+		if _, err := a.deps.Queue.EnqueueJob(r.Context(), job.ID); err != nil {
+			a.deps.Logger.Warn("could not wake the run after an approval decision",
+				"job_id", job.ID, "status", status, "error", err)
+		}
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

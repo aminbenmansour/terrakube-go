@@ -3,12 +3,16 @@ package api
 import (
 	"context"
 	"encoding/base64"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
@@ -74,6 +78,21 @@ func (s *jobStub) UpdateJobStatus(_ context.Context, arg store.UpdateJobStatusPa
 	return store.Job{}, pgx.ErrNoRows
 }
 
+// ApproveJob mirrors the generated statement: the run records who approved it
+// and returns to the queue as pending so the executor runs the next step.
+func (s *jobStub) ApproveJob(_ context.Context, arg store.ApproveJobParams) (store.Job, error) {
+	for i, job := range s.jobs {
+		if job.ID != arg.ID {
+			continue
+		}
+		s.jobs[i].Status = "pending"
+		s.jobs[i].ApprovedBy = arg.ApprovedBy
+		s.jobs[i].ApprovedAt = pgtype.Timestamptz{Time: time.Now(), Valid: true}
+		return s.jobs[i], nil
+	}
+	return store.Job{}, pgx.ErrNoRows
+}
+
 func (s *jobStub) CancelOpenSteps(_ context.Context, jobID int64) error {
 	s.cancelledSteps = append(s.cancelledSteps, jobID)
 	for i := range s.steps {
@@ -127,12 +146,17 @@ func newJobStub() *jobStub {
 
 func serveJob(t *testing.T, s *jobStub, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
+	return serveJobWithQueue(t, s, nil, method, path, body)
+}
+
+func serveJobWithQueue(t *testing.T, s *jobStub, queue JobQueue, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	if body != "" {
 		req.Header.Set("Content-Type", "application/vnd.api+json")
 	}
 	rec := httptest.NewRecorder()
-	newTestAPI(t, s).ServeHTTP(rec, req)
+	New(Deps{Store: s, Queue: queue, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}).ServeHTTP(rec, req)
 	return rec
 }
 
@@ -317,8 +341,28 @@ func TestJobApprovalRequiresWaitingApproval(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("waitingApproval approve: status = %d, want 204; body = %s", rec.Code, rec.Body.String())
 	}
-	if s.jobs[0].Status != "approved" {
-		t.Errorf("job status = %q, want approved", s.jobs[0].Status)
+	if !s.jobs[0].ApprovedAt.Valid {
+		t.Errorf("job approved_at is not set")
+	}
+}
+
+// A decision has to wake the run: the executor is the only place an approval
+// step's commands or onReject scripts can run, and it is not polling the API.
+func TestApprovalDecisionWakesTheRun(t *testing.T) {
+	for _, decision := range []string{"approved", "rejected"} {
+		t.Run(decision, func(t *testing.T) {
+			s := newJobStub()
+			s.jobs[0].Status = "waitingApproval"
+			queue := &stubJobQueue{}
+			body := `{"data":{"type":"job","id":"7","attributes":{"status":"` + decision + `"}}}`
+			rec := serveJobWithQueue(t, s, queue, http.MethodPatch, "/organization/"+jobOrg+"/job/7", body)
+			if rec.Code != http.StatusNoContent {
+				t.Fatalf("status = %d, want 204; body = %s", rec.Code, rec.Body.String())
+			}
+			if len(queue.enqueued) != 1 || queue.enqueued[0] != jobID {
+				t.Errorf("enqueued = %v, want [%d]", queue.enqueued, jobID)
+			}
+		})
 	}
 }
 
