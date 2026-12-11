@@ -144,6 +144,14 @@ WITH updated AS (
 )
 SELECT * FROM job WHERE job.id = $1 AND EXISTS (SELECT 1 FROM updated);
 
+-- name: SetJobApprovalTeam :exec
+-- The team an approval step names is recorded when the run parks there, so the
+-- run page and the approval check can restrict the decision to its members.
+UPDATE job
+SET approval_team = $2,
+    updated_date = now()
+WHERE id = $1;
+
 -- name: CancelOpenSteps :exec
 -- A cancelled run leaves no step pending or running, matching upstream's
 -- deleteJobContext, so the run page does not show work that will never happen.
