@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/aminbenmansour/terrakube-go/internal/storage"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
 
@@ -28,6 +29,7 @@ type jobStub struct {
 	evaluations    []store.ListPolicyEvaluationsByJobRow
 	lastJob        string
 	cancelledSteps []int64
+	clearedJobs    []int64
 	err            error
 }
 
@@ -105,6 +107,11 @@ func (s *jobStub) CancelOpenSteps(_ context.Context, jobID int64) error {
 
 func (s *jobStub) SetWorkspaceLastJob(_ context.Context, arg store.SetWorkspaceLastJobParams) error {
 	s.lastJob = arg.LastJobStatus
+	return nil
+}
+
+func (s *jobStub) ClearJobPlanArtifacts(_ context.Context, id int64) error {
+	s.clearedJobs = append(s.clearedJobs, id)
 	return nil
 }
 
@@ -343,6 +350,39 @@ func TestJobApprovalRequiresWaitingApproval(t *testing.T) {
 	}
 	if !s.jobs[0].ApprovedAt.Valid {
 		t.Errorf("job approved_at is not set")
+	}
+}
+
+// A run that ends without an apply must not leave its plan artifacts bundle in
+// storage, and must not keep pointing at it.
+func TestTerminalStatusCleansUpPlanArtifacts(t *testing.T) {
+	backend, err := storage.NewLocal(t.TempDir())
+	if err != nil {
+		t.Fatalf("local backend: %v", err)
+	}
+	ctx := context.Background()
+	key := "plan-artifacts/org/ws/7/step-1/plan-artifacts.tar.gz"
+	if err := backend.Put(ctx, key, strings.NewReader("bundle"), 6, "application/gzip"); err != nil {
+		t.Fatalf("put bundle: %v", err)
+	}
+
+	s := newJobStub()
+	s.jobs[0].TerraformPlanArtifacts = &key
+	req := httptest.NewRequest(http.MethodPatch, "/organization/"+jobOrg+"/job/7",
+		strings.NewReader(`{"data":{"type":"job","id":"7","attributes":{"status":"cancelled"}}}`))
+	req.Header.Set("Content-Type", "application/vnd.api+json")
+	rec := httptest.NewRecorder()
+	New(Deps{
+		Store: s, Storage: backend, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}).ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204; body = %s", rec.Code, rec.Body.String())
+	}
+	if _, err := backend.Stat(ctx, key); err == nil {
+		t.Errorf("bundle still exists after a terminal status")
+	}
+	if len(s.clearedJobs) != 1 || s.clearedJobs[0] != jobID {
+		t.Errorf("cleared jobs = %v, want [%d]", s.clearedJobs, jobID)
 	}
 }
 
