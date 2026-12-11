@@ -132,6 +132,52 @@ func TestParseReadsArtifacts(t *testing.T) {
 	}
 }
 
+func TestParseReadsImportCommands(t *testing.T) {
+	tcl := encode("flow:\n" +
+		"  - type: terraformPlan\n" +
+		"    step: 100\n" +
+		"    importCommands:\n" +
+		"      repository: https://github.com/example/commands\n" +
+		"      folder: shared/\n" +
+		"      branch: main\n" +
+		"      vcsId: 6f1c4f0e-9e0a-4f0e-8f6b-2b6f4a0e3c11\n" +
+		"      inputsEnv:\n" +
+		"        AWS_REGION: region\n")
+	steps, err := Parse(tcl)
+	if err != nil {
+		t.Fatalf("Parse() = %v", err)
+	}
+	want := &ImportCommands{
+		Repository: "https://github.com/example/commands",
+		Folder:     "shared/",
+		Branch:     "main",
+		VcsID:      "6f1c4f0e-9e0a-4f0e-8f6b-2b6f4a0e3c11",
+		InputsEnv:  map[string]string{"AWS_REGION": "region"},
+	}
+	if len(steps) != 1 || !reflect.DeepEqual(steps[0].ImportCommands, want) {
+		t.Errorf("importCommands = %+v, want %+v", steps[0].ImportCommands, want)
+	}
+}
+
+func TestParseCommands(t *testing.T) {
+	commands, err := ParseCommands([]byte("commands:\n" +
+		"  - runtime: bash\n" +
+		"    script: echo imported\n" +
+		"    priority: 30\n" +
+		"    before: true\n" +
+		"    verbose: true\n"))
+	if err != nil {
+		t.Fatalf("ParseCommands() = %v", err)
+	}
+	want := []Command{{Runtime: "BASH", Script: "echo imported", Priority: 30, Before: true, Verbose: true}}
+	if !reflect.DeepEqual(commands, want) {
+		t.Errorf("commands = %+v, want %+v", commands, want)
+	}
+	if _, err := ParseCommands([]byte("commands: [")); err == nil {
+		t.Error("ParseCommands() = nil for invalid YAML, want an error")
+	}
+}
+
 func TestParseReadsApprovalTeam(t *testing.T) {
 	tcl := encode("flow:\n  - type: approval\n    step: 150\n    team: platform\n")
 	steps, err := Parse(tcl)
