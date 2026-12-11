@@ -369,7 +369,7 @@ func (e *Executor) policyBundle(ctx context.Context, set store.PolicySet, runDir
 	if branch == "" {
 		branch = "main"
 	}
-	repository = e.authenticatedRepository(ctx, set, repository)
+	repository = e.authenticatedRepository(ctx, set.VcsID, repository)
 
 	cmd := exec.CommandContext(ctx, "git", "clone", "--depth", "1", "--branch", branch, "--", repository, cloneDir)
 	var stderr bytes.Buffer
@@ -389,11 +389,11 @@ func (e *Executor) policyBundle(ctx context.Context, set store.PolicySet, runDir
 
 // authenticatedRepository adds the VCS token to an https URL the way upstream's
 // credential providers do. Non-https repositories are cloned unchanged.
-func (e *Executor) authenticatedRepository(ctx context.Context, set store.PolicySet, repository string) string {
-	if set.VcsID == nil || !strings.HasPrefix(repository, "https://") {
+func (e *Executor) authenticatedRepository(ctx context.Context, vcsID *string, repository string) string {
+	if vcsID == nil || !strings.HasPrefix(repository, "https://") {
 		return repository
 	}
-	vcs, err := e.deps.Store.GetVCS(ctx, *set.VcsID)
+	vcs, err := e.deps.Store.GetVCS(ctx, *vcsID)
 	if err != nil || vcs.AccessToken == nil || *vcs.AccessToken == "" {
 		return repository
 	}
@@ -726,7 +726,7 @@ func confinedDir(boundary, folder string) (string, error) {
 	}
 	rel, err := filepath.Rel(base, target)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("policy folder %q escapes the bundle directory", folder)
+		return "", fmt.Errorf("folder %q escapes the bundle directory", folder)
 	}
 	return target, nil
 }

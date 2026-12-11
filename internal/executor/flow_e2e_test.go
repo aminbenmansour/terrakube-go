@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -306,6 +307,36 @@ func TestExecutorRunsTheTemplateFlow(t *testing.T) {
 		}
 		if output := deref(steps[0].Output); !strings.Contains(output, `"build/**" matched no file`) {
 			t.Errorf("plan output = %q, want the unmatched pattern", output)
+		}
+	})
+	t.Run("a step runs the commands its repository imports", func(t *testing.T) {
+		repository, branch := newCommandsRepository(t, "shared", "commands:\n"+
+			"  - runtime: BASH\n"+
+			"    script: echo imported-command-ran\n"+
+			"    after: true\n")
+		job := createJob(encode(fmt.Sprintf("flow:\n"+
+			"  - type: terraformPlan\n"+
+			"    step: 100\n"+
+			"    importCommands:\n"+
+			"      repository: %s\n"+
+			"      folder: shared\n"+
+			"      branch: %s\n", repository, branch)))
+		if err := e.processJob(ctx, job.ID); err != nil {
+			t.Fatalf("processJob() = %v", err)
+		}
+		final, err := st.GetJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("load job: %v", err)
+		}
+		if final.Status != "completed" {
+			t.Fatalf("status = %q, want completed", final.Status)
+		}
+		steps, err := st.ListStepsByJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("list steps: %v", err)
+		}
+		if output := deref(steps[0].Output); !strings.Contains(output, "imported-command-ran") {
+			t.Errorf("plan output = %q, want the imported command's output", output)
 		}
 	})
 	t.Run("step inputs pick organization globals", func(t *testing.T) {
