@@ -38,6 +38,8 @@ type Step struct {
 	// with, instead of every global of their category.
 	InputsEnv       map[string]string
 	InputsTerraform map[string]string
+	// Team is the approval step's team: only its members may approve the run.
+	Team string
 }
 
 // Command is one script of a customScripts step: the runtime that runs it,
@@ -107,6 +109,7 @@ func Parse(tcl *string) ([]Step, error) {
 			RequireSavedPlan bool              `yaml:"requireSavedPlan"`
 			InputsEnv        map[string]string `yaml:"inputsEnv"`
 			InputsTerraform  map[string]string `yaml:"inputsTerraform"`
+			Team             string            `yaml:"team"`
 			Commands         []struct {
 				Runtime    string `yaml:"runtime"`
 				Script     string `yaml:"script"`
@@ -189,6 +192,7 @@ func Parse(tcl *string) ([]Step, error) {
 			RequireSavedPlan: flow.RequireSavedPlan,
 			InputsEnv:        flow.InputsEnv,
 			InputsTerraform:  flow.InputsTerraform,
+			Team:             strings.TrimSpace(flow.Team),
 		})
 	}
 	return steps, nil
