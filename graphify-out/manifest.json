@@ -540,14 +540,14 @@
     "semantic_hash": ""
   },
   "docs/compat.md": {
-    "mtime": 1797010944.7997901,
-    "seen": 1797010952.61594,
+    "mtime": 1797011272.1901822,
+    "seen": 1797011296.4064941,
     "ast_hash": "0ee3ad51871f1b831f7ca717f1f5d016",
     "semantic_hash": ""
   },
   "internal/executor/executor.go": {
-    "mtime": 1797010944.7950253,
-    "seen": 1797010952.6112401,
+    "mtime": 1797011272.207566,
+    "seen": 1797011296.401776,
     "ast_hash": "64c49c0843bf1f63ae64cd4c4214564f",
     "semantic_hash": ""
   },
@@ -1014,8 +1014,8 @@
     "semantic_hash": ""
   },
   "internal/api/upstream_contract_test.go": {
-    "mtime": 1797010944.7922857,
-    "seen": 1797010952.6104612,
+    "mtime": 1797011272.2074277,
+    "seen": 1797011296.4009876,
     "ast_hash": "00a38bbb9bee18e5c2eee4f9679e518d",
     "semantic_hash": ""
   },
@@ -1092,14 +1092,14 @@
     "semantic_hash": ""
   },
   "internal/api/jobs.go": {
-    "mtime": 1797010944.791774,
-    "seen": 1797010952.609865,
+    "mtime": 1797011272.207068,
+    "seen": 1797011296.400382,
     "ast_hash": "ed8711363d175b95d54730eef60954c4",
     "semantic_hash": ""
   },
   "internal/api/jobs_test.go": {
-    "mtime": 1797010944.791893,
-    "seen": 1797010952.6098676,
+    "mtime": 1797011272.2071395,
+    "seen": 1797011296.4003987,
     "ast_hash": "dcd44436e12617042a890abc1dfb11f1",
     "semantic_hash": ""
   },
@@ -4716,21 +4716,21 @@
     "semantic_hash": ""
   },
   "internal/executor/flow_e2e_test.go": {
-    "mtime": 1797010944.795105,
-    "seen": 1797010952.6112554,
+    "mtime": 1797011272.20768,
+    "seen": 1797011296.4017904,
     "ast_hash": "6f01211054f4067eff288bfdf33c7053",
     "semantic_hash": ""
   },
   "internal/jobflow/jobflow.go": {
-    "mtime": 1797010944.787673,
-    "seen": 1797010952.611872,
-    "ast_hash": "4bb8542a3ae1a93c2dd8475e968048a1",
+    "mtime": 1797011272.215549,
+    "seen": 1797011296.4024243,
+    "ast_hash": "c0414d23b8146d8c418123ec89b2ed64",
     "semantic_hash": ""
   },
   "internal/jobflow/jobflow_test.go": {
-    "mtime": 1797010944.7877939,
-    "seen": 1797010952.611873,
-    "ast_hash": "e77bf3231c581c684378ffd982205c65",
+    "mtime": 1797011283.048853,
+    "seen": 1797011296.4024258,
+    "ast_hash": "0e2dbf99fe08e3778ff009a91d2b66b4",
     "semantic_hash": ""
   },
   "internal/executor/branch.go": {
@@ -4758,8 +4758,8 @@
     "semantic_hash": ""
   },
   "internal/executor/scripts.go": {
-    "mtime": 1797010944.7952023,
-    "seen": 1797010952.6114473,
+    "mtime": 1797011272.207787,
+    "seen": 1797011296.4019806,
     "ast_hash": "4ddb62b8605ea10189ad2173b643fcca",
     "semantic_hash": ""
   },
@@ -4773,6 +4773,18 @@
     "mtime": 1797008894.6946561,
     "seen": 1797010312.5871062,
     "ast_hash": "26f1afbe0659befe08b289e37befcf46",
+    "semantic_hash": ""
+  },
+  "internal/executor/artifacts.go": {
+    "mtime": 1797011285.6539483,
+    "seen": 1797011296.4016643,
+    "ast_hash": "ddef6bb4ca06d2566e6c79d6c79f7ca4",
+    "semantic_hash": ""
+  },
+  "internal/executor/artifacts_bundle_test.go": {
+    "mtime": 1797011285.6540587,
+    "seen": 1797011296.4016657,
+    "ast_hash": "b50bb4ea11c24b015eacf7c76f0b5c71",
     "semantic_hash": ""
   },
   "e2e/ui/package-lock.json": {
