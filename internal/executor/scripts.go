@@ -18,8 +18,8 @@ import (
 // runCustomScripts executes a customScripts step, or the commands of an
 // approval step whose run was approved: each command runs in priority order in
 // the workspace, with the run's environment, and the step fails when a script
-// exits non-zero. Upstream's ScriptEngineService/BashEngine is the reference;
-// Groovy needs a JVM and is reported as unsupported.
+// exits non-zero. Upstream's ScriptEngineService/BashEngine and GroovyEngine are
+// the reference.
 func (e *Executor) runCustomScripts(ctx context.Context, job store.Job, ws store.Workspace, step store.Step, flow jobflow.Step) error {
 	jobCtx, stopWatching := e.watchJob(ctx, job.ID)
 	defer stopWatching()
@@ -82,9 +82,14 @@ func (e *Executor) runScriptList(ctx, jobCtx context.Context, job store.Job, ws 
 				return err
 			}
 		case "GROOVY":
-			reason := errors.New("the template's customScripts step uses the GROOVY runtime, which the executor does not support")
-			sink.WriteString(reason.Error() + "\n")
-			return reason
+			script := filepath.Join(prepared.workDir, fmt.Sprintf("custom-script-%d.groovy", priority))
+			if err := os.WriteFile(script, []byte(groovyPrelude+command.Script), 0o700); err != nil {
+				return err
+			}
+			if err := e.runCommand(jobCtx, prepared.runDir, scriptEnv, sink, e.groovyBinary(), script); err != nil {
+				sink.WriteString(fmt.Sprintf("Script exit code != 0: %v\n", err))
+				return err
+			}
 		case "":
 			// Upstream's switch has no default: a command without a runtime
 			// does nothing.
@@ -99,6 +104,21 @@ func (e *Executor) runScriptList(ctx, jobCtx context.Context, job store.Job, ws 
 		}
 	}
 	return nil
+}
+
+// groovyPrelude exposes the run's environment as script variables and
+// terrakubeOutput as stdout, the binding upstream's GroovyProcessRunner
+// installs before it runs the user script.
+const groovyPrelude = "System.getenv().each { key, value -> getBinding().setVariable(key, value) }\n" +
+	"getBinding().setVariable(\"terrakubeOutput\", System.out)\n"
+
+// groovyBinary is the configured Groovy launcher, or the one the executor image
+// installs on PATH.
+func (e *Executor) groovyBinary() string {
+	if e.deps.Groovy != "" {
+		return e.deps.Groovy
+	}
+	return "groovy"
 }
 
 // runRejectedApproval runs the onReject scripts of a rejected run's pending

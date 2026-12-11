@@ -68,7 +68,10 @@ type Deps struct {
 	Binary              string
 	// OPA is the Open Policy Agent binary used to evaluate policy sets. Empty
 	// resolves the policy set's opa_version, falling back to "opa" on PATH.
-	OPA     string
+	OPA string
+	// Groovy is the Groovy launcher used for a GROOVY script. Empty falls back
+	// to "groovy" on PATH, which the executor image provides.
+	Groovy  string
 	WorkDir string
 	// JobTimeout bounds a single job, including configuration acquisition and
 	// every Terraform command. Zero disables the timeout.

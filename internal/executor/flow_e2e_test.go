@@ -752,21 +752,36 @@ func TestExecutorRunsTheTemplateFlow(t *testing.T) {
 		}
 	})
 
-	t.Run("groovy custom script is not supported", func(t *testing.T) {
+	t.Run("groovy custom script", func(t *testing.T) {
+		launcher := filepath.Join(t.TempDir(), "groovy")
+		if err := os.WriteFile(launcher, []byte("#!/bin/sh\ncat \"$1\"\n"), 0o755); err != nil {
+			t.Fatalf("write fake groovy: %v", err)
+		}
+		e.deps.Groovy = launcher
+		defer func() { e.deps.Groovy = "" }()
 		job := createJob(encode("flow:\n" +
 			"  - type: customScripts\n    step: 100\n" +
 			"    commands:\n" +
 			"      - runtime: GROOVY\n        priority: 100\n" +
-			"        script: println 'hello'\n"))
-		if err := e.processJob(ctx, job.ID); err == nil || !strings.Contains(err.Error(), "GROOVY") {
-			t.Fatalf("processJob() = %v, want the Groovy refusal", err)
+			"        script: println 'hello from groovy'\n"))
+		if err := e.processJob(ctx, job.ID); err != nil {
+			t.Fatalf("processJob() = %v", err)
 		}
 		final, err := st.GetJob(ctx, job.ID)
 		if err != nil {
 			t.Fatalf("load job: %v", err)
 		}
-		if final.Status != "failed" {
-			t.Fatalf("status = %q, want failed", final.Status)
+		if final.Status != "completed" {
+			t.Fatalf("status = %q, want completed", final.Status)
+		}
+		steps, err := st.ListStepsByJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("list steps: %v", err)
+		}
+		output := deref(steps[0].Output)
+		if !strings.Contains(output, `getBinding().setVariable("terrakubeOutput", System.out)`) ||
+			!strings.Contains(output, "println 'hello from groovy'") {
+			t.Errorf("output = %q, want the binding prelude and the script", output)
 		}
 	})
 

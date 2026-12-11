@@ -109,6 +109,7 @@ func run() error {
 		InternalTokenSecret: cfg.InternalTokenSecret,
 		Binary:              cfg.ExecutorBinary,
 		OPA:                 cfg.ExecutorOPA,
+		Groovy:              cfg.ExecutorGroovy,
 		WorkDir:             cfg.ExecutorWorkDir,
 		JobTimeout:          cfg.ExecutorJobTimeout,
 	})
