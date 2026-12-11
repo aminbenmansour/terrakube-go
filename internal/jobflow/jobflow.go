@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -196,6 +197,93 @@ func Parse(tcl *string) ([]Step, error) {
 		})
 	}
 	return steps, nil
+}
+
+// Destruction says whether a flow destroys and whether an approval comes
+// first, mirroring upstream's TclService.Destroys.
+type Destruction int
+
+const (
+	DestructionNo Destruction = iota
+	DestructionAfterApproval
+	DestructionWithoutApproval
+)
+
+// TemplateDestroys reports how a flow destroys. A step destroys on a
+// terraformDestroy, or on a terraformApply after a terraformPlanDestroy (the
+// shape of the CLI destroy template). A flow that cannot be read counts as
+// destroying without approval, because the answer decides who may start the
+// run. A job without a flow has nothing to run and destroys nothing.
+func TemplateDestroys(tcl *string) Destruction {
+	if tcl == nil || strings.TrimSpace(*tcl) == "" {
+		return DestructionNo
+	}
+	steps, err := Parse(tcl)
+	if err != nil {
+		return DestructionWithoutApproval
+	}
+	sort.Slice(steps, func(i, j int) bool { return steps[i].Number < steps[j].Number })
+	approved := false
+	destroyPlanned := false
+	destroys := false
+	for _, step := range steps {
+		switch step.Type {
+		case "":
+			return DestructionWithoutApproval
+		case TypeApproval:
+			approved = true
+		case TypeTerraformPlanDestroy:
+			destroyPlanned = true
+		case TypeTerraformDestroy:
+			if !approved {
+				return DestructionWithoutApproval
+			}
+			destroys = true
+		case TypeTerraformApply:
+			if destroyPlanned {
+				if !approved {
+					return DestructionWithoutApproval
+				}
+				destroys = true
+			}
+		}
+	}
+	if destroys {
+		return DestructionAfterApproval
+	}
+	return DestructionNo
+}
+
+// AppliesWithoutApproval reports whether a flow applies (not destroys) with no
+// approval step in front of the apply, mirroring upstream's method of the same
+// name. A flow that cannot be read counts as one that does, because the answer
+// decides who may start the run. A job without a flow has nothing to run.
+func AppliesWithoutApproval(tcl *string) bool {
+	if tcl == nil || strings.TrimSpace(*tcl) == "" {
+		return false
+	}
+	steps, err := Parse(tcl)
+	if err != nil {
+		return true
+	}
+	sort.Slice(steps, func(i, j int) bool { return steps[i].Number < steps[j].Number })
+	approved := false
+	destroyPlanned := false
+	for _, step := range steps {
+		switch step.Type {
+		case "":
+			return true
+		case TypeApproval:
+			approved = true
+		case TypeTerraformPlanDestroy:
+			destroyPlanned = true
+		case TypeTerraformApply:
+			if !destroyPlanned && !approved {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // TypeForStep returns the flow type of the given step number, or "" when the
