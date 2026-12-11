@@ -35,16 +35,7 @@ func sourceOf(delivery Delivery) runSource {
 // upstream's TclService.isTemplatePlanOnly does. A missing or unreadable
 // template is not plan-only, so a run that could not be read is refused.
 func planOnlyTemplate(tcl *string) bool {
-	steps, err := jobflow.Parse(tcl)
-	if err != nil || len(steps) == 0 {
-		return false
-	}
-	for _, step := range steps {
-		if step.Type != jobflow.TypeTerraformPlan && step.Type != jobflow.TypeTerraformPlanDestroy {
-			return false
-		}
-	}
-	return true
+	return jobflow.IsPlanOnly(tcl)
 }
 
 // branchRestrictionRefusal reports why a webhook-started run is refused by a

@@ -199,6 +199,22 @@ func Parse(tcl *string) ([]Step, error) {
 	return steps, nil
 }
 
+// IsPlanOnly reports whether every step of a flow plans, as upstream's
+// isTemplatePlanOnly does. A missing or unreadable flow is not plan-only, so a
+// run that could not be read is refused by the branch policy.
+func IsPlanOnly(tcl *string) bool {
+	steps, err := Parse(tcl)
+	if err != nil || len(steps) == 0 {
+		return false
+	}
+	for _, step := range steps {
+		if step.Type != TypeTerraformPlan && step.Type != TypeTerraformPlanDestroy {
+			return false
+		}
+	}
+	return true
+}
+
 // Destruction says whether a flow destroys and whether an approval comes
 // first, mirroring upstream's TclService.Destroys.
 type Destruction int
