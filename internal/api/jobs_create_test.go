@@ -172,7 +172,33 @@ func TestCreateRunWaitsForApproval(t *testing.T) {
 	}
 }
 
->>>>>>> 5ca920e (fixup! feat(api): start the run the UI asks for)
+func TestCreateRunEnforcesTheBranchPolicy(t *testing.T) {
+	tcl := runTcl("flow:\n  - type: terraformPlan\n    step: 100\n  - type: terraformApply\n    step: 200\n")
+	restricted := store.Workspace{RestrictApplyToConfiguredBranch: true, Branch: strPtr("main")}
+
+	q := createRunStub(store.Team{Role: strPtr("write")}, restricted, tcl)
+	rec := authzRequest(t, createRunAPI(t, q, &stubJobQueue{}), "planners", http.MethodPost,
+		"/organization/"+authzOrg+"/job", runBody("feature"))
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "only allows plan runs on branches other than main") {
+		t.Fatalf("status = %d, want the branch refusal: %s", rec.Code, rec.Body.String())
+	}
+
+	q = createRunStub(store.Team{Role: strPtr("write")}, restricted, tcl)
+	rec = authzRequest(t, createRunAPI(t, q, &stubJobQueue{}), "planners", http.MethodPost,
+		"/organization/"+authzOrg+"/job", runBody("refs/heads/main"))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("configured branch status = %d, want 201: %s", rec.Code, rec.Body.String())
+	}
+
+	planOnly := runTcl("flow:\n  - type: terraformPlan\n    step: 100\n")
+	q = createRunStub(store.Team{Role: strPtr("write")}, restricted, planOnly)
+	rec = authzRequest(t, createRunAPI(t, q, &stubJobQueue{}), "planners", http.MethodPost,
+		"/organization/"+authzOrg+"/job", runBody("feature"))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("plan-only status = %d, want 201: %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestCreateRunRejectsAnotherOrganizationsTemplate(t *testing.T) {
 	q := createRunStub(store.Team{Role: strPtr("write")}, store.Workspace{}, runTcl("flow:\n  - type: terraformPlan\n    step: 100\n"))
 	q.templates[0].OrganizationID = authzOther

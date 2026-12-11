@@ -141,6 +141,10 @@ func (a *API) createJob(w http.ResponseWriter, r *http.Request) {
 		jsonapi.WriteError(w, http.StatusForbidden, "Forbidden", applyRefusal(ws))
 		return
 	}
+	if reason := runBranchRefusal(ws, attrs.OverrideBranch, attrs.CommitID, tcl); reason != "" {
+		jsonapi.WriteError(w, http.StatusForbidden, "Forbidden", reason)
+		return
+	}
 	if a.deps.Queue == nil {
 		jsonapi.WriteError(w, http.StatusServiceUnavailable, "Service Unavailable", "The run queue is not configured.")
 		return
@@ -402,6 +406,43 @@ func jsonList(values []string) *string {
 	encoded, _ := json.Marshal(values)
 	value := string(encoded)
 	return &value
+}
+
+// runBranchRefusal mirrors upstream's WorkspaceBranchPolicy.violation for a run
+// a user starts: a plan-only template may run anywhere; a template that can
+// change infrastructure has to use the configured branch and its tip.
+func runBranchRefusal(ws store.Workspace, overrideBranch, commitID *string, tcl *string) string {
+	if !ws.RestrictApplyToConfiguredBranch || jobflow.IsPlanOnly(tcl) {
+		return ""
+	}
+	configured := configuredBranch(ws.Branch)
+	branch := configured
+	if overrideBranch != nil && strings.TrimSpace(*overrideBranch) != "" {
+		branch = shortRef(*overrideBranch)
+	}
+	if branch != configured {
+		return "Workspace " + ws.Name + " only allows plan runs on branches other than " + configured +
+			". Use a plan-only template for branch " + branch + ", or run this template on " + configured + "."
+	}
+	if commitID != nil && strings.TrimSpace(*commitID) != "" {
+		return "Workspace " + ws.Name + " only allows a run that can change infrastructure to use the tip of branch " +
+			configured + ". Remove the commit id or use a plan-only template."
+	}
+	return ""
+}
+
+// configuredBranch is the first branch a workspace names, without a refs/ prefix.
+func configuredBranch(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return shortRef(strings.Split(*value, ",")[0])
+}
+
+func shortRef(ref string) string {
+	ref = strings.TrimSpace(ref)
+	ref = strings.TrimPrefix(ref, "refs/heads/")
+	return strings.TrimPrefix(ref, "refs/tags/")
 }
 
 // The run-right refusals match upstream's JobRunRights messages.
