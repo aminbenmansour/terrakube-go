@@ -131,6 +131,24 @@ func TestExecutorRunsTheTemplateFlow(t *testing.T) {
 			t.Fatalf("steps = %+v, want one completed plan", steps)
 		}
 	})
+	t.Run("approval waits for its team", func(t *testing.T) {
+		job := createJob(encode("flow:\n" +
+			"  - type: terraformPlan\n    step: 100\n" +
+			"  - type: approval\n    step: 150\n    team: platform\n"))
+		if err := e.processJob(ctx, job.ID); err != nil {
+			t.Fatalf("processJob() = %v", err)
+		}
+		final, err := st.GetJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("load job: %v", err)
+		}
+		if final.Status != "waitingApproval" {
+			t.Fatalf("status = %q, want waitingApproval", final.Status)
+		}
+		if final.ApprovalTeam == nil || *final.ApprovalTeam != "platform" {
+			t.Fatalf("approval team = %v, want platform", final.ApprovalTeam)
+		}
+	})
 	t.Run("step inputs pick organization globals", func(t *testing.T) {
 		for _, global := range []store.CreateGlobalVariableParams{
 			{ID: uuid.NewString(), VariableKey: "SHARED_ENV", VariableValue: "env-value", VariableCategory: "ENV", OrganizationID: orgID},
