@@ -212,6 +212,7 @@ type Job struct {
 	VariablesAsArguments     bool               `json:"variables_as_arguments"`
 	TargetAddrs              *string            `json:"target_addrs"`
 	ReplaceAddrs             *string            `json:"replace_addrs"`
+	ApprovalTeam             *string            `json:"approval_team"`
 }
 
 type Module struct {

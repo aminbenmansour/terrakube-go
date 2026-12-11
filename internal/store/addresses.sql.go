@@ -82,7 +82,7 @@ const setJobAddresses = `-- name: SetJobAddresses :one
 UPDATE job
 SET target_addrs = $2, replace_addrs = $3
 WHERE id = $1
-RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments, target_addrs, replace_addrs
+RETURNING id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments, target_addrs, replace_addrs, approval_team
 `
 
 type SetJobAddressesParams struct {
@@ -132,6 +132,7 @@ func (q *Queries) SetJobAddresses(ctx context.Context, arg SetJobAddressesParams
 		&i.VariablesAsArguments,
 		&i.TargetAddrs,
 		&i.ReplaceAddrs,
+		&i.ApprovalTeam,
 	)
 	return i, err
 }
