@@ -115,6 +115,23 @@ func TestParseReadsOnReject(t *testing.T) {
 	}
 }
 
+func TestParseReadsArtifacts(t *testing.T) {
+	tcl := encode("flow:\n" +
+		"  - type: terraformPlan\n" +
+		"    step: 100\n" +
+		"    artifacts:\n" +
+		"      - build/**\n" +
+		"      - ${LAMBDA_DIR}/*.zip\n")
+	steps, err := Parse(tcl)
+	if err != nil {
+		t.Fatalf("Parse() = %v", err)
+	}
+	want := []string{"build/**", "${LAMBDA_DIR}/*.zip"}
+	if len(steps) != 1 || !reflect.DeepEqual(steps[0].Artifacts, want) {
+		t.Errorf("artifacts = %+v, want %+v", steps[0].Artifacts, want)
+	}
+}
+
 func TestParseReadsApprovalTeam(t *testing.T) {
 	tcl := encode("flow:\n  - type: approval\n    step: 150\n    team: platform\n")
 	steps, err := Parse(tcl)
