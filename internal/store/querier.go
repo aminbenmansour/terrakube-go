@@ -337,6 +337,9 @@ type Querier interface {
 	SetCliAuthSessionIdentity(ctx context.Context, arg SetCliAuthSessionIdentityParams) error
 	SetGlobalVariableSecret(ctx context.Context, arg SetGlobalVariableSecretParams) error
 	SetJobAddresses(ctx context.Context, arg SetJobAddressesParams) (Job, error)
+	// The team an approval step names is recorded when the run parks there, so the
+	// run page and the approval check can restrict the decision to its members.
+	SetJobApprovalTeam(ctx context.Context, arg SetJobApprovalTeamParams) error
 	SetJobOverrideSource(ctx context.Context, arg SetJobOverrideSourceParams) (Job, error)
 	SetJobPRDetails(ctx context.Context, arg SetJobPRDetailsParams) (Job, error)
 	SetJobVariables(ctx context.Context, arg SetJobVariablesParams) (Job, error)

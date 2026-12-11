@@ -152,6 +152,19 @@ func TestJobGetMatchesTheOrganizationInThePath(t *testing.T) {
 	}
 }
 
+func TestJobGetReturnsTheApprovalTeam(t *testing.T) {
+	team := "platform"
+	s := newJobStub()
+	s.jobs[0].ApprovalTeam = &team
+	rec := serveJob(t, s, http.MethodGet, "/organization/"+jobOrg+"/job/7", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"approvalTeam":"platform"`) {
+		t.Errorf("body = %s, want the approval team", rec.Body.String())
+	}
+}
+
 func TestJobGetFromAnotherOrganizationIsNotFound(t *testing.T) {
 	rec := serveJob(t, newJobStub(), http.MethodGet,
 		"/organization/99999999-9999-4999-8999-999999999999/job/7", "")

@@ -213,7 +213,7 @@ func jobResource(job store.Job) jsonapi.Resource {
 		Type: "job",
 		ID:   strconv.FormatInt(job.ID, 10),
 		Attributes: map[string]any{
-			"approvalTeam":                   nil,
+			"approvalTeam":                   job.ApprovalTeam,
 			"approvedAt":                     timestamp(job.ApprovedAt),
 			"approvedBy":                     job.ApprovedBy,
 			"cascadeDepth":                   0,

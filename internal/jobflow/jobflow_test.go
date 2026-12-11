@@ -96,6 +96,17 @@ func TestParseReadsStepHooks(t *testing.T) {
 	}
 }
 
+func TestParseReadsApprovalTeam(t *testing.T) {
+	tcl := encode("flow:\n  - type: approval\n    step: 150\n    team: platform\n")
+	steps, err := Parse(tcl)
+	if err != nil {
+		t.Fatalf("Parse() = %v", err)
+	}
+	if len(steps) != 1 || steps[0].Team != "platform" {
+		t.Errorf("steps = %+v, want the approval team", steps)
+	}
+}
+
 func TestParseReadsIgnoreError(t *testing.T) {
 	tcl := encode("flow:\n  - type: terraformPlan\n    step: 100\n    ignoreError: true\n")
 	steps, err := Parse(tcl)

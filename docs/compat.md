@@ -1791,7 +1791,8 @@ running.
   `plan_changes=true`. The saved plan is stored under the upstream plan key and
   applied by a `terraformApply` step; `terraformDestroy` runs
   `apply -destroy`. `is-destroy` runs `plan -destroy`. An `approval` step moves
-  the job to `waitingApproval`; `auto-apply` jobs approve themselves and
+  the job to `waitingApproval` and records the team it names in
+  `job.approval_team`; `auto-apply` jobs approve themselves and
   continue, and a policy violation still waits for a person. A
   `policyEvaluation` step completes: Go evaluates a workspace's policies
   inside the plan step, which stores the job's evaluations and gates its

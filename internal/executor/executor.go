@@ -512,7 +512,7 @@ func (e *Executor) processJob(ctx context.Context, jobID int64) error {
 				job, _ = e.deps.Store.GetJob(ctx, job.ID)
 				continue
 			}
-			return e.waitForApproval(ctx, job, ws)
+			return e.waitForApproval(ctx, job, ws, flow.Team)
 		case jobflow.TypeTerraformApply, jobflow.TypeTerraformDestroy:
 			// An approval is its own flow step, so an apply that follows one
 			// only runs once that step is done. A template without one applies
@@ -692,7 +692,7 @@ func (e *Executor) isSpeculative(ctx context.Context, job store.Job) bool {
 	return content.Speculative != nil && *content.Speculative
 }
 
-func (e *Executor) waitForApproval(ctx context.Context, job store.Job, ws store.Workspace) error {
+func (e *Executor) waitForApproval(ctx context.Context, job store.Job, ws store.Workspace, team string) error {
 	if _, err := e.deps.Store.UpdateJobStatus(ctx, store.UpdateJobStatusParams{
 		ID:     job.ID,
 		Status: "waitingApproval",
@@ -701,6 +701,14 @@ func (e *Executor) waitForApproval(ctx context.Context, job store.Job, ws store.
 			return errJobCancelled
 		}
 		return err
+	}
+	if team != "" {
+		if err := e.deps.Store.SetJobApprovalTeam(ctx, store.SetJobApprovalTeamParams{
+			ID:           job.ID,
+			ApprovalTeam: &team,
+		}); err != nil {
+			return err
+		}
 	}
 	e.setWorkspaceLastJob(ctx, ws, "waitingApproval")
 	return nil
