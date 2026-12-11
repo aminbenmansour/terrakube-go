@@ -47,6 +47,13 @@ func (l Layout) PlanJSON(organizationID, workspaceID, jobID, stepID string) stri
 	return l.Plan(organizationID, workspaceID, jobID, stepID) + ".json"
 }
 
+// PlanArtifacts is the bundle of files a plan step hands to its apply step,
+// at upstream's plan-artifacts/<org>/<workspace>/<job>/<step>/plan-artifacts.tar.gz.
+func (l Layout) PlanArtifacts(organizationID, workspaceID, jobID, stepID string) string {
+	return fmt.Sprintf("plan-artifacts/%s/%s/%s/%s/plan-artifacts.tar.gz",
+		organizationID, workspaceID, jobID, stepID)
+}
+
 // Output is the archived console log for a job step. Upstream uses the same
 // S3 key; its local backend writes to a home-directory path instead.
 func (l Layout) Output(organizationID string, jobID int64, stepID string) string {
