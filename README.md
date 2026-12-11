@@ -8,11 +8,11 @@ Terraform/OpenTofu CLI (`cloud` block and remote backend), the Terrakube
 Terraform provider and the API clients should keep working while the backend is
 replaced.
 
-> Status: `v0.5.0` covers the upstream React UI (GraphQL and subscriptions) and
-> the M6 parity set: RBAC, teams, templates, VCS providers, policies, the
-> registry, notifications and backups. The TFE v2 CLI workflow, the state backend
-> and the executor are implemented. Remaining known gaps are the template-flow
-> edges listed in the roadmap.
+> Status: `v0.6.0` covers approvals and run rights: a flow step's approval
+> team, `approveJob`/`destroyJob` enforcement on approval and run creation, and
+> approval-step `commands`/`onReject` scripts. The same tree carries the flow
+> work planned for `v0.7.0`: plan `artifacts` handoff and `importCommands`.
+> `v0.7.0` completes the template flow with the Groovy runtime (#311).
 
 ## Requirements
 
@@ -221,10 +221,15 @@ sealed with a key you removed cannot be recovered.
 | M4 | Executor hardening: queue reliability, VCS clone, isolation, durable logs and artifacts | done — [v0.4.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v0.4.0) |
 | M5 | Upstream UI compatibility, GraphQL + subscriptions | done — [v0.5.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v0.5.0) |
 | M6 | RBAC, templates, VCS, policies, registry, parity | done — [v0.5.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v0.5.0) |
+| v0.6.0 | Approvals and run rights: approval team, approve/destroy enforcement, approval scripts | done — [v0.6.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v0.6.0) |
+| v0.7.0 | Flow complete: Groovy `customScripts` (#311) | in progress |
+| v0.8.0 | Deployment and conformance: registry service, chart OCI and multi-arch images, upgrade, provider/CLI matrix, multi-replica, load test, image signing | planned |
+| v0.9.0 | Release candidate: compatibility audit, upgrade guide and support matrix | planned |
+| v1.0.0 | General availability | planned |
 
-Open template-flow gaps, tracked as issues: Groovy `customScripts` (#311),
-approval-step `commands`/`onReject` (#315), step `artifacts` (#318) and
-`importCommands` (#322).
+The template flow is complete except Groovy `customScripts` (#311). Plan
+`artifacts` (#318) and `importCommands` (#322) shipped in the `v0.6.0` tree;
+approval-step `commands`/`onReject` (#315) shipped with `v0.6.0`.
 
 ## Developing
 
