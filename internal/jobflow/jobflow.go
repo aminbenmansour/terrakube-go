@@ -31,6 +31,8 @@ type Step struct {
 	// OnReject runs instead of Commands when the run is rejected.
 	OnReject  []Command
 	Templates []ScheduleTemplate
+	// Artifacts are the globs of files a plan step hands to its apply step.
+	Artifacts []string
 	// IgnoreError keeps the run going when the terraform command fails, as
 	// upstream's flow.ignoreError does.
 	IgnoreError bool
@@ -138,6 +140,7 @@ func Parse(tcl *string) ([]Step, error) {
 				Name     string `yaml:"name"`
 				Schedule string `yaml:"schedule"`
 			} `yaml:"templates"`
+			Artifacts []string `yaml:"artifacts"`
 		} `yaml:"flow"`
 	}
 	if err := yaml.Unmarshal(decoded, &document); err != nil {
@@ -207,6 +210,7 @@ func Parse(tcl *string) ([]Step, error) {
 			OnFailure:        onFailure,
 			OnReject:         onReject,
 			Templates:        templates,
+			Artifacts:        flow.Artifacts,
 			IgnoreError:      flow.IgnoreError,
 			RequireSavedPlan: flow.RequireSavedPlan,
 			InputsEnv:        flow.InputsEnv,
