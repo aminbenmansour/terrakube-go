@@ -149,6 +149,87 @@ func TestExecutorRunsTheTemplateFlow(t *testing.T) {
 			t.Fatalf("approval team = %v, want platform", final.ApprovalTeam)
 		}
 	})
+	t.Run("approving a run executes the approval step's commands", func(t *testing.T) {
+		job := createJob(encode("flow:\n" +
+			"  - type: terraformPlan\n    step: 100\n" +
+			"  - type: approval\n    step: 150\n" +
+			"    commands:\n" +
+			"      - runtime: BASH\n        priority: 100\n        script: echo APPROVED_MARK\n" +
+			"  - type: terraformApply\n    step: 200\n"))
+		if err := e.processJob(ctx, job.ID); err != nil {
+			t.Fatalf("processJob() = %v", err)
+		}
+		if _, err := st.ApproveJob(ctx, store.ApproveJobParams{
+			ID: job.ID, ApprovedBy: stringPointer("tester"),
+		}); err != nil {
+			t.Fatalf("approve job: %v", err)
+		}
+		if err := e.processJob(ctx, job.ID); err != nil {
+			t.Fatalf("processJob() after approval = %v", err)
+		}
+		final, err := st.GetJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("load job: %v", err)
+		}
+		if final.Status != "completed" {
+			t.Fatalf("status = %q, want completed", final.Status)
+		}
+		steps, err := st.ListStepsByJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("list steps: %v", err)
+		}
+		var approval *store.Step
+		for i := range steps {
+			if steps[i].StepNumber == 150 {
+				approval = &steps[i]
+			}
+		}
+		if approval == nil || deref(approval.Status) != "completed" {
+			t.Fatalf("approval step = %+v, want one completed", approval)
+		}
+		if output := deref(approval.Output); !strings.Contains(output, "APPROVED_MARK") {
+			t.Errorf("output = %q, want the approval command's echo", output)
+		}
+	})
+	t.Run("rejecting a run executes the approval step's onReject scripts", func(t *testing.T) {
+		job := createJob(encode("flow:\n" +
+			"  - type: terraformPlan\n    step: 100\n" +
+			"  - type: approval\n    step: 150\n" +
+			"    onReject:\n" +
+			"      - runtime: BASH\n        priority: 100\n        script: echo REJECTED_MARK\n" +
+			"  - type: terraformApply\n    step: 200\n"))
+		if err := e.processJob(ctx, job.ID); err != nil {
+			t.Fatalf("processJob() = %v", err)
+		}
+		if _, err := st.UpdateJobStatus(ctx, store.UpdateJobStatusParams{ID: job.ID, Status: "rejected"}); err != nil {
+			t.Fatalf("reject job: %v", err)
+		}
+		if err := e.processJob(ctx, job.ID); err != nil {
+			t.Fatalf("processJob() after rejection = %v", err)
+		}
+		final, err := st.GetJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("load job: %v", err)
+		}
+		if final.Status != "rejected" {
+			t.Fatalf("status = %q, want rejected", final.Status)
+		}
+		steps, err := st.ListStepsByJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("list steps: %v", err)
+		}
+		for _, step := range steps {
+			if step.StepNumber == 150 && !strings.Contains(deref(step.Output), "REJECTED_MARK") {
+				t.Errorf("approval output = %q, want the onReject echo", deref(step.Output))
+			}
+			if step.StepNumber == 200 && strings.Contains(deref(step.Output), "Executing terraform apply") {
+				t.Errorf("apply output = %q, a rejected run must not apply", deref(step.Output))
+			}
+			if step.StepNumber == 200 && deref(step.Status) != "failed" {
+				t.Errorf("apply status = %q, want failed", deref(step.Status))
+			}
+		}
+	})
 	t.Run("step inputs pick organization globals", func(t *testing.T) {
 		for _, global := range []store.CreateGlobalVariableParams{
 			{ID: uuid.NewString(), VariableKey: "SHARED_ENV", VariableValue: "env-value", VariableCategory: "ENV", OrganizationID: orgID},

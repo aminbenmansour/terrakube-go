@@ -1568,6 +1568,17 @@ func (s *stubQuerier) UpdateJobStatus(_ context.Context, arg store.UpdateJobStat
 	return store.Job{}, pgx.ErrNoRows
 }
 
+func (s *stubQuerier) ApproveJob(_ context.Context, arg store.ApproveJobParams) (store.Job, error) {
+	for i, job := range s.jobs {
+		if job.ID == arg.ID {
+			s.jobs[i].Status = "pending"
+			s.jobs[i].ApprovedBy = arg.ApprovedBy
+			return s.jobs[i], nil
+		}
+	}
+	return store.Job{}, pgx.ErrNoRows
+}
+
 func (s *stubQuerier) CancelOpenSteps(_ context.Context, jobID int64) error {
 	for i := range s.steps {
 		status := s.steps[i].Status

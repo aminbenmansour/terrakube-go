@@ -410,12 +410,17 @@ func (e *Executor) processJob(ctx context.Context, jobID int64) error {
 	if err != nil {
 		return transient(err)
 	}
-	if isTerminalStatus(job.Status) {
-		return nil
-	}
 	ws, err := e.deps.Store.GetWorkspace(ctx, job.WorkspaceID)
 	if err != nil {
 		return transient(fmt.Errorf("load workspace: %w", err))
+	}
+	// A rejected run stays rejected, but the approval step's onReject scripts
+	// still run once, as upstream's scheduler dispatches them.
+	if strings.EqualFold(job.Status, "rejected") {
+		return e.runRejectedApproval(ctx, job, ws)
+	}
+	if isTerminalStatus(job.Status) {
+		return nil
 	}
 	if workspaceBlocksDispatch(job, ws) {
 		e.deps.Logger.Debug("workspace is locked; holding the run", "job_id", job.ID, "workspace_id", ws.ID)
@@ -505,10 +510,22 @@ func (e *Executor) processJob(ctx context.Context, jobID int64) error {
 			continue
 		case jobflow.TypeApproval:
 			if job.ApprovedAt.Valid {
-				_, _ = e.deps.Store.UpdateStepStatus(ctx, store.UpdateStepStatusParams{
-					ID:     step.ID,
-					Status: stringPointer("completed"),
-				})
+				// Approving a flow runs the approval step's own commands,
+				// upstream's executeApprovedJobs; without any it is a plain
+				// status flip.
+				if len(flow.Commands) > 0 {
+					if err := e.runCustomScripts(ctx, job, ws, step, flow); err != nil {
+						if errors.Is(err, errJobCancelled) || ctx.Err() != nil || isTransient(err) {
+							return err
+						}
+						return e.failJob(ctx, job, ws, step, err)
+					}
+				} else {
+					_, _ = e.deps.Store.UpdateStepStatus(ctx, store.UpdateStepStatusParams{
+						ID:     step.ID,
+						Status: stringPointer("completed"),
+					})
+				}
 				job, _ = e.deps.Store.GetJob(ctx, job.ID)
 				continue
 			}

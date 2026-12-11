@@ -981,8 +981,11 @@ Captured from `azbuilder/api-server:2.34.3`; the responses are in
   **403 UpdatePermission Denied**. Approving or rejecting a job whose flow names
   an approval `team` also needs one of the caller's groups to match that team
   (the instance owner is exempt), and approving a flow that destroys needs
-  `destroyJob`. It calls the same `UpdateJobStatus` path as the
-  TFE discard action, so `jobstatus.Wrap` still publishes to subscriptions.
+  `destroyJob`. An approval records `approved_by`/`approved_at` and puts the
+  job back in `pending` (`ApproveJob`), then re-queues it so the executor runs
+  the approval step's `commands` and the rest of the flow; every other status
+  uses the same `UpdateJobStatus` path as the TFE discard action, so
+  `jobstatus.Wrap` still publishes to subscriptions.
 - A run is started with `POST /organization/{id}/job`, the route the UI's
   "Run now" dialog calls. The body names the workspace relationship and the
   template, and may carry `overrideBranch`, `commitId`, `targetAddrs`,
@@ -1849,7 +1852,12 @@ running.
   `inputsTerraform` loads the organization globals it names (each value is a
   global's key, with or without a leading `$`) instead of every global of that
   category; the workspace's own variables still win and keep their names.
-  `onReject` scripts on an approval step are not run yet.
+  An approval step runs its `commands` when the run is approved and its
+  `onReject` scripts when it is rejected, both dispatched to the executor by
+  the re-queued run. A rejected run stays `rejected`: its `onReject` scripts
+  run once into the approval step's output, and every pending step is marked
+  `failed`, as upstream's scheduler does without letting the executor move the
+  status back.
 - **Logs**: each command line is published to the Redis stream named after the
   job with `stepId`/`output` fields. The stream is capped at 200,000 records and
   deleted when the job finishes, so Redis does not accumulate one stream per

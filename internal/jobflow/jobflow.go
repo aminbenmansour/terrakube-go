@@ -28,6 +28,8 @@ type Step struct {
 	Error     string
 	Commands  []Command
 	OnFailure []Command
+	// OnReject runs instead of Commands when the run is rejected.
+	OnReject  []Command
 	Templates []ScheduleTemplate
 	// IgnoreError keeps the run going when the terraform command fails, as
 	// upstream's flow.ignoreError does.
@@ -126,6 +128,12 @@ func Parse(tcl *string) ([]Step, error) {
 				Priority int    `yaml:"priority"`
 				Verbose  bool   `yaml:"verbose"`
 			} `yaml:"onFailure"`
+			OnReject []struct {
+				Runtime  string `yaml:"runtime"`
+				Script   string `yaml:"script"`
+				Priority int    `yaml:"priority"`
+				Verbose  bool   `yaml:"verbose"`
+			} `yaml:"onReject"`
 			Templates []struct {
 				Name     string `yaml:"name"`
 				Schedule string `yaml:"schedule"`
@@ -174,6 +182,15 @@ func Parse(tcl *string) ([]Step, error) {
 				Verbose:  command.Verbose,
 			})
 		}
+		var onReject []Command
+		for _, command := range flow.OnReject {
+			onReject = append(onReject, Command{
+				Runtime:  strings.ToUpper(strings.TrimSpace(command.Runtime)),
+				Script:   command.Script,
+				Priority: command.Priority,
+				Verbose:  command.Verbose,
+			})
+		}
 		var templates []ScheduleTemplate
 		for _, template := range flow.Templates {
 			templates = append(templates, ScheduleTemplate{
@@ -188,6 +205,7 @@ func Parse(tcl *string) ([]Step, error) {
 			Error:            flow.Error,
 			Commands:         commands,
 			OnFailure:        onFailure,
+			OnReject:         onReject,
 			Templates:        templates,
 			IgnoreError:      flow.IgnoreError,
 			RequireSavedPlan: flow.RequireSavedPlan,
