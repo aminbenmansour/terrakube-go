@@ -9,14 +9,17 @@ import (
 	"sort"
 	"strconv"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/aminbenmansour/terrakube-go/internal/jobflow"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
 
-// runCustomScripts executes a customScripts step: each command runs in
-// priority order in the workspace, with the run's environment, and the step
-// fails when a script exits non-zero. Upstream's ScriptEngineService/BashEngine
-// is the reference; Groovy needs a JVM and is reported as unsupported.
+// runCustomScripts executes a customScripts step, or the commands of an
+// approval step whose run was approved: each command runs in priority order in
+// the workspace, with the run's environment, and the step fails when a script
+// exits non-zero. Upstream's ScriptEngineService/BashEngine is the reference;
+// Groovy needs a JVM and is reported as unsupported.
 func (e *Executor) runCustomScripts(ctx context.Context, job store.Job, ws store.Workspace, step store.Step, flow jobflow.Step) error {
 	jobCtx, stopWatching := e.watchJob(ctx, job.ID)
 	defer stopWatching()
@@ -96,6 +99,85 @@ func (e *Executor) runScriptList(ctx, jobCtx context.Context, job store.Job, ws 
 		}
 	}
 	return nil
+}
+
+// runRejectedApproval runs the onReject scripts of a rejected run's pending
+// approval step. The run stays rejected: upstream dispatches the scripts and
+// the executor skips its status callbacks, then the scheduler fails the steps
+// that will not run.
+func (e *Executor) runRejectedApproval(ctx context.Context, job store.Job, ws store.Workspace) error {
+	step, flow, found, err := e.rejectedApprovalStep(ctx, job)
+	if err != nil {
+		return err
+	}
+	if found {
+		if err := e.runRejectedScripts(ctx, job, ws, step, flow); err != nil {
+			// The run is already rejected, so a failure here is logged rather
+			// than retried: upstream's dispatch is fire and forget.
+			e.deps.Logger.Warn("could not run the approval step's onReject scripts",
+				"job_id", job.ID, "step_id", step.ID, "error", err)
+		}
+	}
+
+	steps, err := e.deps.Store.ListStepsByJob(ctx, job.ID)
+	if err != nil {
+		return transient(err)
+	}
+	for _, step := range steps {
+		if step.Status == nil || (*step.Status != "pending" && *step.Status != "running") {
+			continue
+		}
+		if err := e.markStep(ctx, step, "failed", ""); err != nil {
+			e.deps.Logger.Warn("could not fail a step of a rejected run",
+				"job_id", job.ID, "step_id", step.ID, "error", err)
+		}
+	}
+	return nil
+}
+
+// rejectedApprovalStep is the pending step waiting for an approval that carries
+// onReject scripts, if the run stopped at one.
+func (e *Executor) rejectedApprovalStep(ctx context.Context, job store.Job) (store.Step, jobflow.Step, bool, error) {
+	step, err := e.deps.Store.GetPendingStepByJob(ctx, job.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Step{}, jobflow.Step{}, false, nil
+	}
+	if err != nil {
+		return store.Step{}, jobflow.Step{}, false, transient(err)
+	}
+	flow, found, err := jobflow.TypeForStep(job.Tcl, step.StepNumber)
+	if err != nil {
+		return store.Step{}, jobflow.Step{}, false, nil
+	}
+	if !found || flow.Type != jobflow.TypeApproval || len(flow.OnReject) == 0 {
+		return store.Step{}, jobflow.Step{}, false, nil
+	}
+	return step, flow, true, nil
+}
+
+// runRejectedScripts runs the onReject list like a customScripts step and
+// records the output on the approval step, which stays failed.
+func (e *Executor) runRejectedScripts(ctx context.Context, job store.Job, ws store.Workspace, step store.Step, flow jobflow.Step) error {
+	jobCtx, stopWatching := e.watchJob(ctx, job.ID)
+	defer stopWatching()
+	jobCtx, stopTimeout := e.jobContext(jobCtx)
+	defer stopTimeout()
+
+	prepared, err := e.prepareWorkspace(jobCtx, job, ws, step, flow)
+	if err != nil {
+		if e.timedOut(jobCtx) {
+			return e.timeoutError(err)
+		}
+		if jobCtx.Err() != nil && ctx.Err() == nil {
+			return errJobCancelled
+		}
+		return err
+	}
+	defer func() { _ = os.RemoveAll(prepared.workDir) }()
+
+	sink := newLogSink(ctx, e.deps.Queue, e.deps.Logger, job.ID, step.ID, newRedactor(prepared.secrets))
+	_ = e.runScriptList(ctx, jobCtx, job, ws, step, prepared, sink, flow.OnReject)
+	return e.completeStep(ctx, job, step, sink, "failed")
 }
 
 // scriptEnvironment is the run's environment plus the variables upstream's
