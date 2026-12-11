@@ -1868,6 +1868,19 @@ running.
   later step packages anything. The executor deletes the bundle after a
   successful apply, and the API deletes it when a run ends through
   `PATCH /job/{id}` (cancel, reject or failure).
+  A step that sets `importCommands` fetches its `commands` from the named
+  repository instead of the template: the executor clones `repository` at
+  `branch` (a public clone when `vcsId` is empty, and the VCS connection's
+  token otherwise), reads `commands.yaml` from the first folder of the
+  comma-separated `folder` list (`/` or an empty folder means the repository
+  root), and runs those commands in the step's phases. The file has the same
+  `commands` list as a flow step, at most 1 MiB. The imported
+  `inputsEnv`/`inputsTerraform` are loaded like the step's own, and win over
+  them when both name the same key, as upstream's `loadOtherEnvironmentVariables`
+  merges them. A repository that cannot be cloned or read, or a missing
+  `commands.yaml`, fails the step with a clear message rather than running it
+  without the scripts it was built on; upstream logs the error and runs no
+  commands.
   An approval step runs its `commands` when the run is approved and its
   `onReject` scripts when it is rejected, both dispatched to the executor by
   the re-queued run. A rejected run stays `rejected`: its `onReject` scripts

@@ -464,6 +464,14 @@ func (e *Executor) processJob(ctx context.Context, jobID int64) error {
 				flowType = jobflow.TypeTerraformApply
 			}
 		}
+		if found && flow.ImportCommands != nil {
+			// The step's scripts come from a repository instead of the
+			// template, so they are fetched before anything runs.
+			flow, err = e.resolveImportCommands(ctx, job, flow)
+			if err != nil {
+				return e.failJob(ctx, job, ws, step, err)
+			}
+		}
 
 		switch flowType {
 		case jobflow.TypeTerraformPlan, jobflow.TypeTerraformPlanDestroy:

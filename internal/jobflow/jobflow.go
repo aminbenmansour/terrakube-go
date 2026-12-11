@@ -33,6 +33,9 @@ type Step struct {
 	Templates []ScheduleTemplate
 	// Artifacts are the globs of files a plan step hands to its apply step.
 	Artifacts []string
+	// ImportCommands names a repository whose commands.yaml supplies this
+	// step's Commands, as upstream's flow.importCommands does.
+	ImportCommands *ImportCommands
 	// IgnoreError keeps the run going when the terraform command fails, as
 	// upstream's flow.ignoreError does.
 	IgnoreError bool
@@ -45,6 +48,50 @@ type Step struct {
 	InputsTerraform map[string]string
 	// Team is the approval step's team: only its members may approve the run.
 	Team string
+}
+
+// ImportCommands is a step's imported command repository: the clone source, the
+// branch and folder holding commands.yaml, the VCS connection private clones
+// authenticate with, and the organization globals the step runs with.
+type ImportCommands struct {
+	Repository      string
+	Folder          string
+	Branch          string
+	VcsID           string
+	InputsEnv       map[string]string
+	InputsTerraform map[string]string
+}
+
+type importCommandsYAML struct {
+	Repository      string            `yaml:"repository"`
+	Folder          string            `yaml:"folder"`
+	Branch          string            `yaml:"branch"`
+	VcsID           string            `yaml:"vcsId"`
+	InputsEnv       map[string]string `yaml:"inputsEnv"`
+	InputsTerraform map[string]string `yaml:"inputsTerraform"`
+}
+
+// commandYAML is one command as a flow step or a commands.yaml writes it.
+type commandYAML struct {
+	Runtime    string `yaml:"runtime"`
+	Script     string `yaml:"script"`
+	Priority   int    `yaml:"priority"`
+	Verbose    bool   `yaml:"verbose"`
+	Before     bool   `yaml:"before"`
+	After      bool   `yaml:"after"`
+	BeforeInit bool   `yaml:"beforeInit"`
+}
+
+func (c commandYAML) toCommand() Command {
+	return Command{
+		Runtime:    strings.ToUpper(strings.TrimSpace(c.Runtime)),
+		Script:     c.Script,
+		Priority:   c.Priority,
+		Verbose:    c.Verbose,
+		Before:     c.Before,
+		After:      c.After,
+		BeforeInit: c.BeforeInit,
+	}
 }
 
 // Command is one script of a customScripts step: the runtime that runs it,
@@ -106,37 +153,20 @@ func Parse(tcl *string) ([]Step, error) {
 	}
 	var document struct {
 		Flow []struct {
-			Type             string            `yaml:"type"`
-			Name             string            `yaml:"name"`
-			Step             int               `yaml:"step"`
-			Error            string            `yaml:"error"`
-			IgnoreError      bool              `yaml:"ignoreError"`
-			RequireSavedPlan bool              `yaml:"requireSavedPlan"`
-			InputsEnv        map[string]string `yaml:"inputsEnv"`
-			InputsTerraform  map[string]string `yaml:"inputsTerraform"`
-			Team             string            `yaml:"team"`
-			Commands         []struct {
-				Runtime    string `yaml:"runtime"`
-				Script     string `yaml:"script"`
-				Priority   int    `yaml:"priority"`
-				Verbose    bool   `yaml:"verbose"`
-				Before     bool   `yaml:"before"`
-				After      bool   `yaml:"after"`
-				BeforeInit bool   `yaml:"beforeInit"`
-			} `yaml:"commands"`
-			OnFailure []struct {
-				Runtime  string `yaml:"runtime"`
-				Script   string `yaml:"script"`
-				Priority int    `yaml:"priority"`
-				Verbose  bool   `yaml:"verbose"`
-			} `yaml:"onFailure"`
-			OnReject []struct {
-				Runtime  string `yaml:"runtime"`
-				Script   string `yaml:"script"`
-				Priority int    `yaml:"priority"`
-				Verbose  bool   `yaml:"verbose"`
-			} `yaml:"onReject"`
-			Templates []struct {
+			Type             string              `yaml:"type"`
+			Name             string              `yaml:"name"`
+			Step             int                 `yaml:"step"`
+			Error            string              `yaml:"error"`
+			IgnoreError      bool                `yaml:"ignoreError"`
+			RequireSavedPlan bool                `yaml:"requireSavedPlan"`
+			InputsEnv        map[string]string   `yaml:"inputsEnv"`
+			InputsTerraform  map[string]string   `yaml:"inputsTerraform"`
+			Team             string              `yaml:"team"`
+			ImportCommands   *importCommandsYAML `yaml:"importCommands"`
+			Commands         []commandYAML       `yaml:"commands"`
+			OnFailure        []commandYAML       `yaml:"onFailure"`
+			OnReject         []commandYAML       `yaml:"onReject"`
+			Templates        []struct {
 				Name     string `yaml:"name"`
 				Schedule string `yaml:"schedule"`
 			} `yaml:"templates"`
@@ -166,15 +196,7 @@ func Parse(tcl *string) ([]Step, error) {
 		}
 		var commands []Command
 		for _, command := range flow.Commands {
-			commands = append(commands, Command{
-				Runtime:    strings.ToUpper(strings.TrimSpace(command.Runtime)),
-				Script:     command.Script,
-				Priority:   command.Priority,
-				Verbose:    command.Verbose,
-				Before:     command.Before,
-				After:      command.After,
-				BeforeInit: command.BeforeInit,
-			})
+			commands = append(commands, command.toCommand())
 		}
 		var onFailure []Command
 		for _, command := range flow.OnFailure {
@@ -201,6 +223,17 @@ func Parse(tcl *string) ([]Step, error) {
 				Schedule: strings.TrimSpace(template.Schedule),
 			})
 		}
+		var imported *ImportCommands
+		if flow.ImportCommands != nil {
+			imported = &ImportCommands{
+				Repository:      strings.TrimSpace(flow.ImportCommands.Repository),
+				Folder:          strings.TrimSpace(flow.ImportCommands.Folder),
+				Branch:          strings.TrimSpace(flow.ImportCommands.Branch),
+				VcsID:           strings.TrimSpace(flow.ImportCommands.VcsID),
+				InputsEnv:       flow.ImportCommands.InputsEnv,
+				InputsTerraform: flow.ImportCommands.InputsTerraform,
+			}
+		}
 		steps = append(steps, Step{
 			Number:           number,
 			Type:             strings.TrimSpace(flow.Type),
@@ -211,6 +244,7 @@ func Parse(tcl *string) ([]Step, error) {
 			OnReject:         onReject,
 			Templates:        templates,
 			Artifacts:        flow.Artifacts,
+			ImportCommands:   imported,
 			IgnoreError:      flow.IgnoreError,
 			RequireSavedPlan: flow.RequireSavedPlan,
 			InputsEnv:        flow.InputsEnv,
@@ -219,6 +253,23 @@ func Parse(tcl *string) ([]Step, error) {
 		})
 	}
 	return steps, nil
+}
+
+// ParseCommands decodes a commands.yaml document, the file a step's
+// importCommands repository holds in its folder, into the scripts the step
+// runs. Upstream parses the same file into its CommandConfig.
+func ParseCommands(document []byte) ([]Command, error) {
+	var contents struct {
+		Commands []commandYAML `yaml:"commands"`
+	}
+	if err := yaml.Unmarshal(document, &contents); err != nil {
+		return nil, errors.New("the imported commands file is not a YAML document")
+	}
+	commands := make([]Command, 0, len(contents.Commands))
+	for _, command := range contents.Commands {
+		commands = append(commands, command.toCommand())
+	}
+	return commands, nil
 }
 
 // IsPlanOnly reports whether every step of a flow plans, as upstream's
