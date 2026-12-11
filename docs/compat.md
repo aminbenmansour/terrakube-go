@@ -1852,6 +1852,22 @@ running.
   `inputsTerraform` loads the organization globals it names (each value is a
   global's key, with or without a leading `$`) instead of every global of that
   category; the workspace's own variables still win and keep their names.
+  A plan step's `artifacts` globs name the files it hands to its apply step:
+  the plan step packs them into one bundle at
+  `plan-artifacts/{org}/{workspace}/{job}/{step}/plan-artifacts.tar.gz`, records
+  its location and sha256 on the job (`terraformPlanArtifacts` and
+  `terraformPlanArtifactsChecksum`), and the apply step restores them into its
+  fresh clone before `terraform init`, refusing a location that is not this
+  job's bundle and a checksum that does not match. A pattern may reference a
+  `${VAR}` from the run's environment (a pattern whose variable is unset is
+  dropped) and may be prefixed `optional:` when matching nothing is fine; every
+  other pattern that matches no file fails the plan, symbolic links are never
+  packaged, and Terraform's own working data and credentials are excluded.
+  `TERRAKUBE_PLAN_ARTIFACTS` replaces the step's globs, and an empty value
+  disables the feature for that workspace. Only a plan with changes that has a
+  later step packages anything. The executor deletes the bundle after a
+  successful apply, and the API deletes it when a run ends through
+  `PATCH /job/{id}` (cancel, reject or failure).
   An approval step runs its `commands` when the run is approved and its
   `onReject` scripts when it is rejected, both dispatched to the executor by
   the re-queued run. A rejected run stays `rejected`: its `onReject` scripts

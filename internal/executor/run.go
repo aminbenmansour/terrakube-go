@@ -111,6 +111,10 @@ func (e *Executor) runPlan(ctx context.Context, job store.Job, ws store.Workspac
 			e.deps.Logger.Warn("could not archive the plan JSON; drift evaluation will skip this run",
 				"job_id", job.ID, "error", err)
 		}
+		if err := e.packagePlanArtifactsForStep(ctx, job, ws, step, flow, prepared, sink, changes, destroy); err != nil {
+			_ = e.completeStep(ctx, job, step, sink, "failed")
+			return fmt.Errorf("save plan artifacts: %w", err)
+		}
 	}
 	if _, err := e.deps.Store.UpdateJobPlanChanges(ctx, store.UpdateJobPlanChangesParams{
 		ID:          job.ID,
@@ -160,6 +164,10 @@ func (e *Executor) runApply(ctx context.Context, job store.Job, ws store.Workspa
 	sink := newLogSink(ctx, e.deps.Queue, e.deps.Logger, job.ID, step.ID, newRedactor(prepared.secrets))
 	if !e.startStep(ctx, job, step) {
 		return errJobCancelled
+	}
+	if err := e.restorePlanArtifacts(ctx, job, prepared, sink); err != nil {
+		_ = e.completeStep(ctx, job, step, sink, "failed")
+		return fmt.Errorf("restore plan artifacts: %w", err)
 	}
 	if err := e.runStepScripts(ctx, jobCtx, job, ws, step, prepared, sink, "beforeInit", flow.Commands); err != nil {
 		return err
@@ -239,6 +247,8 @@ func (e *Executor) finishApply(ctx context.Context, job store.Job, ws store.Work
 		_ = e.completeStep(ctx, job, step, sink, "failed")
 		return fmt.Errorf("archive state history: %w", err)
 	}
+	// The bundle has been used; a later run must not apply it again.
+	e.cleanupPlanArtifacts(ctx, job)
 	return e.completeStep(ctx, job, step, sink, "completed")
 }
 
