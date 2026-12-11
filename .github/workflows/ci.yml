@@ -16,7 +16,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.27.x"
+          go-version-file: go.mod
           cache: true
 
       - name: Download modules
@@ -61,7 +61,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.27.x"
+          go-version-file: go.mod
           cache: true
 
       # Working tree only: history is covered by GitGuardian on pull requests.
@@ -119,7 +119,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.27.x"
+          go-version-file: go.mod
           cache: true
 
       # These packages skip without a database or Redis, so the unit job alone
@@ -160,7 +160,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.27.x"
+          go-version-file: go.mod
           cache: true
 
       - name: Executor end-to-end test
