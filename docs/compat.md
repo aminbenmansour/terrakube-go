@@ -597,7 +597,7 @@ upstream annotates:
 | `template` | `manageTemplate` |
 | `collection`, its items and references | `manageCollection` |
 | `workspace`, `project`, `tag`, `workspaceTag`, `variable`, `notificationConfiguration`, `access`, `projectAccess` | `manageWorkspace` |
-| `PATCH /organization/{org}/job/{id}` | `manageJob` |
+| `PATCH /organization/{org}/job/{id}` | `approveJob` (cancelling too) |
 | `organization`, `team`, `agent`, `globalvar`, `action` | owner only |
 
 A workspace `access` row and its project's `project_access` rows add the five
@@ -969,7 +969,12 @@ Captured from `azbuilder/api-server:2.34.3`; the responses are in
   including the dispatch and PR columns we do not have yet, as null). PATCH
   answers **204 with no body** like upstream, accepts its status enum, rejects
   anything else with `400 Invalid value: ...`, and refuses `approved` unless the
-  job is `waitingApproval` (409). It calls the same `UpdateJobStatus` path as the
+  job is `waitingApproval` (409). The status field is approve-only upstream: the
+  plan role cannot move a run, cancelling included, so a plan-only member gets
+  **403 UpdatePermission Denied**. Approving or rejecting a job whose flow names
+  an approval `team` also needs one of the caller's groups to match that team
+  (the instance owner is exempt), and approving a flow that destroys needs
+  `destroyJob`. It calls the same `UpdateJobStatus` path as the
   TFE discard action, so `jobstatus.Wrap` still publishes to subscriptions.
 - Workspace PATCH answers **204 with no body**, for attributes and relationships
   alike, as upstream does. `relationships.project` is stored on create and
