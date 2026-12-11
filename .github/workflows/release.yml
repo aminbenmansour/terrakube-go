@@ -45,7 +45,7 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository_owner }}/terrakube-${{ matrix.service }}
           tags: |
-            type=ref,event=tag
+            type=semver,pattern={{version}}
             type=raw,value=latest
 
       - id: args
