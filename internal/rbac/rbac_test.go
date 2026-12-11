@@ -171,7 +171,7 @@ func TestApplyTeamMapsEveryField(t *testing.T) {
 		ManageState: true, ManageWorkspace: true, ManageModule: true,
 		ManageProvider: true, ManageVcs: true, ManageTemplate: true,
 		ManageCollection: true, ManageJob: true, PlanJob: true,
-		ApproveJob: true, ManagePermission: true, ManagePolicies: true,
+		ApproveJob: true, ManagePermission: true, ManagePolicies: true, DestroyJob: true,
 	}
 	custom := rbac.Flags{
 		Role: "custom", ManageWorkspace: true, ManageState: true, ManageModule: true,
@@ -187,10 +187,11 @@ func TestApplyTeamMapsEveryField(t *testing.T) {
 	}
 }
 
-// Access rows add five permissions and never the organization ones.
+// Access rows add six permissions and never the organization ones.
 func TestApplyAccessMapsOnlyItsFields(t *testing.T) {
 	want := rbac.Permissions{
 		ManageState: true, ManageWorkspace: true, ManageJob: true, PlanJob: true, ApproveJob: true,
+		DestroyJob: true,
 	}
 	custom := rbac.Flags{
 		Role: "custom", ManageWorkspace: true, ManageState: true, PlanJob: true,

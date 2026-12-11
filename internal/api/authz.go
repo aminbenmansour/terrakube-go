@@ -376,7 +376,7 @@ func (a *API) projectInOrganization(next http.Handler) http.Handler {
 
 // The permission set equivalents of rbac's flag checks, for requireWrite.
 func canManageWorkspace(p rbac.Permissions) bool  { return p.ManageWorkspace }
-func canManageJob(p rbac.Permissions) bool        { return p.ManageJob }
+func canApproveJob(p rbac.Permissions) bool       { return p.ApproveJob }
 func canManageVcs(p rbac.Permissions) bool        { return p.ManageVcs }
 func canManageTemplate(p rbac.Permissions) bool   { return p.ManageTemplate }
 func canManageProvider(p rbac.Permissions) bool   { return p.ManageProvider }

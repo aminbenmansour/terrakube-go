@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -384,5 +385,82 @@ func TestJobJSONStringList(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("%s: names = %q, want %q", tc.name, got, tc.want)
 		}
+	}
+}
+
+const approveBody = `{"data":{"type":"job","id":"7","attributes":{"status":"approved"}}}`
+
+func (s *stubQuerier) ListPolicyEvaluationsByJob(context.Context, int64) ([]store.ListPolicyEvaluationsByJobRow, error) {
+	return nil, s.err
+}
+
+func approvalStub(role string, flags store.Team) *stubQuerier {
+	flags.Name = "approvers"
+	flags.OrganizationID = authzOrg
+	flags.Role = strPtr(role)
+	return &stubQuerier{
+		org: store.Organization{ID: authzOrg, Name: "mine"},
+		jobs: []store.Job{{
+			ID: jobID, OrganizationID: authzOrg, WorkspaceID: authzWS, Status: "waitingApproval",
+		}},
+		workspaces: []store.Workspace{{ID: authzWS, OrganizationID: authzOrg, Name: "demo"}},
+		teams:      []store.Team{flags},
+	}
+}
+
+func TestJobApprovalNeedsTheApproveRight(t *testing.T) {
+	q := approvalStub("plan", store.Team{})
+	rec := authzRequest(t, authzAPI(t, q), "approvers", http.MethodPatch,
+		"/organization/"+authzOrg+"/job/7", approveBody)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("plan role status = %d, want 403: %s", rec.Code, rec.Body.String())
+	}
+
+	q = approvalStub("write", store.Team{})
+	rec = authzRequest(t, authzAPI(t, q), "approvers", http.MethodPatch,
+		"/organization/"+authzOrg+"/job/7", approveBody)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("write role status = %d, want 204: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestJobApprovalTeamLimitsWhoMayDecide(t *testing.T) {
+	team := "platform"
+	q := approvalStub("write", store.Team{})
+	q.jobs[0].ApprovalTeam = &team
+
+	rec := authzRequest(t, authzAPI(t, q), "approvers", http.MethodPatch,
+		"/organization/"+authzOrg+"/job/7", approveBody)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("outside the team status = %d, want 403: %s", rec.Code, rec.Body.String())
+	}
+
+	rec = authzRequest(t, authzAPI(t, q), "platform,approvers", http.MethodPatch,
+		"/organization/"+authzOrg+"/job/7", approveBody)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("team member status = %d, want 204: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestJobApprovalOfADestroyNeedsTheDestroyRight(t *testing.T) {
+	tcl := base64.StdEncoding.EncodeToString([]byte("flow:\n" +
+		"  - type: terraformPlanDestroy\n    step: 100\n" +
+		"  - type: approval\n    step: 150\n" +
+		"  - type: terraformDestroy\n    step: 200\n"))
+
+	q := approvalStub("custom", store.Team{ApproveJob: true})
+	q.jobs[0].Tcl = &tcl
+	rec := authzRequest(t, authzAPI(t, q), "approvers", http.MethodPatch,
+		"/organization/"+authzOrg+"/job/7", approveBody)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("without destroy status = %d, want 403: %s", rec.Code, rec.Body.String())
+	}
+
+	q = approvalStub("custom", store.Team{ApproveJob: true, DestroyJob: true})
+	q.jobs[0].Tcl = &tcl
+	rec = authzRequest(t, authzAPI(t, q), "approvers", http.MethodPatch,
+		"/organization/"+authzOrg+"/job/7", approveBody)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("with destroy status = %d, want 204: %s", rec.Code, rec.Body.String())
 	}
 }

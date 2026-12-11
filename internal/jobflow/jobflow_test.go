@@ -205,6 +205,76 @@ func TestSeed(t *testing.T) {
 	}
 }
 
+func TestTemplateDestroys(t *testing.T) {
+	tests := []struct {
+		name string
+		tcl  *string
+		want Destruction
+	}{
+		{name: "no flow", tcl: nil, want: DestructionNo},
+		{name: "blank flow", tcl: encode(""), want: DestructionNo},
+		{name: "plan only", tcl: encode("flow:\n  - type: terraformPlan\n    step: 100\n"), want: DestructionNo},
+		{
+			name: "destroy without approval",
+			tcl:  encode("flow:\n  - type: terraformPlanDestroy\n    step: 100\n  - type: terraformDestroy\n    step: 200\n"),
+			want: DestructionWithoutApproval,
+		},
+		{
+			name: "apply after a destroy plan without approval",
+			tcl:  encode("flow:\n  - type: terraformPlanDestroy\n    step: 100\n  - type: terraformApply\n    step: 200\n"),
+			want: DestructionWithoutApproval,
+		},
+		{
+			name: "destroy after approval",
+			tcl: encode("flow:\n  - type: terraformPlanDestroy\n    step: 100\n" +
+				"  - type: approval\n    step: 150\n  - type: terraformDestroy\n    step: 200\n"),
+			want: DestructionAfterApproval,
+		},
+		{name: "unreadable flow", tcl: encode("not base64"), want: DestructionWithoutApproval},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := TemplateDestroys(test.tcl); got != test.want {
+				t.Errorf("TemplateDestroys() = %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
+func TestAppliesWithoutApproval(t *testing.T) {
+	tests := []struct {
+		name string
+		tcl  *string
+		want bool
+	}{
+		{name: "no flow", tcl: nil},
+		{name: "plan only", tcl: encode("flow:\n  - type: terraformPlan\n    step: 100\n")},
+		{
+			name: "apply with no approval",
+			tcl:  encode("flow:\n  - type: terraformPlan\n    step: 100\n  - type: terraformApply\n    step: 200\n"),
+			want: true,
+		},
+		{
+			name: "apply after an approval",
+			tcl: encode("flow:\n  - type: terraformPlan\n    step: 100\n" +
+				"  - type: approval\n    step: 150\n  - type: terraformApply\n    step: 200\n"),
+		},
+		{
+			name: "destroy apply does not count as an apply",
+			tcl: encode("flow:\n  - type: terraformPlanDestroy\n    step: 100\n" +
+				"  - type: terraformApply\n    step: 200\n"),
+		},
+		{name: "unreadable flow", tcl: encode("not base64"), want: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := AppliesWithoutApproval(test.tcl); got != test.want {
+				t.Errorf("AppliesWithoutApproval() = %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
 func TestTypeForStep(t *testing.T) {
 	tcl := encode("flow:\n  - type: terraformPlanDestroy\n    step: 100\n")
 	step, found, err := TypeForStep(tcl, 100)

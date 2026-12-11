@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -12,6 +13,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/aminbenmansour/terrakube-go/internal/auth"
+	"github.com/aminbenmansour/terrakube-go/internal/jobflow"
 	"github.com/aminbenmansour/terrakube-go/internal/jsonapi"
 	"github.com/aminbenmansour/terrakube-go/internal/policy"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
@@ -130,6 +133,13 @@ func (a *API) updateJob(w http.ResponseWriter, r *http.Request) {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Value", "Invalid value: "+status)
 		return
 	}
+	// Upstream's status field is approve-only: the plan role cannot move a run,
+	// and a cancel is another status update. The route requires the approve
+	// right; a designated approval team and the destroy right narrow it further.
+	if (status == "approved" || status == "rejected") && !a.mayDecideApproval(r, job, status) {
+		writePermissionDenied(w, r.Method)
+		return
+	}
 	// A cancelled job stays cancelled. The executor may have been handed the run
 	// just before the cancel and still reports it running and then finished;
 	// accepting that would bring the cancelled run back.
@@ -181,6 +191,35 @@ func (a *API) updateJob(w http.ResponseWriter, r *http.Request) {
 		LastJobStatus: status,
 	})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// mayDecideApproval applies upstream's approval checks: the run's approval team
+// must name one of the caller's groups, and approving a flow that destroys
+// needs the destroy right. The route already required the approve right.
+func (a *API) mayDecideApproval(r *http.Request, job store.Job, status string) bool {
+	if a.callerIsOwner(r) {
+		return true
+	}
+	if status == "approved" && jobDestroys(job) {
+		access, _ := authorizationFrom(r.Context())
+		if !access.Permissions.DestroyJob {
+			return false
+		}
+	}
+	if job.ApprovalTeam == nil || *job.ApprovalTeam == "" {
+		return true
+	}
+	identity, ok := auth.IdentityFromContext(r.Context())
+	return ok && slices.Contains(identity.Groups, *job.ApprovalTeam)
+}
+
+// jobDestroys reports whether the run's flow destroys. A Terraform CLI run has
+// no flow of its own and carries the destroy command instead.
+func jobDestroys(job store.Job) bool {
+	if job.Tcl != nil && strings.TrimSpace(*job.Tcl) != "" {
+		return jobflow.TemplateDestroys(job.Tcl) != jobflow.DestructionNo
+	}
+	return job.Command != nil && strings.EqualFold(*job.Command, "destroy")
 }
 
 // jobInOrganization loads the job and proves it belongs to the organization in
