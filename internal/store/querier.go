@@ -28,6 +28,7 @@ type Querier interface {
 	// the outbox without a leader lock; the update itself is the claim.
 	ClaimNotificationOutbox(ctx context.Context) (NotificationOutbox, error)
 	ClaimRunTriggerEvent(ctx context.Context) (RunTriggerEvent, error)
+	ClearJobPlanArtifacts(ctx context.Context, id int64) error
 	// Deleting a provider in use unlinks its workspaces instead of failing, which
 	// is what upstream does through the mapped relationship.
 	ClearWorkspaceVCS(ctx context.Context, vcsID *string) error
@@ -342,6 +343,9 @@ type Querier interface {
 	SetJobApprovalTeam(ctx context.Context, arg SetJobApprovalTeamParams) error
 	SetJobOverrideSource(ctx context.Context, arg SetJobOverrideSourceParams) (Job, error)
 	SetJobPRDetails(ctx context.Context, arg SetJobPRDetailsParams) (Job, error)
+	// The bundle a plan step stored for its apply step, and its sha256. Written by
+	// the executor only; cleared when the apply restores it or the run ends.
+	SetJobPlanArtifacts(ctx context.Context, arg SetJobPlanArtifactsParams) error
 	SetJobVariables(ctx context.Context, arg SetJobVariablesParams) (Job, error)
 	SetNotificationSecret(ctx context.Context, arg SetNotificationSecretParams) error
 	SetPolicyEvaluationStatus(ctx context.Context, arg SetPolicyEvaluationStatusParams) (PolicyEvaluation, error)
