@@ -178,6 +178,9 @@ type Permissions struct {
 	ApproveJob       bool `json:"approveJob"`
 	ManagePermission bool `json:"managePermission"`
 	ManagePolicies   bool `json:"managePolicies"`
+	// DestroyJob decides who may start or approve a run that destroys. It is
+	// not part of upstream's permission body, so it stays out of the JSON.
+	DestroyJob bool `json:"-"`
 }
 
 // ApplyTeam adds every permission an organization team grants.
@@ -192,6 +195,7 @@ func (p *Permissions) ApplyTeam(f Flags) {
 	p.ManageJob = p.ManageJob || CanManageJob(f)
 	p.PlanJob = p.PlanJob || CanPlanJob(f)
 	p.ApproveJob = p.ApproveJob || CanApproveJob(f)
+	p.DestroyJob = p.DestroyJob || CanDestroyJob(f)
 	p.ManagePolicies = p.ManagePolicies || CanManagePolicies(f)
 	// Upstream ties the Settings > Teams permission to workspace management.
 	p.ManagePermission = p.ManagePermission || CanManageWorkspace(f)
@@ -204,6 +208,7 @@ func (p *Permissions) ApplyAccess(f Flags) {
 	p.ManageJob = p.ManageJob || CanManageJob(f)
 	p.PlanJob = p.PlanJob || CanPlanJob(f)
 	p.ApproveJob = p.ApproveJob || CanApproveJob(f)
+	p.DestroyJob = p.DestroyJob || CanDestroyJob(f)
 }
 
 // ApplyProjectAccess adds the permissions a project access row grants.
