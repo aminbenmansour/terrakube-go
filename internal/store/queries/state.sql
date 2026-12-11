@@ -152,6 +152,22 @@ SET approval_team = $2,
     updated_date = now()
 WHERE id = $1;
 
+-- name: SetJobPlanArtifacts :exec
+-- The bundle a plan step stored for its apply step, and its sha256. Written by
+-- the executor only; cleared when the apply restores it or the run ends.
+UPDATE job
+SET terraform_plan_artifacts = $2,
+    terraform_plan_artifacts_checksum = $3,
+    updated_date = now()
+WHERE id = $1;
+
+-- name: ClearJobPlanArtifacts :exec
+UPDATE job
+SET terraform_plan_artifacts = NULL,
+    terraform_plan_artifacts_checksum = NULL,
+    updated_date = now()
+WHERE id = $1;
+
 -- name: CancelOpenSteps :exec
 -- A cancelled run leaves no step pending or running, matching upstream's
 -- deleteJobContext, so the run page does not show work that will never happen.
