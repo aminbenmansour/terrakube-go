@@ -199,6 +199,7 @@ func run() error {
 		CORSOrigins:       cfg.CORSOrigins,
 		VCSAllowLocal:     cfg.VCSAllowLocal,
 		WebhookV1Disabled: cfg.WebhookV1Disabled,
+		Queue:             q,
 	}
 	handler.Mount(api.MountPrefix, api.New(apiDeps))
 	handler.Mount("/pat/v1", api.NewPAT(api.Deps{

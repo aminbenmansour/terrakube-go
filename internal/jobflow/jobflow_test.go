@@ -205,6 +205,31 @@ func TestSeed(t *testing.T) {
 	}
 }
 
+func TestIsPlanOnly(t *testing.T) {
+	tests := []struct {
+		name string
+		tcl  *string
+		want bool
+	}{
+		{name: "no flow", tcl: nil},
+		{name: "plan only", tcl: encode("flow:\n  - type: terraformPlan\n    step: 100\n"), want: true},
+		{
+			name: "plan and plan destroy",
+			tcl:  encode("flow:\n  - type: terraformPlan\n    step: 100\n  - type: terraformPlanDestroy\n    step: 200\n"),
+			want: true,
+		},
+		{name: "apply", tcl: encode("flow:\n  - type: terraformPlan\n    step: 100\n  - type: terraformApply\n    step: 200\n")},
+		{name: "unreadable flow", tcl: encode("not base64")},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := IsPlanOnly(test.tcl); got != test.want {
+				t.Errorf("IsPlanOnly() = %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
 func TestTemplateDestroys(t *testing.T) {
 	tests := []struct {
 		name string

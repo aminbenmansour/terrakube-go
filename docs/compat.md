@@ -139,7 +139,13 @@ validates the workspace and uploaded configuration version, writes the
 configuration tarball URL to `job.override_source` with
 `job.override_branch = remote-content`, creates the CLI steps `100` (plan), `150`
 (approval) and `200` (apply), publishes the job ID to the Redis Stream
-`terrakube:jobs`, and returns the upstream run shape (`run-<job id>`).
+`terrakube:jobs`, and returns the upstream run shape (`run-<job id>`). The TFE
+route authenticates as the shared token or an internal token (see
+Authentication below), which the permission model treats like upstream's
+executor service or the development token, so it does not apply the per-user
+`destroyJob`/`approveJob` checks upstream's `RemoteTfeService.createRun` makes
+for a JWT; those checks run where a user identity exists, on the management
+API's run create.
 
 A run may carry the variables the CLI collected from `-var`, `-var-file` and
 `TF_VAR_` inputs as `data.attributes.variables`, a list of
@@ -598,6 +604,7 @@ upstream annotates:
 | `collection`, its items and references | `manageCollection` |
 | `workspace`, `project`, `tag`, `workspaceTag`, `variable`, `notificationConfiguration`, `access`, `projectAccess` | `manageWorkspace` |
 | `PATCH /organization/{org}/job/{id}` | `approveJob` (cancelling too) |
+| `POST /organization/{org}/job` | `planJob`, plus `destroyJob` or `approveJob` for a flow without an approval step (see below) |
 | `organization`, `team`, `agent`, `globalvar`, `action` | owner only |
 
 A workspace `access` row and its project's `project_access` rows add the five
@@ -976,6 +983,22 @@ Captured from `azbuilder/api-server:2.34.3`; the responses are in
   (the instance owner is exempt), and approving a flow that destroys needs
   `destroyJob`. It calls the same `UpdateJobStatus` path as the
   TFE discard action, so `jobstatus.Wrap` still publishes to subscriptions.
+- A run is started with `POST /organization/{id}/job`, the route the UI's
+  "Run now" dialog calls. The body names the workspace relationship and the
+  template, and may carry `overrideBranch`, `commitId`, `targetAddrs`,
+  `replaceAddrs` and `via`. The caller needs `planJob` on the workspace — not
+  `manageJob`, because an approve-only grant must not queue runs — and gets
+  upstream's `CreatePermission Denied` otherwise. Like upstream's
+  `JobRunRightsHook`, a template that destroys with no approval step before it
+  needs `destroyJob`, and on a workspace with `requireApproveToApply` a
+  template that applies with no approval step before it needs `approveJob`;
+  both answer `403` with upstream's `JobRunRights` text. A run that waits at an
+  approval step stays queueable by a plan-only member, and deciding that
+  approval still needs `approveJob` (and `destroyJob` for a destroying flow).
+  The same `WorkspaceBranchPolicy` rule as upstream refuses a run that can
+  change infrastructure from another branch or with a pinned commit (`403`);
+  a plan-only template may run on any branch. The API creates the row, seeds
+  the template's steps and publishes the job to the executor.
 - Workspace PATCH answers **204 with no body**, for attributes and relationships
   alike, as upstream does. `relationships.project` is stored on create and
   update; an id that does not exist is `404 Unknown identifier <id> for project`
@@ -1003,7 +1026,7 @@ Captured from `azbuilder/api-server:2.34.3`; the responses are in
 | project | `GET/POST /organization/{id}/project`, `GET/PATCH/DELETE /project/{id}`, `GET/PATCH/DELETE /organization/{id}/project/{id}`, `GET /project/{id}/workspace` |
 | workspace | `GET/POST /organization/{id}/workspace`, `GET/PATCH/DELETE /workspace/{id}`, and the same pair under `/organization/{id}/workspace/{id}` |
 | variable | `GET/POST /workspace/{id}/variable`, `GET/PATCH/DELETE /variable/{id}`, and the same under `/organization/{id}/workspace/{id}/variable[/{id}]` |
-| job | `GET /organization/{id}/job`, `GET/PATCH /organization/{id}/job/{id}` |
+| job | `GET/POST /organization/{id}/job`, `GET/PATCH /organization/{id}/job/{id}` |
 | globalvar | `GET/POST /organization/{id}/globalvar`, `GET/PATCH/DELETE /organization/{id}/globalvar/{id}` |
 | operations | `POST /operations` — JSON:API atomic `add`/`update` for workspace |
 

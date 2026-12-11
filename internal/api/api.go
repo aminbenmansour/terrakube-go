@@ -5,6 +5,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -68,6 +69,13 @@ type Deps struct {
 	// RegistryURL is the public registry /registry/v1 proxies. Empty uses
 	// https://registry.terraform.io; tests point it at a local server.
 	RegistryURL string
+	// Queue starts a run the API created. Nil refuses run creation with 503.
+	Queue JobQueue
+}
+
+// JobQueue publishes a created run to the executor.
+type JobQueue interface {
+	EnqueueJob(ctx context.Context, jobID int64) (string, error)
 }
 
 // API holds the HTTP handlers.
@@ -146,6 +154,7 @@ func New(deps Deps) http.Handler {
 
 		// Runs.
 		r.Get("/job", a.listJobs)
+		r.Post("/job", a.createJob)
 		r.Route("/job/{jobID}", func(r chi.Router) {
 			r.Get("/", a.getJob)
 			r.With(a.requireWrite(canApproveJob)).Patch("/", a.updateJob)

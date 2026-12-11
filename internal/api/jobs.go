@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/google/uuid"
 
 	"github.com/aminbenmansour/terrakube-go/internal/auth"
 	"github.com/aminbenmansour/terrakube-go/internal/jobflow"
@@ -39,6 +42,155 @@ var jobStatuses = map[string]bool{
 
 type jobAttrs struct {
 	Status *string `json:"status"`
+}
+
+// jobCreateAttrs are the attributes the UI's new-run dialog sends. Upstream
+// exposes more on the job, but the scheduler owns them.
+type jobCreateAttrs struct {
+	CommitID          *string  `json:"commitId"`
+	OverrideBranch    *string  `json:"overrideBranch"`
+	ReplaceAddrs      []string `json:"replaceAddrs"`
+	TargetAddrs       []string `json:"targetAddrs"`
+	TemplateReference *string  `json:"templateReference"`
+	Via               *string  `json:"via"`
+}
+
+// createJob serves the UI's new-run dialog. Upstream creates the job through
+// Elide and the scheduler fills in its steps; this API creates the row, seeds
+// the template's steps and hands the run to the queue.
+func (a *API) createJob(w http.ResponseWriter, r *http.Request) {
+	data, err := jsonapi.DecodeRequest(r)
+	if err != nil {
+		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Request", err.Error())
+		return
+	}
+	if !requireType(w, data, "job") {
+		return
+	}
+	workspaceID, present, err := jsonapi.RelationshipID(data, "workspace")
+	if err != nil {
+		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Request", err.Error())
+		return
+	}
+	if !present || workspaceID == "" {
+		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Request", "The run requires a workspace.")
+		return
+	}
+	ws, err := a.deps.Store.GetWorkspace(r.Context(), workspaceID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			jsonapi.WriteError(w, http.StatusNotFound, "Not Found", "Unknown identifier ["+workspaceID+"] for workspace")
+			return
+		}
+		if !a.writeStoreError(w, "get run workspace", err) {
+			a.internalError(w, "get run workspace", err)
+		}
+		return
+	}
+	if ws.OrganizationID != param(r, "organizationID") {
+		jsonapi.WriteError(w, http.StatusNotFound, "Not Found", "The requested resource does not exist.")
+		return
+	}
+	access, err := a.resolveWorkspaceAuthorization(r, ws)
+	if err != nil {
+		a.internalError(w, "resolve workspace access", err)
+		return
+	}
+	// Creating a job needs plan rights; "manage job" would also match an
+	// approve-only grant, which must not queue runs.
+	if !access.Member || !access.Permissions.PlanJob {
+		writePermissionDenied(w, http.MethodPost)
+		return
+	}
+
+	attrs, err := jsonapi.DecodeAttributes[jobCreateAttrs](data)
+	if err != nil {
+		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attributes", err.Error())
+		return
+	}
+	if attrs.TemplateReference == nil || strings.TrimSpace(*attrs.TemplateReference) == "" {
+		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Value", "A run requires a template.")
+		return
+	}
+	template, err := a.deps.Store.GetTemplate(r.Context(), *attrs.TemplateReference)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			jsonapi.WriteError(w, http.StatusNotFound, "Not Found",
+				"Unknown identifier ["+*attrs.TemplateReference+"] for template")
+			return
+		}
+		if !a.writeStoreError(w, "get run template", err) {
+			a.internalError(w, "get run template", err)
+		}
+		return
+	}
+	if template.OrganizationID != ws.OrganizationID {
+		jsonapi.WriteError(w, http.StatusNotFound, "Not Found", "The requested resource does not exist.")
+		return
+	}
+	tcl := template.Tcl
+
+	// The right to plan is not the right to change infrastructure with nobody
+	// in the loop: a destroy without approval needs destroyJob, and on a
+	// workspace that asks for approval an apply without one needs approveJob.
+	if jobflow.TemplateDestroys(tcl) == jobflow.DestructionWithoutApproval && !access.Permissions.DestroyJob {
+		jsonapi.WriteError(w, http.StatusForbidden, "Forbidden", destroyRefusal(ws))
+		return
+	}
+	if ws.RequireApproveToApply && jobflow.AppliesWithoutApproval(tcl) && !access.Permissions.ApproveJob {
+		jsonapi.WriteError(w, http.StatusForbidden, "Forbidden", applyRefusal(ws))
+		return
+	}
+	if reason := runBranchRefusal(ws, attrs.OverrideBranch, attrs.CommitID, tcl); reason != "" {
+		jsonapi.WriteError(w, http.StatusForbidden, "Forbidden", reason)
+		return
+	}
+	if a.deps.Queue == nil {
+		jsonapi.WriteError(w, http.StatusServiceUnavailable, "Service Unavailable", "The run queue is not configured.")
+		return
+	}
+
+	via := "UI"
+	if attrs.Via != nil && strings.TrimSpace(*attrs.Via) != "" {
+		via = *attrs.Via
+	}
+	job, err := a.deps.Store.CreateJob(r.Context(), store.CreateJobParams{
+		OrganizationID:    ws.OrganizationID,
+		WorkspaceID:       ws.ID,
+		Status:            "pending",
+		Via:               via,
+		Refresh:           true,
+		PlanChanges:       true,
+		CreatedBy:         callerEmail(r),
+		Tcl:               tcl,
+		TemplateReference: attrs.TemplateReference,
+		CommitID:          attrs.CommitID,
+		OverrideBranch:    attrs.OverrideBranch,
+	})
+	if err != nil {
+		a.internalError(w, "create job", err)
+		return
+	}
+	if err := jobflow.CreateSteps(r.Context(), a.deps.Store, job.ID, jobflow.Seed(tcl)); err != nil {
+		_ = a.deps.Store.DeleteJob(r.Context(), job.ID)
+		a.internalError(w, "create run steps", err)
+		return
+	}
+	if err := a.storeRunAddresses(r.Context(), job.ID, attrs.TargetAddrs, attrs.ReplaceAddrs); err != nil {
+		_ = a.deps.Store.DeleteJob(r.Context(), job.ID)
+		a.internalError(w, "store run addresses", err)
+		return
+	}
+	_ = a.deps.Store.SetWorkspaceLastJob(r.Context(), store.SetWorkspaceLastJobParams{
+		ID:            ws.ID,
+		LastJobStatus: "pending",
+	})
+	if _, err := a.deps.Queue.EnqueueJob(r.Context(), job.ID); err != nil {
+		_, _ = a.deps.Store.UpdateJobStatus(r.Context(), store.UpdateJobStatusParams{ID: job.ID, Status: "failed"})
+		a.internalError(w, "enqueue run", err)
+		return
+	}
+	jsonapi.Write(w, http.StatusCreated, jsonapi.Document{Data: jobResource(job)}, jsonapi.ParseFieldsets(r))
 }
 
 func (a *API) listJobs(w http.ResponseWriter, r *http.Request) {
@@ -220,6 +372,90 @@ func jobDestroys(job store.Job) bool {
 		return jobflow.TemplateDestroys(job.Tcl) != jobflow.DestructionNo
 	}
 	return job.Command != nil && strings.EqualFold(*job.Command, "destroy")
+}
+
+// storeRunAddresses records the resources a run targets or replaces, as the
+// executor's -target/-replace flags and the run details read them.
+func (a *API) storeRunAddresses(ctx context.Context, jobID int64, targets, replaces []string) error {
+	if len(targets) == 0 && len(replaces) == 0 {
+		return nil
+	}
+	for kind, addresses := range map[string][]string{"TARGET": targets, "REPLACE": replaces} {
+		for _, name := range addresses {
+			if _, err := a.deps.Store.CreateAddress(ctx, store.CreateAddressParams{
+				ID: uuid.NewString(), Name: name, Type: kind, JobID: jobID,
+			}); err != nil {
+				return err
+			}
+		}
+	}
+	_, err := a.deps.Store.SetJobAddresses(ctx, store.SetJobAddressesParams{
+		ID:           jobID,
+		TargetAddrs:  jsonList(targets),
+		ReplaceAddrs: jsonList(replaces),
+	})
+	return err
+}
+
+// jsonList stores a list as JSON, or NULL when the run named none, as
+// upstream's string list converter does.
+func jsonList(values []string) *string {
+	if len(values) == 0 {
+		return nil
+	}
+	encoded, _ := json.Marshal(values)
+	value := string(encoded)
+	return &value
+}
+
+// runBranchRefusal mirrors upstream's WorkspaceBranchPolicy.violation for a run
+// a user starts: a plan-only template may run anywhere; a template that can
+// change infrastructure has to use the configured branch and its tip.
+func runBranchRefusal(ws store.Workspace, overrideBranch, commitID *string, tcl *string) string {
+	if !ws.RestrictApplyToConfiguredBranch || jobflow.IsPlanOnly(tcl) {
+		return ""
+	}
+	configured := configuredBranch(ws.Branch)
+	branch := configured
+	if overrideBranch != nil && strings.TrimSpace(*overrideBranch) != "" {
+		branch = shortRef(*overrideBranch)
+	}
+	if branch != configured {
+		return "Workspace " + ws.Name + " only allows plan runs on branches other than " + configured +
+			". Use a plan-only template for branch " + branch + ", or run this template on " + configured + "."
+	}
+	if commitID != nil && strings.TrimSpace(*commitID) != "" {
+		return "Workspace " + ws.Name + " only allows a run that can change infrastructure to use the tip of branch " +
+			configured + ". Remove the commit id or use a plan-only template."
+	}
+	return ""
+}
+
+// configuredBranch is the first branch a workspace names, without a refs/ prefix.
+func configuredBranch(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return shortRef(strings.Split(*value, ",")[0])
+}
+
+func shortRef(ref string) string {
+	ref = strings.TrimSpace(ref)
+	ref = strings.TrimPrefix(ref, "refs/heads/")
+	return strings.TrimPrefix(ref, "refs/tags/")
+}
+
+// The run-right refusals match upstream's JobRunRights messages.
+func destroyRefusal(ws store.Workspace) string {
+	return "Your teams can plan in workspace " + ws.Name + " but cannot start a run that destroys without an " +
+		"approval step. Use a template that asks for an approval first, or ask an administrator of the workspace " +
+		"for the destroy permission."
+}
+
+func applyRefusal(ws store.Workspace) string {
+	return "Workspace " + ws.Name + " requires the permission to approve runs to start an apply that has no " +
+		"approval step. Use a template that asks for an approval first, or ask an administrator of the workspace " +
+		"for the approve permission."
 }
 
 // jobInOrganization loads the job and proves it belongs to the organization in
