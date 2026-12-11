@@ -157,6 +157,7 @@ POST /organization/{organizationID}/collection/
 POST /organization/{organizationID}/collection/{collectionID}/item
 POST /organization/{organizationID}/collection/{collectionID}/reference
 POST /organization/{organizationID}/globalvar
+POST /organization/{organizationID}/job
 POST /organization/{organizationID}/module
 POST /organization/{organizationID}/notificationConfiguration
 POST /organization/{organizationID}/project
