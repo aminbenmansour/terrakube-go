@@ -230,6 +230,84 @@ func TestExecutorRunsTheTemplateFlow(t *testing.T) {
 			}
 		}
 	})
+	t.Run("a plan hands its artifact files to the apply", func(t *testing.T) {
+		script := "#!/bin/sh\n" +
+			"case \"$1\" in\n" +
+			"  init) exit 0 ;;\n" +
+			"  plan) : > tfplan; exit 2 ;;\n" +
+			"  apply) [ -f build/app.zip ] || exit 1; exit 0 ;;\n" +
+			"esac\nexit 0\n"
+		binaryPath := filepath.Join(t.TempDir(), "tofu")
+		if err := os.WriteFile(binaryPath, []byte(script), 0o755); err != nil {
+			t.Fatalf("write fake terraform: %v", err)
+		}
+		withArtifacts := New(Deps{
+			Store: st, Storage: backend, Layout: layout, Logger: testLogger(),
+			PublicURL: "https://example.invalid", Binary: binaryPath, WorkDir: t.TempDir(),
+		})
+		job := createJob(encode("flow:\n" +
+			"  - type: terraformPlan\n    step: 100\n    artifacts:\n      - build/**\n" +
+			"    commands:\n      - runtime: BASH\n        priority: 100\n        after: true\n" +
+			"        script: mkdir -p build && echo artifact > build/app.zip\n" +
+			"  - type: terraformApply\n    step: 200\n"))
+		if err := withArtifacts.processJob(ctx, job.ID); err != nil {
+			t.Fatalf("processJob() = %v", err)
+		}
+		final, err := st.GetJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("load job: %v", err)
+		}
+		if final.Status != "completed" {
+			t.Fatalf("status = %q, want completed (the apply must have found the artifact)", final.Status)
+		}
+		if final.TerraformPlanArtifacts != nil {
+			t.Errorf("artifacts location = %v, want it cleared after apply", final.TerraformPlanArtifacts)
+		}
+		steps, err := st.ListStepsByJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("list steps: %v", err)
+		}
+		var applyStep store.Step
+		for _, step := range steps {
+			if step.StepNumber == 200 {
+				applyStep = step
+			}
+		}
+		if output := deref(applyStep.Output); !strings.Contains(output, "Restored 1 plan artifact file(s) before apply") {
+			t.Errorf("apply output = %q, want the restore note", output)
+		}
+	})
+	t.Run("a missing required artifact fails the plan", func(t *testing.T) {
+		script := "#!/bin/sh\ncase \"$1\" in\n  plan) : > tfplan; exit 2 ;;\nesac\nexit 0\n"
+		binaryPath := filepath.Join(t.TempDir(), "tofu")
+		if err := os.WriteFile(binaryPath, []byte(script), 0o755); err != nil {
+			t.Fatalf("write fake terraform: %v", err)
+		}
+		withArtifacts := New(Deps{
+			Store: st, Storage: backend, Layout: layout, Logger: testLogger(),
+			PublicURL: "https://example.invalid", Binary: binaryPath, WorkDir: t.TempDir(),
+		})
+		job := createJob(encode("flow:\n" +
+			"  - type: terraformPlan\n    step: 100\n    artifacts:\n      - build/**\n" +
+			"  - type: terraformApply\n    step: 200\n"))
+		if err := withArtifacts.processJob(ctx, job.ID); err == nil {
+			t.Fatal("processJob() = nil, want the missing artifact failure")
+		}
+		final, err := st.GetJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("load job: %v", err)
+		}
+		if final.Status != "failed" {
+			t.Fatalf("status = %q, want failed", final.Status)
+		}
+		steps, err := st.ListStepsByJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("list steps: %v", err)
+		}
+		if output := deref(steps[0].Output); !strings.Contains(output, `"build/**" matched no file`) {
+			t.Errorf("plan output = %q, want the unmatched pattern", output)
+		}
+	})
 	t.Run("step inputs pick organization globals", func(t *testing.T) {
 		for _, global := range []store.CreateGlobalVariableParams{
 			{ID: uuid.NewString(), VariableKey: "SHARED_ENV", VariableValue: "env-value", VariableCategory: "ENV", OrganizationID: orgID},
