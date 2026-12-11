@@ -96,6 +96,25 @@ func TestParseReadsStepHooks(t *testing.T) {
 	}
 }
 
+func TestParseReadsOnReject(t *testing.T) {
+	tcl := encode("flow:\n" +
+		"  - type: approval\n" +
+		"    step: 150\n" +
+		"    onReject:\n" +
+		"      - runtime: bash\n" +
+		"        priority: 20\n" +
+		"        verbose: true\n" +
+		"        script: echo rejected\n")
+	steps, err := Parse(tcl)
+	if err != nil {
+		t.Fatalf("Parse() = %v", err)
+	}
+	want := []Command{{Runtime: "BASH", Priority: 20, Verbose: true, Script: "echo rejected"}}
+	if len(steps) != 1 || !reflect.DeepEqual(steps[0].OnReject, want) {
+		t.Errorf("onReject = %+v, want %+v", steps[0].OnReject, want)
+	}
+}
+
 func TestParseReadsApprovalTeam(t *testing.T) {
 	tcl := encode("flow:\n  - type: approval\n    step: 150\n    team: platform\n")
 	steps, err := Parse(tcl)
