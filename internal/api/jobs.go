@@ -350,6 +350,9 @@ func (a *API) updateJob(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if jobIsTerminal(status) {
+		a.cleanupPlanArtifacts(r.Context(), job)
+	}
 	_ = a.deps.Store.SetWorkspaceLastJob(r.Context(), store.SetWorkspaceLastJobParams{
 		ID:            job.WorkspaceID,
 		LastJobStatus: status,
@@ -366,6 +369,32 @@ func (a *API) updateJob(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// jobIsTerminal reports a status no later update moves a run out of.
+func jobIsTerminal(status string) bool {
+	switch strings.ToLower(status) {
+	case "completed", "failed", "cancelled", "canceled", "rejected", "nochanges", "notexecuted", "neverexecuted":
+		return true
+	default:
+		return false
+	}
+}
+
+// cleanupPlanArtifacts deletes the bundle a plan step stored for its apply step
+// once the run is over, and clears its location. The executor does this after a
+// successful apply; this covers a cancelled or rejected run that never gets
+// there. Best effort, as upstream's JobArtifactsCleanupHook.
+func (a *API) cleanupPlanArtifacts(ctx context.Context, job store.Job) {
+	if a.deps.Storage == nil || job.TerraformPlanArtifacts == nil || strings.TrimSpace(*job.TerraformPlanArtifacts) == "" {
+		return
+	}
+	if err := a.deps.Storage.Delete(ctx, *job.TerraformPlanArtifacts); err != nil {
+		a.deps.Logger.Warn("could not delete the plan artifacts bundle", "job_id", job.ID, "error", err)
+	}
+	if err := a.deps.Store.ClearJobPlanArtifacts(ctx, job.ID); err != nil {
+		a.deps.Logger.Warn("could not clear the plan artifacts location", "job_id", job.ID, "error", err)
+	}
 }
 
 // mayDecideApproval applies upstream's approval checks: the run's approval team
@@ -538,8 +567,8 @@ func jobResource(job store.Job) jsonapi.Resource {
 			"targetAddrs":                    jsonStringList(job.TargetAddrs),
 			"templateReference":              job.TemplateReference,
 			"terraformPlan":                  nil,
-			"terraformPlanArtifacts":         nil,
-			"terraformPlanArtifactsChecksum": nil,
+			"terraformPlanArtifacts":         job.TerraformPlanArtifacts,
+			"terraformPlanArtifactsChecksum": job.TerraformPlanArtifactsChecksum,
 			"triggeredByJobId":               nil,
 			"updatedBy":                      job.UpdatedBy,
 			"updatedDate":                    timestamp(job.UpdatedDate),
