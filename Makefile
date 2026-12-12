@@ -126,6 +126,9 @@ secret-scan: ## Scan the working tree for committed secrets
 smoke: ## Run the management API smoke test against a running server
 	./scripts/smoke.sh
 
+load-test: ## Load test the UI fan-out and CLI paths against a running server
+	./scripts/load-test.sh
+
 state-smoke: ## Run the state backend smoke test against a running server
 	./scripts/state-smoke.sh
 
