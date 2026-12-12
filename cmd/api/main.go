@@ -200,6 +200,7 @@ func run() error {
 		VCSAllowLocal:     cfg.VCSAllowLocal,
 		WebhookV1Disabled: cfg.WebhookV1Disabled,
 		Queue:             q,
+		RunTriggerLocker:  db.NewLocker(pool),
 	}
 	handler.Mount(api.MountPrefix, api.New(apiDeps))
 	handler.Mount("/pat/v1", api.NewPAT(api.Deps{
@@ -316,6 +317,7 @@ func run() error {
 		InternalAuth: internalAuth,
 		Verifiers:    verifiers,
 		AdminGroup:   cfg.AdminGroup,
+		Locker:       db.NewLocker(pool),
 	}
 	handler.Mount("/tfoutput/v1", tfoutput.New(jobOutputDeps))
 	handler.Mount("/context/v1", tfoutput.NewContext(jobOutputDeps))

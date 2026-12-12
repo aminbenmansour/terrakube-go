@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/aminbenmansour/terrakube-go/internal/auth"
+	"github.com/aminbenmansour/terrakube-go/internal/db"
 	"github.com/aminbenmansour/terrakube-go/internal/jsonapi"
 	"github.com/aminbenmansour/terrakube-go/internal/rbac"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
@@ -173,6 +174,11 @@ func (a *API) createRunTrigger(w http.ResponseWriter, r *http.Request) {
 	}
 	enabled := boolValue(attrs.Enabled, true)
 
+	release, ok := a.lockRunTriggerGraph(w, r, destination.OrganizationID)
+	if !ok {
+		return
+	}
+	defer release()
 	if err := a.validateRunTriggerGraph(r.Context(), destination.OrganizationID, "", sourceID, destinationID, enabled); err != nil {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Bad Request", err.Error())
 		return
@@ -275,6 +281,11 @@ func (a *API) updateRunTrigger(w http.ResponseWriter, r *http.Request) {
 
 	enabled := pickBool(data, "enabled", attrs.Enabled, trigger.Enabled)
 	if topologyChanged || (enabled && !trigger.Enabled) {
+		release, ok := a.lockRunTriggerGraph(w, r, destination.OrganizationID)
+		if !ok {
+			return
+		}
+		defer release()
 		if err := a.validateRunTriggerGraph(r.Context(), destination.OrganizationID, trigger.ID, sourceID, destinationID, enabled); err != nil {
 			jsonapi.WriteError(w, http.StatusBadRequest, "Bad Request", err.Error())
 			return
@@ -456,13 +467,26 @@ func (a *API) triggerTemplate(w http.ResponseWriter, r *http.Request, data *json
 	return &id, true
 }
 
+// lockRunTriggerGraph holds the organization's graph lock while an edge is
+// validated and written, so two replicas cannot each pass the acyclicity check
+// and then close a loop between them. Without a locker the checks stay
+// per-request.
+func (a *API) lockRunTriggerGraph(w http.ResponseWriter, r *http.Request, organizationID string) (func(), bool) {
+	if a.deps.RunTriggerLocker == nil {
+		return func() {}, true
+	}
+	release, err := a.deps.RunTriggerLocker.Lock(r.Context(), db.RunTriggerLockKey(organizationID))
+	if err != nil {
+		a.internalError(w, "lock run trigger graph", err)
+		return nil, false
+	}
+	return release, true
+}
+
 // validateRunTriggerGraph keeps the organization's edges acyclic and bounds a
 // source workspace's enabled fan-out. Cycle checks walk the whole graph, so a
-// loop is refused before it can re-trigger itself.
-//
-// shortcut: the checks are not serialized in one transaction, so two
-// concurrent creations can each pass and together close a loop. Dispatch's
-// cascade depth is the runtime net; upgrade if triggers become hot.
+// loop is refused before it can re-trigger itself. The caller holds
+// lockRunTriggerGraph so the check and the write are atomic across replicas.
 func (a *API) validateRunTriggerGraph(ctx context.Context, organizationID, triggerID, sourceID, destinationID string, enabled bool) error {
 	edges, err := a.deps.Store.ListRunTriggersByOrganization(ctx, organizationID)
 	if err != nil {

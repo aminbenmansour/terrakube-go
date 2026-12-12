@@ -54,6 +54,11 @@ type Deps struct {
 	// tokens are accepted.
 	Verifiers  []internalauth.Verifier
 	AdminGroup string
+	// Locker serializes a job's context writes across API replicas. Nil keeps
+	// the in-process lock only.
+	Locker interface {
+		Lock(ctx context.Context, key int64) (func(), error)
+	}
 }
 
 // Handler serves the /tfoutput/v1 routes.

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	internalauth "github.com/aminbenmansour/terrakube-go/internal/auth"
+	"github.com/aminbenmansour/terrakube-go/internal/db"
 	"github.com/aminbenmansour/terrakube-go/internal/storage"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
@@ -29,14 +30,31 @@ const (
 )
 
 // contextWrites serializes read-modify-write of one job's stored document
-// inside this process. shortcut: replicas do not share the lock, so a
-// multi-replica deployment can lose a concurrent patch; use a Redis lock if
-// that ever matters.
+// inside this process; Locker extends that across replicas.
 var contextWrites sync.Map
 
 func contextLock(jobID int64) *sync.Mutex {
 	lock, _ := contextWrites.LoadOrStore(jobID, &sync.Mutex{})
 	return lock.(*sync.Mutex)
+}
+
+// lockContext serializes one job's read-modify-write. The process mutex stops
+// local contention and the Postgres lock covers other replicas.
+func (h *Handler) lockContext(ctx context.Context, jobID int64) (func(), error) {
+	local := contextLock(jobID)
+	local.Lock()
+	if h.deps.Locker == nil {
+		return local.Unlock, nil
+	}
+	release, err := h.deps.Locker.Lock(ctx, db.ContextLockKey(jobID))
+	if err != nil {
+		local.Unlock()
+		return nil, err
+	}
+	return func() {
+		release()
+		local.Unlock()
+	}, nil
 }
 
 var writableContextStatuses = map[string]bool{
@@ -95,9 +113,13 @@ func (h *Handler) saveContext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	lock := contextLock(job.ID)
-	lock.Lock()
-	defer lock.Unlock()
+	release, err := h.lockContext(r.Context(), job.ID)
+	if err != nil {
+		h.deps.Logger.Error("lock context", "job_id", job.ID, "error", err)
+		h.writeContextUnavailable(w)
+		return
+	}
+	defer release()
 
 	stored, exists, err := h.storedContext(r.Context(), job.ID)
 	if err != nil {
@@ -149,9 +171,13 @@ func (h *Handler) patchContext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	lock := contextLock(job.ID)
-	lock.Lock()
-	defer lock.Unlock()
+	release, err := h.lockContext(r.Context(), job.ID)
+	if err != nil {
+		h.deps.Logger.Error("lock context", "job_id", job.ID, "error", err)
+		h.writeContextUnavailable(w)
+		return
+	}
+	defer release()
 
 	stored, exists, err := h.storedContext(r.Context(), job.ID)
 	if err != nil {
