@@ -6,7 +6,7 @@
 #   TERRAKUBE_UI_DIR=/path/to/build make run-api
 #   TERRAKUBE_AUTH_TOKEN=dev-token ./scripts/ui-smoke.sh
 #
-# The build can come from terrakube-ui (the pinned pipeline) or from
+# The build can come from terraform-ui-build (the pinned pipeline) or from
 # `yarn build` in an upstream checkout.
 set -euo pipefail
 
