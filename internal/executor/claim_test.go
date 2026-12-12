@@ -133,8 +133,10 @@ func TestWorkspaceLockHoldsTheRun(t *testing.T) {
 
 	e.handle(context.Background(), jobMessage("1-1", 7, 0))
 
+	// Publishing and acknowledging happen in that order but as two calls; wait
+	// for both so the test does not read the ack before it lands.
 	deadline := time.Now().Add(time.Second)
-	for len(q.publishedSnapshot()) == 0 && time.Now().Before(deadline) {
+	for (len(q.publishedSnapshot()) == 0 || len(q.ackSnapshot()) == 0) && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
 	}
 	published := q.publishedSnapshot()
