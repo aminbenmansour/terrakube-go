@@ -8,11 +8,11 @@ Terraform/OpenTofu CLI (`cloud` block and remote backend), the Terrakube
 Terraform provider and the API clients should keep working while the backend is
 replaced.
 
-> Status: `v0.6.0` covers approvals and run rights: a flow step's approval
-> team, `approveJob`/`destroyJob` enforcement on approval and run creation, and
-> approval-step `commands`/`onReject` scripts. The same tree carries the flow
-> work planned for `v0.7.0`: plan `artifacts` handoff and `importCommands`.
-> `v0.7.0` completes the template flow with the Groovy runtime (#311).
+> Status: `v0.7.0` completes the template flow: plan `artifacts` handoff,
+> `importCommands` from a repository, and Groovy `customScripts` with upstream's
+> script environment. The same tree adds the standalone registry service,
+> `linux/amd64` + `linux/arm64` images, the Helm chart as an OCI artifact, and a
+> tested `v0.5.0` database upgrade.
 
 ## Requirements
 
@@ -222,14 +222,14 @@ sealed with a key you removed cannot be recovered.
 | M5 | Upstream UI compatibility, GraphQL + subscriptions | done — [v0.5.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v0.5.0) |
 | M6 | RBAC, templates, VCS, policies, registry, parity | done — [v0.5.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v0.5.0) |
 | v0.6.0 | Approvals and run rights: approval team, approve/destroy enforcement, approval scripts | done — [v0.6.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v0.6.0) |
-| v0.7.0 | Flow complete: Groovy `customScripts` (#311) | in progress |
-| v0.8.0 | Deployment and conformance: registry service, chart OCI and multi-arch images, upgrade, provider/CLI matrix, multi-replica, load test, image signing | planned |
+| v0.7.0 | Flow complete: plan artifacts, imported commands, Groovy `customScripts`; registry service, multi-arch images and the OCI chart | done — [v0.7.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v0.7.0) |
+| v0.8.0 | Deployment and conformance: provider/CLI acceptance matrix, multi-replica execution, load test and rate-limit defaults, image signing and a refreshed threat model | in progress |
 | v0.9.0 | Release candidate: compatibility audit, upgrade guide and support matrix | planned |
 | v1.0.0 | General availability | planned |
 
-The template flow is complete except Groovy `customScripts` (#311). Plan
-`artifacts` (#318) and `importCommands` (#322) shipped in the `v0.6.0` tree;
-approval-step `commands`/`onReject` (#315) shipped with `v0.6.0`.
+The template flow is complete: `artifacts` (#318), `importCommands` (#322),
+Groovy `customScripts` (#311) and approval-step `commands`/`onReject` (#315)
+are implemented and covered by executor tests.
 
 ## Developing
 
