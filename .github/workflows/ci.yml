@@ -165,3 +165,87 @@ jobs:
 
       - name: Executor end-to-end test
         run: go test -race -run TestExecutorEndToEnd -v ./internal/executor
+
+  provider-acceptance:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Terraform across the provider's supported range, oldest to newest,
+          # plus OpenTofu. The provider is published only on
+          # registry.terraform.io, which OpenTofu reaches by its explicit
+          # address in the script.
+          - binary: terraform
+            version: "1.5.7"
+            setup: hashicorp
+          - binary: terraform
+            version: "1.9.8"
+            setup: hashicorp
+          - binary: terraform
+            version: "1.13.5"
+            setup: hashicorp
+          - binary: tofu
+            version: "1.13.9"
+            setup: opentofu
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: terrakube
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TERRAKUBE_DATABASE_URL: postgres://postgres@localhost:5432/terrakube?sslmode=disable
+      TERRAKUBE_REDIS_URL: redis://localhost:6379/0
+      TERRAKUBE_AUTH_TOKEN: dev-token
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: hashicorp/setup-terraform@v3
+        if: matrix.setup == 'hashicorp'
+        with:
+          terraform_version: ${{ matrix.version }}
+          terraform_wrapper: false
+
+      - uses: opentofu/setup-opentofu@v1
+        if: matrix.setup == 'opentofu'
+        with:
+          tofu_version: ${{ matrix.version }}
+
+      - name: Start the API
+        run: |
+          go build -o /tmp/terrakube-api ./cmd/api
+          /tmp/terrakube-api > api.log 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/healthz >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat api.log
+          exit 1
+
+      - name: Provider acceptance
+        env:
+          TERRAKUBE_ACCEPTANCE_BINARY: ${{ matrix.binary }}
+        run: ./scripts/provider-acceptance.sh
