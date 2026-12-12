@@ -20,6 +20,15 @@ The executor image differs from the others: it is Alpine-based and includes
 runs them. The API, registry and migrate images are distroless and contain only
 their binary.
 
+The registry service is optional for a single-origin install, where the API
+serves `/terraform/modules/v1`, `/terraform/providers/v1` and `/registry/v1`. A
+split deployment that routes the upstream `terrakube-registry` host to this
+service gets the same protocols plus that host's
+`/.well-known/terraform.json` (modules, providers and the CLI login stanza).
+Point the module and provider registry hosts at it, and keep
+`TERRAKUBE_INTERNAL_TOKEN_SECRET` identical to the API's so archive tickets
+validate across both.
+
 Set every repository and tag in your values file. Tagged releases (`v*`) publish
 `ghcr.io/aminbenmansour/terrakube-{api,executor,registry,migrate}:<tag>` and
 `:latest`, and the chart's `appVersion` matches the release tag. Override the
