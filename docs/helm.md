@@ -31,8 +31,9 @@ validate across both.
 
 Set every repository and tag in your values file. Tagged releases (`v*`) publish
 `ghcr.io/aminbenmansour/terrakube-{api,executor,registry,migrate}:<tag>` and
-`:latest`, and the chart's `appVersion` matches the release tag. Override the
-tag to pin a different build or to use your own registry.
+`:latest` for `linux/amd64` and `linux/arm64`, and the chart's `appVersion`
+matches the release tag. Override the tag to pin a different build or to use
+your own registry.
 
 ## Secret
 
@@ -63,6 +64,18 @@ postgres://terrakube:<POSTGRES_PASSWORD>@<fullname>-postgres:5432/terrakube?sslm
 `<fullname>` is the release name unless it already contains `terrakube`.
 
 ## Install
+
+A tagged release publishes the chart as an OCI artifact, so it installs
+without this checkout:
+
+```bash
+helm install terrakube oci://ghcr.io/aminbenmansour/charts/terrakube \
+  --version 0.6.0 \
+  --namespace terrakube --create-namespace \
+  -f my-values.yaml
+```
+
+Or from the repository:
 
 ```bash
 helm install terrakube deploy/helm/terrakube \
