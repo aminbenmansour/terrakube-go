@@ -177,8 +177,8 @@ func Load() (Config, error) {
 		TofuReleasesURL:             env("TERRAKUBE_TOFU_RELEASES_URL", "https://api.github.com/repos/opentofu/opentofu/releases"),
 		ReleasesCacheTTL:            envDuration("TERRAKUBE_RELEASES_CACHE_TTL", 30*time.Minute),
 		CORSOrigins:                 envList("TERRAKUBE_CORS_ORIGINS"),
-		RateLimit:                   int(envInt64([]string{"TERRAKUBE_RATE_LIMIT"}, 0)),
-		RateBurst:                   int(envInt64([]string{"TERRAKUBE_RATE_BURST"}, 0)),
+		RateLimit:                   int(envInt64Zero([]string{"TERRAKUBE_RATE_LIMIT"}, 200)),
+		RateBurst:                   int(envInt64Zero([]string{"TERRAKUBE_RATE_BURST"}, 400)),
 		VCSAllowLocal:               envBool("TERRAKUBE_VCS_ALLOW_LOCAL", false),
 		RunTriggerDispatch:          envBool("TERRAKUBE_RUN_TRIGGER_DISPATCH_ENABLED", true),
 		WebhookPRBaseBranchFilter:   envBool("TERRAKUBE_WEBHOOK_PR_BASE_BRANCH_FILTER", false),
@@ -311,6 +311,22 @@ func envDuration(key string, fallback time.Duration) time.Duration {
 		return fallback
 	}
 	return parsed
+}
+
+// envInt64Zero is envInt64 for settings where zero is meaningful (a zero rate
+// disables the limiter) rather than an absent value.
+func envInt64Zero(keys []string, fallback int64) int64 {
+	for _, key := range keys {
+		v, ok := os.LookupEnv(key)
+		if !ok || v == "" {
+			continue
+		}
+		parsed, err := strconv.ParseInt(v, 10, 64)
+		if err == nil && parsed >= 0 {
+			return parsed
+		}
+	}
+	return fallback
 }
 
 func envInt64(keys []string, fallback int64) int64 {

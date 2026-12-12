@@ -42,12 +42,27 @@ var allKeys = []string{
 	"TERRAKUBE_WEBHOOK_PR_BASE_BRANCH_FILTER",
 	"TERRAKUBE_WEBHOOK_V1_DISABLED",
 	"TERRAKUBE_WEBHOOK_V1_MIGRATION_ON_STARTUP",
+	"TERRAKUBE_RATE_LIMIT",
+	"TERRAKUBE_RATE_BURST",
 }
 
 func clearEnv(t *testing.T) {
 	t.Helper()
 	for _, key := range allKeys {
 		t.Setenv(key, "")
+	}
+}
+
+func TestRateLimitZeroDisables(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("TERRAKUBE_RATE_LIMIT", "0")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.RateLimit != 0 {
+		t.Errorf("RateLimit = %d, want 0 to disable", cfg.RateLimit)
 	}
 }
 
@@ -105,6 +120,9 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	if cfg.WebhookPRBaseBranchFilter {
 		t.Error("WebhookPRBaseBranchFilter = true by default, want false")
+	}
+	if cfg.RateLimit != 200 || cfg.RateBurst != 400 {
+		t.Errorf("rate limit = %d/%d, want 200/400", cfg.RateLimit, cfg.RateBurst)
 	}
 	if cfg.PATSecret != "" || cfg.AdminGroup != "TERRAKUBE_ADMIN" {
 		t.Errorf("PAT settings = %q/%q, want empty/TERRAKUBE_ADMIN", cfg.PATSecret, cfg.AdminGroup)

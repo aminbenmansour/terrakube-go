@@ -88,6 +88,35 @@ func TestRateLimitMiddleware(t *testing.T) {
 	}
 }
 
+// Each new connection has a different source port. Keying by the whole
+// RemoteAddr would give every request a fresh bucket and never throttle.
+func TestRateLimitKeysAddressesByHost(t *testing.T) {
+	handler := RateLimit(1, 2)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
+	send := func(remoteAddr string) int {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.RemoteAddr = remoteAddr
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	if code := send("10.0.0.1:1000"); code != http.StatusNoContent {
+		t.Fatalf("first request from the host = %d, want 204", code)
+	}
+	if code := send("10.0.0.1:1001"); code != http.StatusNoContent {
+		t.Fatalf("second request from the same host = %d, want 204", code)
+	}
+	if code := send("10.0.0.1:1002"); code != http.StatusTooManyRequests {
+		t.Fatalf("third request from the same host = %d, want 429", code)
+	}
+	if code := send("10.0.0.2:1003"); code != http.StatusNoContent {
+		t.Fatalf("request from another host = %d, want 204", code)
+	}
+}
+
 func TestRateLimitDisabledByDefault(t *testing.T) {
 	next := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	if got := RateLimit(0, 0); got(next) == nil {

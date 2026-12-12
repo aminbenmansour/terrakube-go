@@ -48,7 +48,7 @@ React UI image are out of scope; see [SECURITY.md](../SECURITY.md).
 | Steal a PAT from the database | A PAT is an HMAC-signed JWT; the database holds only its metadata row and a soft-delete flag, and the verifier checks revocation on every request. The token value is shown once, at creation |
 | Read secrets from a database dump | Variable values, SSH keys and VCS credentials are encrypted at rest with a rotating key (`make rotate-keys`); secret columns are never returned in API responses |
 | Secret printed in a log or error | Handlers never interpolate secret values; decryption failures report the record id, not the value |
-| Oversized or slow request exhausts memory | JSON:API and GraphQL bodies are capped at 8 MiB (`413`), state and configuration uploads at 100 MiB each, archive extraction at 128 MiB/file, 1 GiB/archive and 100 000 entries; an optional per-caller rate limit answers `429` with `Retry-After` |
+| Oversized or slow request exhausts memory | JSON:API and GraphQL bodies are capped at 8 MiB (`413`), state and configuration uploads at 100 MiB each, archive extraction at 128 MiB/file, 1 GiB/archive and 100 000 entries; a per-caller rate limit (200 requests/s, burst 400, configurable and disableable) answers `429` with `Retry-After` |
 | Decompression or path traversal through an archive | Extraction rejects escaping entries and caps sizes as above; storage keys are cleaned and refused when they leave the root |
 | Malicious state or module content | State is treated as opaque bytes; the registry serves module/provider archives without executing them |
 | Tampered or backdoored image | Tagged releases are built from the tag by `.github/workflows/release.yml`, signed keyless with cosign and attested with SBOM and provenance; `image-scan` fails a pull request on fixed HIGH/CRITICAL vulnerabilities and the CycloneDX SBOM is attached to the release |
@@ -82,7 +82,6 @@ React UI image are out of scope; see [SECURITY.md](../SECURITY.md).
 | `TERRAKUBE_AUTH_TOKEN` accepts a static token | Development convenience | Maintainers | Until #45 lands PAT-only operation for production deployments |
 | CORS `Access-Control-Allow-Origin: *` by default | The UI served by this API depends on it; split-origin deployments are rare | Maintainers | Review when the UI is always served from the API origin |
 | No content security policy | The UI bundle owns its asset policy and needs a verified policy, not a guessed one | Maintainers | Review when the UI bundle's asset policy is verified |
-| Rate limiting off by default | A wrong default breaks the UI's fan-out and parallel CLI runs | Maintainers | Review after load testing the UI |
 | Executor has no network egress policy | Terraform providers need arbitrary egress; isolation is a deployment concern | Operators | Documented in `deploy/`; revisit in #56 |
 | Job logs are stored without encryption at rest | Logs are bounded and workspace-scoped; storage encryption is delegated to the operator | Maintainers | Review with #56 backup/restore work |
 
