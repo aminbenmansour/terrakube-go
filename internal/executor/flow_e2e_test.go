@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -63,9 +64,16 @@ func TestExecutorRunsTheTemplateFlow(t *testing.T) {
 		t.Fatalf("create project: %v", err)
 	}
 	wsID := uuid.NewString()
+	vcsID := uuid.NewString()
+	if _, err := st.CreateVCS(ctx, store.CreateVCSParams{
+		ID: vcsID, Name: "flow-e2e", VcsType: "GITHUB",
+		AccessToken: stringPointer("vcs-token"), OrganizationID: orgID,
+	}); err != nil {
+		t.Fatalf("create vcs connection: %v", err)
+	}
 	if _, err := st.CreateWorkspace(ctx, store.CreateWorkspaceParams{
 		ID: wsID, Name: "flow-e2e", OrganizationID: orgID,
-		ProjectID: &projectID, IacType: "opentofu",
+		ProjectID: &projectID, IacType: "opentofu", VcsID: &vcsID,
 	}); err != nil {
 		t.Fatalf("create workspace: %v", err)
 	}
@@ -754,7 +762,9 @@ func TestExecutorRunsTheTemplateFlow(t *testing.T) {
 
 	t.Run("groovy custom script", func(t *testing.T) {
 		launcher := filepath.Join(t.TempDir(), "groovy")
-		if err := os.WriteFile(launcher, []byte("#!/bin/sh\ncat \"$1\"\n"), 0o755); err != nil {
+		// The real launcher also binds the environment into script variables;
+		// printing it here proves what the executor hands over.
+		if err := os.WriteFile(launcher, []byte("#!/bin/sh\nenv | grep -E '^(terrakubeApi|terrakubeToken|workingDirectory|organizationId|workspaceId|jobId|stepId|source|branch|vcsType|accessToken|terraformVersion)=' | sort\ncat \"$1\"\n"), 0o755); err != nil {
 			t.Fatalf("write fake groovy: %v", err)
 		}
 		e.deps.Groovy = launcher
@@ -779,9 +789,21 @@ func TestExecutorRunsTheTemplateFlow(t *testing.T) {
 			t.Fatalf("list steps: %v", err)
 		}
 		output := deref(steps[0].Output)
-		if !strings.Contains(output, `getBinding().setVariable("terrakubeOutput", System.out)`) ||
-			!strings.Contains(output, "println 'hello from groovy'") {
-			t.Errorf("output = %q, want the binding prelude and the script", output)
+		for _, want := range []string{
+			"terrakubeApi=https://example.invalid",
+			"organizationId=" + orgID,
+			"workspaceId=" + wsID,
+			"jobId=" + strconv.FormatInt(job.ID, 10),
+			"source=" + source,
+			"branch=remote-content",
+			"vcsType=GITHUB",
+			"accessToken=[REDACTED]",
+			"getBinding().setVariable(\"terrakubeOutput\", System.out)",
+			"println 'hello from groovy'",
+		} {
+			if !strings.Contains(output, want) {
+				t.Errorf("output = %q, want %q", output, want)
+			}
 		}
 	})
 

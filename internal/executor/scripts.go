@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -64,7 +65,11 @@ func (e *Executor) runScriptList(ctx, jobCtx context.Context, job store.Job, ws 
 	}
 	sort.Ints(priorities)
 
-	scriptEnv := scriptEnvironment(prepared, job, ws, step)
+	scriptEnv, scriptSecrets := e.scriptEnvironment(ctx, prepared, job, ws, step)
+	if len(scriptSecrets) > 0 {
+		secrets := append(append([]string{}, prepared.secrets...), scriptSecrets...)
+		sink.redactor = newRedactor(secrets)
+	}
 	for _, priority := range priorities {
 		command := byPriority[priority]
 		if command.Verbose {
@@ -201,16 +206,79 @@ func (e *Executor) runRejectedScripts(ctx context.Context, job store.Job, ws sto
 }
 
 // scriptEnvironment is the run's environment plus the variables upstream's
-// script engine exposes to every script.
-func scriptEnvironment(prepared *preparedWorkspace, job store.Job, ws store.Workspace, step store.Step) []string {
+// ScriptEngineService installs for a custom script: the workspace and run ids,
+// the API URL, the run's token, its source, branch, resolved Terraform version,
+// VCS type and access token. The VCS token is returned separately so it can be
+// redacted from the logs.
+func (e *Executor) scriptEnvironment(ctx context.Context, prepared *preparedWorkspace, job store.Job, ws store.Workspace, step store.Step) ([]string, []string) {
 	env := append([]string{}, prepared.env...)
-	return append(env,
+	env = append(env,
 		"workingDirectory="+prepared.runDir,
 		"organizationId="+job.OrganizationID,
 		"workspaceId="+ws.ID,
 		"jobId="+strconv.FormatInt(job.ID, 10),
 		"stepId="+step.ID,
+		"terrakubeApi="+strings.TrimRight(e.deps.PublicURL, "/"),
+		"source="+scriptSource(job, ws),
+		"branch="+scriptBranch(job, ws),
 	)
+	if token := environmentValue(prepared.env, "TF_HTTP_PASSWORD"); token != "" {
+		env = append(env, "terrakubeToken="+token)
+	}
+	if job.ResolvedTerraformVersion != nil && *job.ResolvedTerraformVersion != "" {
+		env = append(env, "terraformVersion="+*job.ResolvedTerraformVersion)
+	} else if ws.TerraformVersion != nil && *ws.TerraformVersion != "" {
+		env = append(env, "terraformVersion="+*ws.TerraformVersion)
+	}
+	var secrets []string
+	if ws.VcsID != nil {
+		vcs, err := e.deps.Store.GetVCS(ctx, *ws.VcsID)
+		if err != nil {
+			e.deps.Logger.Warn("could not load the workspace VCS connection for the script environment",
+				"workspace_id", ws.ID, "error", err)
+		} else {
+			env = append(env, "vcsType="+strings.ToUpper(vcs.VcsType))
+			if vcs.AccessToken != nil && *vcs.AccessToken != "" {
+				env = append(env, "accessToken="+*vcs.AccessToken)
+				secrets = append(secrets, *vcs.AccessToken)
+			}
+		}
+	}
+	return env, secrets
+}
+
+// scriptSource is the repository a script sees, without embedded credentials.
+func scriptSource(job store.Job, ws store.Workspace) string {
+	if job.OverrideSource != nil && strings.TrimSpace(*job.OverrideSource) != "" {
+		return sanitizeGitURL(strings.TrimSpace(*job.OverrideSource))
+	}
+	if ws.Source != nil {
+		return sanitizeGitURL(strings.TrimSpace(*ws.Source))
+	}
+	return ""
+}
+
+// scriptBranch is the branch a script sees: the run's override, else the
+// workspace's configured branch.
+func scriptBranch(job store.Job, ws store.Workspace) string {
+	if job.OverrideBranch != nil && strings.TrimSpace(*job.OverrideBranch) != "" {
+		return strings.TrimSpace(*job.OverrideBranch)
+	}
+	if ws.Branch != nil {
+		return strings.TrimSpace(*ws.Branch)
+	}
+	return ""
+}
+
+// environmentValue reads one variable from a KEY=value list.
+func environmentValue(env []string, key string) string {
+	prefix := key + "="
+	for _, entry := range env {
+		if strings.HasPrefix(entry, prefix) {
+			return strings.TrimPrefix(entry, prefix)
+		}
+	}
+	return ""
 }
 
 // runStepScripts runs the scripts a terraform step attaches to one phase

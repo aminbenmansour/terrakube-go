@@ -1841,14 +1841,22 @@ running.
   with that template's cron, and lets the run continue; a name that does not
   resolve or a cron this API cannot parse fails the run. A `customScripts`
   step runs its `commands` in priority order in the workspace with the run's
-  environment plus `workingDirectory`, `organizationId`, `workspaceId`,
-  `jobId` and `stepId`, streaming their output; the step fails when a script
-  exits non-zero. `BASH` is supported, `verbose` prints upstream's banner, and
-  a command without a runtime does nothing as upstream's switch does. A
-  `GROOVY` command runs the script with the `groovy` launcher
-  (`TERRAKUBE_EXECUTOR_GROOVY` overrides it; the executor image ships one). The
-  run's environment is bound as script variables and `terrakubeOutput` is
-  stdout before the script runs, as upstream's `GroovyProcessRunner` does. A plan,
+  environment plus upstream's script variables: `workingDirectory`,
+  `organizationId`, `workspaceId`, `jobId`, `stepId`, `terrakubeApi`,
+  `terraformVersion`, `source`, `branch`, and, when the run has them,
+  `terrakubeToken` (its scoped state token), `vcsType` and `accessToken` (the
+  workspace's VCS connection). Their output streams; the step fails when a
+  script exits non-zero. `BASH` writes the script to a file and runs it with
+  `bash`. `GROOVY` runs the script with the configured Groovy launcher
+  (`TERRAKUBE_EXECUTOR_GROOVY`, default `groovy`; the executor image ships
+  Apache Groovy and a headless JRE): the environment is bound into script
+  variables and `terrakubeOutput` is stdout before the script runs, as
+  upstream's `GroovyProcessRunner` does. `verbose` prints upstream's banner, and
+  a command without a runtime does nothing as upstream's switch does. Accepted
+  limit: scripts do not get upstream's `terraformOutput`/`terraformOutputJson`
+  (this executor does not capture `terraform output -json` for them) or its
+  `bashToolsDirectory`, `terrakubeToolsRepository` and `terrakubeEnv` (it has no
+  tools repository or temporary env file). A plan,
   apply or destroy step also runs the commands it carries: `beforeInit`
   scripts before `terraform init`, `before` scripts after init and before the
   command, and `after` scripts once the command succeeded. A terraform command
