@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"math"
+	"net"
 	"net/http"
 	"strconv"
 	"sync"
@@ -13,13 +14,15 @@ import (
 )
 
 // RateLimit bounds how often one caller may hit the API: rate requests per
-// second with a burst of burst requests. A rate of zero disables the limiter,
-// which is the default because the UI fans out many queries on load and the
-// CLI runs state requests in parallel.
+// second with a burst of burst requests. A rate of zero disables the limiter;
+// config.Config defaults to 200 requests per second with a burst of 400, which
+// sits below one replica's measured saturation while leaving a UI page load
+// and parallel CLI runs untouched.
 //
 // Callers are keyed by bearer token when there is one, so clients behind one
-// NAT do not throttle each other, and by address otherwise. Buckets are
-// dropped after ten idle minutes.
+// NAT do not throttle each other, and by address otherwise (without the source
+// port, which would give every connection its own bucket). Buckets are dropped
+// after ten idle minutes.
 func RateLimit(rate, burst int) func(http.Handler) http.Handler {
 	if rate <= 0 {
 		return func(next http.Handler) http.Handler { return next }
@@ -58,6 +61,9 @@ func key(r *http.Request) string {
 	}
 	if r.RemoteAddr == "" {
 		return "unknown"
+	}
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return "addr:" + host
 	}
 	return "addr:" + r.RemoteAddr
 }
