@@ -71,6 +71,11 @@ type Deps struct {
 	RegistryURL string
 	// Queue starts a run the API created. Nil refuses run creation with 503.
 	Queue JobQueue
+	// RunTriggerLocker serializes an organization's run-trigger graph edits
+	// across API replicas. Nil keeps the per-replica checks only.
+	RunTriggerLocker interface {
+		Lock(ctx context.Context, key int64) (func(), error)
+	}
 }
 
 // JobQueue publishes a created run to the executor.

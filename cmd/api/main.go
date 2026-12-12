@@ -200,6 +200,7 @@ func run() error {
 		VCSAllowLocal:     cfg.VCSAllowLocal,
 		WebhookV1Disabled: cfg.WebhookV1Disabled,
 		Queue:             q,
+		RunTriggerLocker:  db.NewLocker(pool),
 	}
 	handler.Mount(api.MountPrefix, api.New(apiDeps))
 	handler.Mount("/pat/v1", api.NewPAT(api.Deps{
