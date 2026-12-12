@@ -175,6 +175,7 @@ internal/backup     Versioned import/export archive
 migrations/         Embedded SQL migrations
 deploy/             Compose stack, Helm chart and container images
 docs/compat.md      Compatibility contract and endpoint inventory
+docs/limits.md      Accepted 1.0 limits and why they are acceptable
 docs/backup.md      Import/export archive, snapshots and procedure
 docs/helm.md        Kubernetes install, upgrade and restore
 docs/runbook.md     First steps for common failures
@@ -253,6 +254,7 @@ are implemented and covered by executor tests.
 ## Compatibility notes
 
 - API paths, payload shapes and table names are taken from the upstream
-  implementation. See `docs/compat.md` for the verified inventory.
+  implementation. See `docs/compat.md` for the verified inventory and
+  `docs/limits.md` for the accepted 1.0 limits.
 - Upstream is Apache-2.0. Code here is written from scratch, but the API and
   schema are derived from upstream; keep attribution when distributing.
