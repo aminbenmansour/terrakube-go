@@ -19,6 +19,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # Keyless cosign signing proves the workflow built the image.
+      id-token: write
     strategy:
       matrix:
         include:
@@ -52,12 +54,16 @@ jobs:
       - id: args
         run: echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/build-push-action@v6
+      - id: build
+        uses: docker/build-push-action@v6
         with:
           context: .
           file: ${{ matrix.dockerfile }}
           platforms: linux/amd64,linux/arm64
           push: true
+          # Attach SBOM and max-mode provenance attestations to every image.
+          sbom: true
+          provenance: mode=max
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
@@ -67,6 +73,11 @@ jobs:
             DATE=${{ steps.args.outputs.date }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+      - uses: sigstore/cosign-installer@v3
+
+      - name: Sign the image digest
+        run: cosign sign --yes "ghcr.io/${{ github.repository_owner }}/terrakube-${{ matrix.service }}@${{ steps.build.outputs.digest }}"
 
   chart:
     if: github.event_name == 'push'

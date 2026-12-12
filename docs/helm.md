@@ -37,6 +37,15 @@ Set every repository and tag in your values file. Tagged releases (`v*`) publish
 matches the release tag. Override the tag to pin a different build or to use
 your own registry.
 
+Published images are signed keyless with cosign and carry SBOM and provenance
+attestations, so a deployment can verify what it pulls:
+
+```bash
+cosign verify ghcr.io/aminbenmansour/terrakube-api:<version> \
+  --certificate-identity-regexp 'https://github.com/aminbenmansour/terrakube-go/.github/workflows/release.yml@refs/tags/v.*' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
 ## Secret
 
 Create the Secret first and reference it with `existingSecret`. It needs at

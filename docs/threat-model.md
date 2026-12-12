@@ -51,9 +51,29 @@ React UI image are out of scope; see [SECURITY.md](../SECURITY.md).
 | Oversized or slow request exhausts memory | JSON:API and GraphQL bodies are capped at 8 MiB (`413`), state and configuration uploads at 100 MiB each, archive extraction at 128 MiB/file, 1 GiB/archive and 100 000 entries; an optional per-caller rate limit answers `429` with `Retry-After` |
 | Decompression or path traversal through an archive | Extraction rejects escaping entries and caps sizes as above; storage keys are cleaned and refused when they leave the root |
 | Malicious state or module content | State is treated as opaque bytes; the registry serves module/provider archives without executing them |
+| Tampered or backdoored image | Tagged releases are built from the tag by `.github/workflows/release.yml`, signed keyless with cosign and attested with SBOM and provenance; `image-scan` fails a pull request on fixed HIGH/CRITICAL vulnerabilities and the CycloneDX SBOM is attached to the release |
+| Compromised or vulnerable dependency | Go modules are pinned in `go.sum`; a new dependency needs a reason and the standard library wins when it will do; image layers are scanned and the module graph ships in the SBOM |
 | Clickjacking, MIME sniffing, mixed content | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy` and HSTS over TLS |
 | Credential theft through the API from a malicious site | CORS defaults to `*` for compatibility but `TERRAKUBE_CORS_ORIGINS` pins it; bearer tokens are not cookies, so a cross-site request cannot read responses without a token |
 | Sandbox escape from Terraform code | Not mitigated: Terraform runs as the executor user on the job host. Operators isolate the executor (container, VM, separate credentials per environment) |
+
+## Supply chain
+
+- Release images are built by the tag workflow only, pushed by digest, signed
+  keyless with cosign and covered by `provenance: mode=max` and an SBOM
+  attestation. `docs/helm.md` shows the `cosign verify` invocation with the
+  workflow identity and the GitHub OIDC issuer; verify before deploying a tag.
+- `make secret-scan` and GitGuardian scan the working tree and pull requests;
+  `image-scan` runs Trivy against the API image and fails on fixed HIGH or
+  CRITICAL vulnerabilities.
+- Every GitHub release carries a CycloneDX SBOM of the Go module graph.
+- Dependencies are Go modules pinned by `go.sum`, with no vendored copies. Add
+  one only for something the standard library and the current modules do not
+  do; the image stays distroless except the executor, which needs a shell, the
+  IaC binaries and the JVM for Groovy.
+- The registry, migration and API binaries build from the same commit and
+  Dockerfile; the executor's extra packages are pinned by version in
+  `deploy/docker/executor.Dockerfile`.
 
 ## Accepted risks
 
