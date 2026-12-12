@@ -111,6 +111,9 @@ type Config struct {
 	// evaluation. Empty resolves the policy set's opa_version, falling back to
 	// "opa" on PATH.
 	ExecutorOPA string
+	// ExecutorGroovy overrides the Groovy launcher used for GROOVY scripts.
+	// Empty falls back to "groovy" on PATH, which the executor image provides.
+	ExecutorGroovy string
 	// ExecutorJobTimeout bounds a single job. Zero disables the timeout.
 	ExecutorJobTimeout time.Duration
 	// ModuleRefreshInterval is how often the API re-reads module git tags.
@@ -189,6 +192,7 @@ func Load() (Config, error) {
 		ExecutorBinary:              env("TERRAKUBE_EXECUTOR_BINARY", ""),
 		ExecutorWorkDir:             env("TERRAKUBE_EXECUTOR_WORK_DIR", ""),
 		ExecutorOPA:                 env("TERRAKUBE_EXECUTOR_OPA", ""),
+		ExecutorGroovy:              env("TERRAKUBE_EXECUTOR_GROOVY", ""),
 		ExecutorJobTimeout:          envDuration("TERRAKUBE_EXECUTOR_JOB_TIMEOUT", 2*time.Hour),
 		ModuleRefreshInterval:       envDuration("TERRAKUBE_MODULE_REFRESH_INTERVAL", 15*time.Minute),
 		Storage: Storage{

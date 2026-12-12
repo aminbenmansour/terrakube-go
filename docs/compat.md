@@ -1839,7 +1839,10 @@ running.
   `jobId` and `stepId`, streaming their output; the step fails when a script
   exits non-zero. `BASH` is supported, `verbose` prints upstream's banner, and
   a command without a runtime does nothing as upstream's switch does. A
-  `GROOVY` command fails with a clear message because it needs a JVM. A plan,
+  `GROOVY` command runs the script with the `groovy` launcher
+  (`TERRAKUBE_EXECUTOR_GROOVY` overrides it; the executor image ships one). The
+  run's environment is bound as script variables and `terrakubeOutput` is
+  stdout before the script runs, as upstream's `GroovyProcessRunner` does. A plan,
   apply or destroy step also runs the commands it carries: `beforeInit`
   scripts before `terraform init`, `before` scripts after init and before the
   command, and `after` scripts once the command succeeded. A terraform command
