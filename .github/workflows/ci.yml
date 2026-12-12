@@ -165,3 +165,67 @@ jobs:
 
       - name: Executor end-to-end test
         run: go test -race -run TestExecutorEndToEnd -v ./internal/executor
+
+  provider-acceptance:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The provider's supported Terraform range, oldest to newest.
+        terraform: ["1.5.7", "1.9.8", "1.13.5"]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: terrakube
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TERRAKUBE_DATABASE_URL: postgres://postgres@localhost:5432/terrakube?sslmode=disable
+      TERRAKUBE_REDIS_URL: redis://localhost:6379/0
+      TERRAKUBE_AUTH_TOKEN: dev-token
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ matrix.terraform }}
+          terraform_wrapper: false
+
+      - name: Start the API
+        run: |
+          go build -o /tmp/terrakube-api ./cmd/api
+          /tmp/terrakube-api > api.log 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/healthz >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat api.log
+          exit 1
+
+      # The upstream provider is published only on registry.terraform.io, so
+      # this matrix uses Terraform; the OpenTofu CLI workflow is covered by
+      # the executor end-to-end job.
+      - name: Provider acceptance
+        run: ./scripts/provider-acceptance.sh

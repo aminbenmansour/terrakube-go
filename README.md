@@ -47,6 +47,7 @@ curl -s localhost:8080/version
 TERRAKUBE_AUTH_TOKEN=dev-token ./scripts/smoke.sh
 TERRAKUBE_AUTH_TOKEN=dev-token ./scripts/tfe-smoke.sh
 TERRAKUBE_AUTH_TOKEN=dev-token ./scripts/executor-e2e.sh
+TERRAKUBE_AUTH_TOKEN=dev-token ./scripts/provider-acceptance.sh
 ```
 
 `scripts/executor-e2e.sh` uploads a small OpenTofu configuration and waits for
@@ -242,6 +243,11 @@ are implemented and covered by executor tests.
   runs and locking.
 - `scripts/executor-e2e.sh` (or `make executor-e2e`) runs a real OpenTofu
   plan/apply/destroy through the executor and checks logs, outputs and state.
+- `scripts/provider-acceptance.sh` (or `make provider-acceptance`) creates an
+  organization, project, CLI workspace and variable with the upstream
+  `terrakube-io/terrakube` provider, reads them back through the API and checks
+  that a second plan is empty. CI runs it on Terraform 1.5, 1.9 and 1.13; it
+  needs `terraform` (or `TERRAKUBE_ACCEPTANCE_BINARY`) on `PATH`.
 - `scripts/state-smoke.sh` exercises the state backend against a dedicated
   workspace; see the script header for the required IDs and signing key.
 - `scripts/tofu-state-conformance.sh` runs a real OpenTofu HTTP backend
