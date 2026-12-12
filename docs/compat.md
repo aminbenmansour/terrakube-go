@@ -27,6 +27,8 @@ Notes:
   `/tfstate/v1/organization/{orgId}/workspace/{wsId}/backend/terraform.tfstate`;
   the discovery `state.v2` entry is not the path the CLI uses. We mirror the
   discovery document byte-for-byte and serve state under `/tfstate/v1`.
+- The separate registry service (`cmd/registry`) serves upstream's registry
+  discovery document instead: only `modules.v1`, `providers.v1` and `login.v1`.
 
 ## TFE API — `/remote/tfe/v2/`
 
@@ -1238,7 +1240,11 @@ uses the local `git` client with no credentials, so private repositories need a
 credential helper until VCS provider support lands.
 
 The module registry protocol is served by the API at
-`/terraform/modules/v1`, matching upstream's `ModuleWebServiceImpl` paths:
+`/terraform/modules/v1`, matching upstream's `ModuleWebServiceImpl` paths. The
+optional `cmd/registry` service serves the same module and provider protocols,
+the public registry proxy and a registry-host discovery document
+(`modules.v1`, `providers.v1` and `login.v1`) for a split deployment that routes
+the upstream `terrakube-registry` host separately:
 
 - `GET /{organization}/{module}/{provider}/versions` answers
   `{"modules":[{"versions":[{"version":"1.2.3"}]}]}` with

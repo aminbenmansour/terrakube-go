@@ -22,10 +22,20 @@ Groovy distribution, because it clones configurations, runs them and executes
 contain only their binary. `TERRAKUBE_EXECUTOR_GROOVY` points the executor at a
 different Groovy launcher.
 
+The registry service is optional for a single-origin install, where the API
+serves `/terraform/modules/v1`, `/terraform/providers/v1` and `/registry/v1`. A
+split deployment that routes the upstream `terrakube-registry` host to this
+service gets the same protocols plus that host's
+`/.well-known/terraform.json` (modules, providers and the CLI login stanza).
+Point the module and provider registry hosts at it, and keep
+`TERRAKUBE_INTERNAL_TOKEN_SECRET` identical to the API's so archive tickets
+validate across both.
+
 Set every repository and tag in your values file. Tagged releases (`v*`) publish
 `ghcr.io/aminbenmansour/terrakube-{api,executor,registry,migrate}:<tag>` and
-`:latest`, and the chart's `appVersion` matches the release tag. Override the
-tag to pin a different build or to use your own registry.
+`:latest` for `linux/amd64` and `linux/arm64`, and the chart's `appVersion`
+matches the release tag. Override the tag to pin a different build or to use
+your own registry.
 
 ## Secret
 
@@ -56,6 +66,18 @@ postgres://terrakube:<POSTGRES_PASSWORD>@<fullname>-postgres:5432/terrakube?sslm
 `<fullname>` is the release name unless it already contains `terrakube`.
 
 ## Install
+
+A tagged release publishes the chart as an OCI artifact, so it installs
+without this checkout:
+
+```bash
+helm install terrakube oci://ghcr.io/aminbenmansour/charts/terrakube \
+  --version 0.6.0 \
+  --namespace terrakube --create-namespace \
+  -f my-values.yaml
+```
+
+Or from the repository:
 
 ```bash
 helm install terrakube deploy/helm/terrakube \

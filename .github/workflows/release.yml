@@ -1,7 +1,8 @@
 name: release
 
-# Tag-triggered image publishing: the images exist before the release page, so
-# `helm install` with appVersion 0.5.0 has something to pull.
+# Tag-triggered publishing: multi-arch images and the chart are pushed before
+# the release page, so `helm install` with the release's appVersion has
+# something to pull.
 on:
   push:
     tags: ["v*"]
@@ -55,6 +56,7 @@ jobs:
         with:
           context: .
           file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -65,6 +67,37 @@ jobs:
             DATE=${{ steps.args.outputs.date }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  chart:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+
+      # The chart's version must be the release tag without the leading v, or
+      # `helm install --version` would not find the version the images carry.
+      - name: Check the chart version
+        run: |
+          chart_version="$(awk '/^version:/ {print $2}' deploy/helm/terrakube/Chart.yaml)"
+          test "$chart_version" = "${GITHUB_REF_NAME#v}" || {
+            echo "Chart.yaml version $chart_version does not match tag $GITHUB_REF_NAME" >&2
+            exit 1
+          }
+
+      - name: Package the chart
+        run: helm package deploy/helm/terrakube --destination dist
+
+      - name: Push the chart
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+          helm push dist/terrakube-*.tgz "oci://ghcr.io/${{ github.repository_owner }}/charts"
 
   sbom:
     if: github.event_name == 'release'
