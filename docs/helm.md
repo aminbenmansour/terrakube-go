@@ -145,6 +145,8 @@ The new pods migrate before serving. Migrations are append-only and additive;
 the `v0.5.0` → current path is covered by `TestUpgradeFromV050`, which replays
 the old set, seeds a populated database and applies the current set. Keep
 `api.replicaCount` at 1 while using local storage; S3 allows more replicas.
+With S3, multiple API and executor replicas are safe: job claims, context
+writes and run-trigger graph edits are serialized with Postgres advisory locks.
 
 ## Backup and restore
 

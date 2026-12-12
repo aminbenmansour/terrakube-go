@@ -1458,8 +1458,9 @@ is served sanitized by the read endpoint (plan/apply `before`/`after` values
 nulled through their sensitive markers, sensitive output values nulled), and
 the derived document is used only when none is stored. Writes accept the
 executor's shared token and internal executor claims; a signed-in user cannot
-write. The read-modify-write is serialized by an in-process lock, so concurrent
-writers on different replicas are not ordered (upstream uses a Redis lock).
+write. The read-modify-write is serialized by an in-process lock plus a
+per-job Postgres advisory lock, so concurrent writers on different replicas are
+ordered (upstream uses a Redis lock).
 The OPA binary follows
 upstream's `OpaBinaryService`:
 the policy set's `opa_version` (default `1.20.2`, the leading `v` optional and
@@ -1576,7 +1577,9 @@ repoint an existing edge, so a manager's `PATCH` of `sourceWorkspace` or
 `destinationWorkspace` is `403 UpdatePermission Denied` while `enabled` and
 `template` are accepted and answer `204`. A duplicate pair is `409`. The
 organization's graph must stay acyclic: an edge that would close a loop is
-`400`, as is a source workspace past 20 enabled outbound edges. `GET` accepts
+`400`, as is a source workspace past 20 enabled outbound edges. Validation and
+the write are serialized per organization with a Postgres advisory lock, so two
+API replicas cannot each pass the check and then close a loop between them. `GET` accepts
 `include=sourceWorkspace,destinationWorkspace,template`; the page's
 `filter[runTrigger]=sourceWorkspace.id==X,destinationWorkspace.id==X` returns
 both directions in one request. `DELETE` with a declared content type is `400`,
