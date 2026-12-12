@@ -51,7 +51,9 @@ cat > "${workdir}/main.tf" <<EOF
 terraform {
   required_providers {
     terrakube = {
-      source  = "terrakube-io/terrakube"
+      # The explicit registry host lets OpenTofu resolve a provider that is
+      # only published on registry.terraform.io.
+      source  = "registry.terraform.io/terrakube-io/terrakube"
       version = "${TERRAKUBE_PROVIDER_VERSION:->= 0.28}"
     }
   }
