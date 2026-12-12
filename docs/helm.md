@@ -16,9 +16,11 @@ make docker-build SERVICE=migrate
 ```
 
 The executor image differs from the others: it is Alpine-based and includes
-`git`, OpenSSH, Terraform and OpenTofu, because it clones configurations and
-runs them. The API, registry and migrate images are distroless and contain only
-their binary.
+`git`, OpenSSH, Terraform, OpenTofu, a headless JRE and the pinned Apache
+Groovy distribution, because it clones configurations, runs them and executes
+`GROOVY` custom scripts. The API, registry and migrate images are distroless and
+contain only their binary. `TERRAKUBE_EXECUTOR_GROOVY` points the executor at a
+different Groovy launcher.
 
 Set every repository and tag in your values file. Tagged releases (`v*`) publish
 `ghcr.io/aminbenmansour/terrakube-{api,executor,registry,migrate}:<tag>` and
