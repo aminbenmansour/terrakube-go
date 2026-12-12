@@ -75,3 +75,56 @@ func TestLockerAllowsDifferentJobs(t *testing.T) {
 	}
 	releaseB()
 }
+
+// Lock waits instead of failing, which is what a context write or a
+// run-trigger edit needs when the other replica holds the key briefly.
+func TestLockWaitsForTheKey(t *testing.T) {
+	pool := testPool(t)
+	locker := NewLocker(pool)
+	key := ContextLockKey(time.Now().UnixNano())
+
+	release, err := locker.Lock(context.Background(), key)
+	if err != nil {
+		t.Fatalf("lock: %v", err)
+	}
+
+	acquired := make(chan func(), 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if release, err := locker.Lock(ctx, key); err == nil {
+			acquired <- release
+		}
+	}()
+
+	select {
+	case <-acquired:
+		t.Fatal("Lock was granted while the key was held")
+	case <-time.After(150 * time.Millisecond):
+	}
+
+	release()
+
+	select {
+	case second := <-acquired:
+		second()
+	case <-time.After(5 * time.Second):
+		t.Fatal("Lock did not acquire the key after it was released")
+	}
+}
+
+// The executor holds the raw job id as its claim lock for the whole run, so a
+// context write in the same run must not wait on it.
+func TestContextLockKeyDoesNotCollideWithTheJobKey(t *testing.T) {
+	jobID := int64(7)
+	key := ContextLockKey(jobID)
+	if key == jobID {
+		t.Fatal("context lock key equals the job id")
+	}
+	if key == MigrationLockKey || key == SchedulerLockKey {
+		t.Fatal("context lock key collides with an application lock")
+	}
+	if RunTriggerLockKey("org-1") == key {
+		t.Fatal("run trigger and context keys collide")
+	}
+}
