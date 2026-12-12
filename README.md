@@ -179,6 +179,7 @@ migrations/         Embedded SQL migrations
 deploy/             Compose stack, Helm chart and container images
 docs/compat.md      Compatibility contract and endpoint inventory
 docs/limits.md      Accepted 1.0 limits and why they are acceptable
+docs/upgrading.md   Upgrade path, support matrix and versioning policy
 docs/backup.md      Import/export archive, snapshots and procedure
 docs/helm.md        Kubernetes install, upgrade and restore
 docs/runbook.md     First steps for common failures

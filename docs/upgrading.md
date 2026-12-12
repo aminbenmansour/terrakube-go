@@ -1,0 +1,97 @@
+# Upgrading and version support
+
+## Support matrix
+
+| Client | What is tested | Notes |
+| --- | --- | --- |
+| Terraform CLI | 1.5.7, 1.9.8, 1.13.5 | `cloud` block, remote backend, `terraform login`. The API speaks the TFE v2 contract those releases use; older releases are untested, not blocked. |
+| OpenTofu CLI | 1.13.9 | Same protocol as Terraform and the same provider via its explicit `registry.terraform.io` address; `scripts/tofu-state-conformance.sh` and `scripts/executor-e2e.sh` drive it. |
+| Upstream UI | a build of `terrakube/ui`; REST/GraphQL surface audited at `c460c84` (2026-11-19) | Built with `yarn build` and served from `TERRAKUBE_UI_DIR`; the GraphQL operations are captured in `docs/upstream/ui-operations.md`. |
+| Terrakube provider | `terrakube-io/terrakube` 0.35.1 | `scripts/provider-acceptance.sh` creates an organization, project, CLI workspace and variable with it, and CI runs the script on the three Terraform releases above. |
+| PostgreSQL | 16 | The schema also builds on 13–15; 16 is what CI runs. |
+| Redis | 7 | The queue and live log fan-out. |
+
+Container images are published for `linux/amd64` and `linux/arm64`. The
+executor image bundles Terraform and OpenTofu at build time and runs the one on
+`PATH`; build a per-version image if a workspace pins an older release (an
+accepted 1.0 limit, see `docs/limits.md`).
+
+## Versioning
+
+Releases are semantic versions tagged `vX.Y.Z`.
+
+- **Major**: may break the HTTP surface, the database layout or the chart's
+  values. 1.0.0 is the first release with this promise.
+- **Minor**: additive. New endpoints, attributes, relationships, configuration
+  and chart options. No endpoint, attribute, status code, media type or
+  environment variable is removed, renamed or given a different meaning.
+- **Patch**: fixes only.
+
+Within 1.x, the following are stable and may only gain additive changes:
+`/api/v1` (JSON:API), `/remote/tfe/v2`, `/tfstate/v1`, `/tfoutput/v1`,
+`/graphql/api/v1` and `/subscriptions`, `/terraform/modules/v1`,
+`/terraform/providers/v1`, `/registry/v1`, `/webhook/v1` and `/webhook/v2`,
+`/pat/v1`, `/access-token/v1`, `/oauth` and discovery at
+`/.well-known/terraform.json`. Additive fields are expected: clients must
+ignore attributes they do not know, as the upstream UI does.
+
+A deprecation is announced in the release notes one minor release before its
+removal, and removal happens only in a major release. Migrations are
+append-only: an upgrade never rewrites an applied migration, and a downgrade
+is not supported (restore the backup taken before the upgrade instead).
+
+A security default may tighten within a minor release (the 1.0 default rate
+limit is an example); it is called out in the release notes with the setting
+that restores the previous behavior.
+
+## Upgrade from v0.5.0
+
+v0.5.0 → v1.0.0 adds two migrations (`0043_job_approval_team`,
+`0044_job_plan_artifacts`) and one service (`registry`). The same steps upgrade
+v0.6.0 and v0.7.0.
+
+1. **Back up.** Take a database dump and object-storage snapshot and check they
+   are readable:
+
+   ```bash
+   ./scripts/backup.sh /backups/$(date -u +%Y%m%dT%H%M%SZ)
+   ```
+
+   `terrakube-backup` (see [backup.md](backup.md)) is the portable alternative.
+
+2. **Pull the images.** The executor image grew: it now carries a headless JRE
+   and the pinned Apache Groovy distribution, so plan for the larger pull. All
+   four images are multi-arch:
+
+   ```bash
+   docker pull ghcr.io/aminbenmansour/terrakube-api:v1.0.0
+   docker pull ghcr.io/aminbenmansour/terrakube-executor:v1.0.0
+   docker pull ghcr.io/aminbenmansour/terrakube-registry:v1.0.0
+   docker pull ghcr.io/aminbenmansour/terrakube-migrate:v1.0.0
+   ```
+
+3. **Upgrade the chart.** The migrate job applies `0043` and `0044` before the
+   new pods serve. If the release adds the `registry` deployment, give it the
+   same `TERRAKUBE_INTERNAL_TOKEN_SECRET` as the API so archive tickets validate
+   across both; a single-origin install can leave it disabled and keep serving
+   the registry protocols from the API.
+
+   ```bash
+   helm upgrade terrakube oci://ghcr.io/aminbenmansour/charts/terrakube \
+     --version 1.0.0 --namespace terrakube -f my-values.yaml
+   ```
+
+4. **Expect the new default rate limit.** 1.0 turns on 200 requests per second
+   per caller with a burst of 400, keyed by bearer token (or host). A large
+   automation fan-out may now see `429` with `Retry-After`; raise
+   `TERRAKUBE_RATE_LIMIT`/`TERRAKUBE_RATE_BURST` for that install, or set the
+   rate to `0` to disable it.
+
+5. **Verify.** `curl -fsS https://<host>/healthz`, then
+   `./scripts/smoke.sh`, `./scripts/tfe-smoke.sh` and
+   `./scripts/state-smoke.sh` against the upgraded host.
+
+Keep `api.replicaCount` at 1 with local storage; with S3, multiple API and
+executor replicas are safe because job claims, context writes and run-trigger
+graph edits are serialized with Postgres advisory locks. See
+[helm.md](helm.md) for the rest of the chart, backup and restore.
