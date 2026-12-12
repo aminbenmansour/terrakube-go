@@ -141,8 +141,10 @@ upgrade, including rollouts triggered by a values change.
 helm upgrade terrakube deploy/helm/terrakube -n terrakube -f my-values.yaml
 ```
 
-The new pods migrate before serving. Keep `api.replicaCount` at 1 while using
-local storage; S3 allows more replicas.
+The new pods migrate before serving. Migrations are append-only and additive;
+the `v0.5.0` → current path is covered by `TestUpgradeFromV050`, which replays
+the old set, seeds a populated database and applies the current set. Keep
+`api.replicaCount` at 1 while using local storage; S3 allows more replicas.
 
 ## Backup and restore
 
