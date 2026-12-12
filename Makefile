@@ -129,6 +129,9 @@ smoke: ## Run the management API smoke test against a running server
 load-test: ## Load test the UI fan-out and CLI paths against a running server
 	./scripts/load-test.sh
 
+provider-acceptance: ## Run the upstream Terraform provider against a running server
+	./scripts/provider-acceptance.sh
+
 state-smoke: ## Run the state backend smoke test against a running server
 	./scripts/state-smoke.sh
 
