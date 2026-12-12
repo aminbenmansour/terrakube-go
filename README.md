@@ -87,7 +87,7 @@ endpoints. Audience validation is opt-in via
 current way to browse the UI locally.
 
 The build is upstream's, unmodified, and it comes from
-[terrakube-ui](https://github.com/aminbenmansour/terrakube-ui): a pinned pipeline
+[terraform-ui-build](https://github.com/aminbenmansour/terraform-ui-build): a pinned pipeline
 that clones `terrakube-io/terrakube` at a tag, builds it with upstream's own
 Node/Yarn, and publishes an nginx image plus a tarball of the static build.
 Nothing is forked, and never run `yarn build` against a patched checkout — a UI
@@ -101,9 +101,9 @@ setting `TERRAKUBE_UI_DIR`:
 docker compose -f deploy/compose/compose.yaml --profile app --profile ui up
 ```
 
-That pulls `ghcr.io/aminbenmansour/terrakube-ui`, a private package: log in to
+That pulls `ghcr.io/aminbenmansour/terraform-ui-build`, a private package: log in to
 `ghcr.io` first, or set `TERRAKUBE_UI_IMAGE` to a local build of
-[terrakube-ui](https://github.com/aminbenmansour/terrakube-ui). The image takes
+[terraform-ui-build](https://github.com/aminbenmansour/terraform-ui-build). The image takes
 its configuration from `REACT_APP_*` environment variables, so the same image
 serves any stack.
 
