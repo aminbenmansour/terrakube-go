@@ -81,7 +81,7 @@ without this checkout:
 
 ```bash
 helm install terrakube oci://ghcr.io/aminbenmansour/charts/terrakube \
-  --version 0.7.0 \
+  --version 1.0.0 \
   --namespace terrakube --create-namespace \
   -f my-values.yaml
 ```
