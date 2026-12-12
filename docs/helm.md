@@ -156,6 +156,8 @@ the old set, seeds a populated database and applies the current set. Keep
 `api.replicaCount` at 1 while using local storage; S3 allows more replicas.
 With S3, multiple API and executor replicas are safe: job claims, context
 writes and run-trigger graph edits are serialized with Postgres advisory locks.
+See [upgrading.md](upgrading.md) for the supported client versions, the
+v0.5.0 → 1.0.0 path and what 1.x compatibility promises.
 
 ## Backup and restore
 
