@@ -323,7 +323,9 @@ func TestWebhookEventTemplateOutsideOrganizationIsRejected(t *testing.T) {
 
 func TestCreateWebhookForcesV2WhenV1Disabled(t *testing.T) {
 	stub := webhookWriteStub("https://api.github.com")
-	h := New(Deps{Store: stub, PublicURL: "https://terrakube.example.com", WebhookV1Disabled: true})
+	// VCSAllowLocal skips the SSRF DNS check, so the test does not depend on
+	// how the runner resolves api.github.com; no provider call is made here.
+	h := New(Deps{Store: stub, PublicURL: "https://terrakube.example.com", WebhookV1Disabled: true, VCSAllowLocal: true})
 
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost,
