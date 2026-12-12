@@ -456,6 +456,33 @@ func TestDiscovery(t *testing.T) {
 	}
 }
 
+func TestRegistryDiscovery(t *testing.T) {
+	handler := RegistryDiscovery(Deps{
+		PublicURL:    "http://localhost:8080",
+		DexClientID:  "terrakube",
+		DexIssuerURL: "http://localhost:5556/dex",
+	})
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/.well-known/terraform.json", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if doc["modules.v1"] != "/terraform/modules/v1/" || doc["providers.v1"] != "/terraform/providers/v1/" {
+		t.Errorf("registry protocols = %#v", doc)
+	}
+	if _, ok := doc["state.v2"]; ok {
+		t.Errorf("registry discovery advertises the API state protocol: %#v", doc)
+	}
+	if doc["login.v1"] == nil {
+		t.Errorf("registry discovery has no login stanza: %#v", doc)
+	}
+}
+
 func TestDiscoveryWithTerraformLogin(t *testing.T) {
 	handler := Discovery(Deps{
 		PublicURL:      "https://terrakube.example.com",
