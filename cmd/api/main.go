@@ -317,6 +317,7 @@ func run() error {
 		InternalAuth: internalAuth,
 		Verifiers:    verifiers,
 		AdminGroup:   cfg.AdminGroup,
+		Locker:       db.NewLocker(pool),
 	}
 	handler.Mount("/tfoutput/v1", tfoutput.New(jobOutputDeps))
 	handler.Mount("/context/v1", tfoutput.NewContext(jobOutputDeps))
