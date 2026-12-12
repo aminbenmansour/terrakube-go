@@ -962,8 +962,8 @@ Captured from `azbuilder/api-server:2.34.3`; the responses are in
 - We are a superset in two places: `organization` accepts page parameters
   (upstream answers 400 `Cannot paginate organization`) and our error objects
   carry `status` and `title` as well as `detail`.
-- We are behind in one: most resources still have no `relationships` member
-  because the tables behind them do not exist yet. The workspace carries
+- Every resource emits the `relationships` it models; only `organization`
+  omits Elide's member (see `docs/limits.md`). The workspace carries
   `organization`, `project`, `vcs`, `ssh` and `agent`, and its
   `/relationships/{relation}` PATCH route exists for those four.
 - `fields[type]` is honoured: only the named attributes are returned, a
@@ -1023,7 +1023,7 @@ Captured from `azbuilder/api-server:2.34.3`; the responses are in
   `scripts/upstream-capture/` against a new upstream tag; a capture that is
   neither replayed nor deferred with a reason fails the build.
 
-### Implemented in M1
+### Implemented resources
 
 | Resource | Routes |
 | --- | --- |
@@ -1616,7 +1616,7 @@ is upstream's `{"atomic:results":[{"data":…}]}`. Two divergences: an unsupport
 `op` is `400` where upstream silently no-ops it, and a failure answers one
 JSON:API error object where upstream answers an array of per-operation results.
 
-Current M1 limitations (tracked for later milestones):
+Current limitations (the accepted 1.0.0 set is in `docs/limits.md`):
 
 - Filters, sorts and paging run in SQL for the organization, project, tag and
   workspace lists. Sortable attributes are `name` and `id` everywhere, plus
@@ -1976,12 +1976,12 @@ Divergences to keep in mind:
 - A workspace may carry the literal source `empty`, which upstream treats as
   "no Git source" — the run uses the uploaded configuration tarball. The same
   rule applies here.
-- The executor has no cost estimation or remote (agent) execution yet; those
-  are M6. Policy evaluation, its notifications, the versioned OPA binary
+- The executor has no cost estimation or remote (agent) execution; both are
+  accepted 1.0 limits (`docs/limits.md`). Policy evaluation, its notifications, the versioned OPA binary
   cache and the daily drift evaluation are implemented (see the policy
   section).
 - The Go executor does not resolve a workspace's `terraform_version`
-  constraint or download that release; it runs the CLI found on `PATH`
+  constraint or download that release (an accepted 1.0 limit); it runs the CLI found on `PATH`
   (`iac_type` chooses `tofu` or `terraform`). `/version/v1` is still served so
   an upstream executor pointed at this API can pin the version it resolved.
 
