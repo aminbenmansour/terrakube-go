@@ -1,6 +1,7 @@
-# Accepted limits in 1.0
+# Accepted limits in 1.x
 
-This is the audit behind the 1.0.0 compatibility claim. Every `shortcut:` in
+This is the audit behind the 1.0.0 compatibility claim, updated as later 1.x
+releases close limits. Every `shortcut:` in
 the code and every divergence recorded in `docs/compat.md` is either closed or
 listed here with why it is acceptable and what would reopen it. Anything not
 here is expected to match upstream for a supported client.
