@@ -53,7 +53,10 @@ TERRAKUBE_AUTH_TOKEN=dev-token ./scripts/provider-acceptance.sh
 
 `scripts/executor-e2e.sh` uploads a small OpenTofu configuration and waits for
 the executor to plan, apply and destroy it. It needs `tofu` (or a
-`TERRAKUBE_EXECUTOR_BINARY` override) on `PATH`. Policy evaluation needs the
+`TERRAKUBE_EXECUTOR_BINARY` override) on `PATH`. A job whose workspace names
+another `terraform_version` gets that release installed under
+`TERRAKUBE_EXECUTOR_VERSION_DIR` (default: the user cache directory), so one
+executor can serve several versions. Policy evaluation needs the
 `opa` binary (or a `TERRAKUBE_EXECUTOR_OPA` override); workspaces without an
 attached policy set never invoke it.
 

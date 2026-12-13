@@ -1981,10 +1981,14 @@ Divergences to keep in mind:
   accepted 1.0 limits (`docs/limits.md`). Policy evaluation, its notifications, the versioned OPA binary
   cache and the daily drift evaluation are implemented (see the policy
   section).
-- The Go executor does not resolve a workspace's `terraform_version`
-  constraint or download that release (an accepted 1.0 limit); it runs the CLI found on `PATH`
-  (`iac_type` chooses `tofu` or `terraform`). `/version/v1` is still served so
-  an upstream executor pointed at this API can pin the version it resolved.
+- The executor resolves a workspace's `terraform_version` constraint against
+  the release index, installs the chosen release under
+  `TERRAKUBE_EXECUTOR_VERSION_DIR`, and pins it on the job through
+  `PinJobResolvedVersion` (the same column `/version/v1` writes), so every step
+  of a run uses one release and the UI shows it. A CLI already on `PATH` that
+  satisfies the constraint is used instead of downloading, and
+  `TERRAKUBE_EXECUTOR_BINARY` still bypasses resolution entirely. When the
+  index cannot be read, the executor warns and keeps the CLI on `PATH`.
 
 ## Database
 
