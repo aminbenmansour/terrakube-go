@@ -2,6 +2,9 @@ package auth
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
@@ -13,13 +16,16 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/golang-jwt/jwt/v5"
 )
 
-// IssuerKeys discovers an OIDC issuer's JWKS once and caches its RSA signing
-// keys. An unknown kid triggers a refetch, bounded by refreshInterval so a
-// storm of bogus kids cannot hammer the issuer.
+// SigningMethods are the JWT algorithms an issuer with a JWKS may sign with.
+// The key type decides which one a token actually verifies against.
+var SigningMethods = []string{"RS256", "ES256", "ES384", "ES512", "EdDSA"}
+
+// IssuerKeys discovers an OIDC issuer's JWKS once and caches its signing keys.
+// RSA (RS256), ECDSA (ES256/ES384/ES512) and Ed25519 (EdDSA) are accepted. An
+// unknown kid triggers a refetch, bounded by refreshInterval so a storm of
+// bogus kids cannot hammer the issuer.
 type IssuerKeys struct {
 	issuer          string
 	client          *http.Client
@@ -27,7 +33,7 @@ type IssuerKeys struct {
 
 	mu          sync.Mutex
 	jwksURI     string
-	keys        map[string]*rsa.PublicKey
+	keys        map[string]any
 	lastRefresh time.Time
 }
 
@@ -43,7 +49,7 @@ func NewIssuerKeys(issuer string) *IssuerKeys {
 
 // Key returns the signing key for kid, refetching the JWKS when it is not
 // cached and the refresh interval has elapsed.
-func (k *IssuerKeys) Key(ctx context.Context, kid string) (*rsa.PublicKey, error) {
+func (k *IssuerKeys) Key(ctx context.Context, kid string) (any, error) {
 	if kid == "" {
 		return nil, errors.New("auth: token has no kid")
 	}
@@ -90,32 +96,86 @@ func (k *IssuerKeys) refreshLocked(ctx context.Context) error {
 			Kid string `json:"kid"`
 			Use string `json:"use"`
 			Alg string `json:"alg"`
+			Crv string `json:"crv"`
 			N   string `json:"n"`
 			E   string `json:"e"`
+			X   string `json:"x"`
+			Y   string `json:"y"`
 		} `json:"keys"`
 	}
 	if err := k.getJSON(ctx, k.jwksURI, &set); err != nil {
 		return err
 	}
 
-	keys := make(map[string]*rsa.PublicKey, len(set.Keys))
+	keys := make(map[string]any, len(set.Keys))
 	for _, jwk := range set.Keys {
-		if jwk.Kty != "RSA" || jwk.Kid == "" || (jwk.Use != "" && jwk.Use != "sig") ||
-			(jwk.Alg != "" && jwk.Alg != jwt.SigningMethodRS256.Alg()) {
+		if jwk.Kid == "" || (jwk.Use != "" && jwk.Use != "sig") {
 			continue
 		}
-		key, err := rsaPublicKey(jwk.N, jwk.E)
-		if err != nil {
+		key, alg := jwkKey(jwk.Kty, jwk.Crv, jwk.N, jwk.E, jwk.X, jwk.Y)
+		if key == nil || (jwk.Alg != "" && jwk.Alg != alg) {
 			continue
 		}
 		keys[jwk.Kid] = key
 	}
 	if len(keys) == 0 {
-		return errors.New("auth: JWKS has no usable RSA signing key")
+		return errors.New("auth: JWKS has no usable signing key")
 	}
 	k.keys = keys
 	k.lastRefresh = time.Now()
 	return nil
+}
+
+// jwkKey builds the public key for one JWK and names the algorithm its type
+// signs with. An unknown type or curve returns a nil key.
+func jwkKey(kty, crv, n, e, x, y string) (any, string) {
+	switch kty {
+	case "RSA":
+		key, err := rsaPublicKey(n, e)
+		if err != nil {
+			return nil, ""
+		}
+		return key, "RS256"
+	case "EC":
+		curve, alg := ecCurve(crv)
+		if curve == nil {
+			return nil, ""
+		}
+		xBytes, errX := decodeJWKPart(x)
+		yBytes, errY := decodeJWKPart(y)
+		if errX != nil || errY != nil {
+			return nil, ""
+		}
+		pointX, pointY := new(big.Int).SetBytes(xBytes), new(big.Int).SetBytes(yBytes)
+		if !curve.IsOnCurve(pointX, pointY) {
+			return nil, ""
+		}
+		return &ecdsa.PublicKey{Curve: curve, X: pointX, Y: pointY}, alg
+	case "OKP":
+		if crv != "Ed25519" {
+			return nil, ""
+		}
+		public, err := decodeJWKPart(x)
+		if err != nil || len(public) != ed25519.PublicKeySize {
+			return nil, ""
+		}
+		return ed25519.PublicKey(public), "EdDSA"
+	default:
+		return nil, ""
+	}
+}
+
+func ecCurve(crv string) (elliptic.Curve, string) {
+	switch crv {
+	case "P-256":
+		return elliptic.P256(), "ES256"
+	case "P-384":
+		return elliptic.P384(), "ES384"
+	case "P-521":
+		return elliptic.P521(), "ES512"
+	default:
+		return nil, ""
+	}
 }
 
 func (k *IssuerKeys) getJSON(ctx context.Context, url string, value any) error {

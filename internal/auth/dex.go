@@ -51,9 +51,8 @@ func (v *DexValidator) Verify(ctx context.Context, raw string) (*Identity, error
 	}
 
 	claims := jwt.MapClaims{}
-	// shortcut: Dex's local signer is RS256; add ES256/EdDSA when a Vault signer is used.
 	_, err := jwt.NewParser(
-		jwt.WithValidMethods([]string{jwt.SigningMethodRS256.Alg()}),
+		jwt.WithValidMethods(SigningMethods),
 		jwt.WithIssuer(v.issuer),
 		// exp is checked when present, like Spring's JwtTimestampValidator.
 		jwt.WithLeeway(60*time.Second),

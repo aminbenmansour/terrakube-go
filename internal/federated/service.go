@@ -68,10 +68,8 @@ func (s *Service) Verify(ctx context.Context, raw string) (*auth.Identity, error
 	}
 
 	verified := jwt.MapClaims{}
-	// shortcut: external OIDC issuers sign with RS256 here; add ES256/EdDSA
-	// when a provider that needs them is registered.
 	if _, err := jwt.NewParser(
-		jwt.WithValidMethods([]string{jwt.SigningMethodRS256.Alg()}),
+		jwt.WithValidMethods(auth.SigningMethods),
 		jwt.WithIssuer(issuer),
 		jwt.WithLeeway(60*time.Second),
 	).ParseWithClaims(raw, verified, func(token *jwt.Token) (any, error) {
