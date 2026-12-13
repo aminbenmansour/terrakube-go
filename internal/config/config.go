@@ -114,6 +114,14 @@ type Config struct {
 	// ExecutorGroovy overrides the Groovy launcher used for GROOVY scripts.
 	// Empty falls back to "groovy" on PATH, which the executor image provides.
 	ExecutorGroovy string
+	// ExecutorToolsRepository is the Git repository cloned per job into
+	// .terrakube/toolsRepository and added to the Groovy classpath and Bash
+	// PATH, so the built-in tool templates can import their classes. Empty
+	// disables the clone.
+	ExecutorToolsRepository string
+	// ExecutorToolsBranch is the branch of the tools repository. Empty clones
+	// the repository's default branch.
+	ExecutorToolsBranch string
 	// ExecutorJobTimeout bounds a single job. Zero disables the timeout.
 	ExecutorJobTimeout time.Duration
 	// ExecutorVersionDir caches CLI releases the executor installs to satisfy
@@ -199,6 +207,8 @@ func Load() (Config, error) {
 		ExecutorWorkDir:             env("TERRAKUBE_EXECUTOR_WORK_DIR", ""),
 		ExecutorOPA:                 env("TERRAKUBE_EXECUTOR_OPA", ""),
 		ExecutorGroovy:              env("TERRAKUBE_EXECUTOR_GROOVY", ""),
+		ExecutorToolsRepository:     env("TERRAKUBE_TOOLS_REPOSITORY", ""),
+		ExecutorToolsBranch:         env("TERRAKUBE_TOOLS_BRANCH", ""),
 		ExecutorJobTimeout:          envDuration("TERRAKUBE_EXECUTOR_JOB_TIMEOUT", 2*time.Hour),
 		ExecutorVersionDir:          env("TERRAKUBE_EXECUTOR_VERSION_DIR", ""),
 		ExecutorAgentID:             env("TERRAKUBE_EXECUTOR_AGENT_ID", ""),

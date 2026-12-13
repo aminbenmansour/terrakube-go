@@ -71,8 +71,15 @@ type Deps struct {
 	OPA string
 	// Groovy is the Groovy launcher used for a GROOVY script. Empty falls back
 	// to "groovy" on PATH, which the executor image provides.
-	Groovy  string
-	WorkDir string
+	Groovy string
+	// ToolsRepository is cloned per job into .terrakube/toolsRepository and
+	// added to the Groovy classpath and Bash PATH. Empty disables the clone;
+	// scripts still run with the directories the workspace provides.
+	ToolsRepository string
+	// ToolsBranch is the branch of ToolsRepository. Empty uses its default
+	// branch.
+	ToolsBranch string
+	WorkDir     string
 	// TerraformReleasesURL and TofuReleasesURL are the release indexes used to
 	// resolve a workspace's version constraint. Empty disables resolution and
 	// the CLI on PATH is used, as before.

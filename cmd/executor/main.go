@@ -110,6 +110,8 @@ func run() error {
 		Binary:               cfg.ExecutorBinary,
 		OPA:                  cfg.ExecutorOPA,
 		Groovy:               cfg.ExecutorGroovy,
+		ToolsRepository:      cfg.ExecutorToolsRepository,
+		ToolsBranch:          cfg.ExecutorToolsBranch,
 		WorkDir:              cfg.ExecutorWorkDir,
 		JobTimeout:           cfg.ExecutorJobTimeout,
 		TerraformReleasesURL: cfg.TerraformReleasesURL,

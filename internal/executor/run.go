@@ -352,6 +352,25 @@ func baseEnvironment() []string {
 	return env
 }
 
+// mergeEnvironment appends overrides after base, dropping base entries whose key
+// an override sets, so a script's PATH replaces the inherited one.
+func mergeEnvironment(base, overrides []string) []string {
+	set := make(map[string]bool, len(overrides))
+	for _, entry := range overrides {
+		if key, _, ok := strings.Cut(entry, "="); ok {
+			set[key] = true
+		}
+	}
+	merged := make([]string, 0, len(base)+len(overrides))
+	for _, entry := range base {
+		if key, _, ok := strings.Cut(entry, "="); ok && set[key] {
+			continue
+		}
+		merged = append(merged, entry)
+	}
+	return append(merged, overrides...)
+}
+
 // handleCommandError records a failed command and classifies it. A timeout is
 // a failed step, a job cancellation is a cancelled step, and anything else is
 // an actionable Terraform error.
@@ -393,7 +412,7 @@ func (e *Executor) timeoutError(cause error) error {
 func (e *Executor) runCommand(ctx context.Context, dir string, env []string, sink *logSink, binary string, args ...string) error {
 	cmd := exec.Command(binary, args...)
 	cmd.Dir = dir
-	cmd.Env = append(baseEnvironment(), env...)
+	cmd.Env = mergeEnvironment(baseEnvironment(), env)
 	cmd.Stdout = sink
 	cmd.Stderr = sink
 	configureProcessGroup(cmd)
