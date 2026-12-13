@@ -209,6 +209,7 @@ func (f Fieldsets) restrict(resource Resource) Resource {
 	wanted, ok := f[resource.Type]
 	if !ok {
 		resource.Attributes = nil
+		resource.Relationships = nil
 		return resource
 	}
 	kept := make(map[string]any, len(wanted))
@@ -221,6 +222,18 @@ func (f Fieldsets) restrict(resource Resource) Resource {
 		kept = nil
 	}
 	resource.Attributes = kept
+	// Elide applies sparse fieldsets to relationships too: one the parameter
+	// does not name is omitted.
+	rels := make(map[string]Relationship, len(wanted))
+	for name := range wanted {
+		if value, present := resource.Relationships[name]; present {
+			rels[name] = value
+		}
+	}
+	if len(rels) == 0 {
+		rels = nil
+	}
+	resource.Relationships = rels
 	return resource
 }
 

@@ -207,7 +207,12 @@ func (a *API) getWorkspace(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		included = append(included, organizationResource(org))
+		resource, err := a.organizationResourceFor(r.Context(), org)
+		if err != nil {
+			a.internalError(w, "list organization relationships", err)
+			return
+		}
+		included = append(included, resource)
 	}
 
 	if want["project"] && ws.ProjectID != nil && *ws.ProjectID != "" {

@@ -80,6 +80,19 @@ func (s *stubQuerier) ListOrganizations(_ context.Context, scope []any, _ rsql.N
 	return s.visibleOrganizations(scopeIDs(scope)), s.err
 }
 
+// relationshipRows mirrors the query's one row per requested organization.
+func relationshipRows(ids []string) []store.ListOrganizationRelationshipIDsRow {
+	rows := make([]store.ListOrganizationRelationshipIDsRow, 0, len(ids))
+	for _, id := range ids {
+		rows = append(rows, store.ListOrganizationRelationshipIDsRow{OrganizationID: id})
+	}
+	return rows
+}
+
+func (s *stubQuerier) ListOrganizationRelationshipIDs(_ context.Context, ids []string) ([]store.ListOrganizationRelationshipIDsRow, error) {
+	return relationshipRows(ids), s.err
+}
+
 func (s *stubQuerier) CountOrganizations(_ context.Context, scope []any, _ rsql.Node) (int64, error) {
 	if s.orgTotal != 0 {
 		return s.orgTotal, s.err
