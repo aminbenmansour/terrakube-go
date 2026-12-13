@@ -52,8 +52,6 @@ here is expected to match upstream for a supported client.
 
 ## Executor and VCS
 
-- **A failed approval wake-up leaves the run waiting** until it is requeued.
-  There is no reconciler to requeue it; the approval itself is durable.
 - **A self-hosted agent pulls jobs from Redis; its `url` is not dialled.**
   Upstream POSTs the job to `agent.url`. Here the agent runs the executor with
   `TERRAKUBE_EXECUTOR_AGENT_ID` and consumes `terrakube:jobs:agent:<id>`, so
