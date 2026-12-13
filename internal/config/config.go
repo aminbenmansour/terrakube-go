@@ -116,6 +116,9 @@ type Config struct {
 	ExecutorGroovy string
 	// ExecutorJobTimeout bounds a single job. Zero disables the timeout.
 	ExecutorJobTimeout time.Duration
+	// ExecutorVersionDir caches CLI releases the executor installs to satisfy
+	// a workspace's version constraint. Empty uses the user cache directory.
+	ExecutorVersionDir string
 	// ModuleRefreshInterval is how often the API re-reads module git tags.
 	// Zero disables the poller.
 	ModuleRefreshInterval time.Duration
@@ -194,6 +197,7 @@ func Load() (Config, error) {
 		ExecutorOPA:                 env("TERRAKUBE_EXECUTOR_OPA", ""),
 		ExecutorGroovy:              env("TERRAKUBE_EXECUTOR_GROOVY", ""),
 		ExecutorJobTimeout:          envDuration("TERRAKUBE_EXECUTOR_JOB_TIMEOUT", 2*time.Hour),
+		ExecutorVersionDir:          env("TERRAKUBE_EXECUTOR_VERSION_DIR", ""),
 		ModuleRefreshInterval:       envDuration("TERRAKUBE_MODULE_REFRESH_INTERVAL", 15*time.Minute),
 		Storage: Storage{
 			Type:      strings.ToLower(env("TERRAKUBE_STORAGE_TYPE", StorageTypeLocal)),

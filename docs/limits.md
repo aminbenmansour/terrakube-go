@@ -56,9 +56,12 @@ here is expected to match upstream for a supported client.
 - **Cost estimation and remote (self-hosted agent) execution are not
   implemented.** The `agent` relationship is stored and served, but every run
   executes in the executor attached to the queue.
-- **The executor runs the CLI on `PATH`** and does not resolve or download the
-  workspace's `terraform_version`; `iac_type` chooses `tofu` or `terraform`.
-  Operate one executor image per Terraform/OpenTofu version you need.
+- **The executor prefers the CLI on `PATH` when it satisfies the workspace's
+  `terraform_version`**, and only installs the requested release when it does
+  not. A binary that cannot answer `version -json` (a wrapper) is used as-is
+  rather than replaced, so such a workspace keeps whatever the wrapper runs.
+  The download needs the release index and archive URLs to be reachable from
+  the executor.
 - **The pull-request comment path filter reads the first 100 changed files**, so
   a path filter over a very large pull request can miss a match.
 - **Azure DevOps webhooks use `targetRefName`** and do not fall back to a REST
