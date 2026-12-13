@@ -191,8 +191,8 @@ func TestGitHubCommentWithoutPRWorkflowIsIgnored(t *testing.T) {
 func TestGitLabNoteStartsPRRun(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case strings.HasSuffix(r.URL.Path, "/merge_requests/9/changes"):
-			_, _ = io.WriteString(w, `{"changes":[{"old_path":"main.tf","new_path":"main.tf"}]}`)
+		case strings.HasSuffix(r.URL.Path, "/merge_requests/9/diffs"):
+			_, _ = io.WriteString(w, `[{"old_path":"main.tf","new_path":"main.tf"}]`)
 		case strings.HasSuffix(r.URL.Path, "/merge_requests/9"):
 			_, _ = io.WriteString(w, `{"source_branch":"feature","target_branch":"main","sha":"sha9"}`)
 		case strings.Contains(r.URL.Path, "/projects/"):
@@ -253,8 +253,8 @@ func TestTerrakubeCommandParsing(t *testing.T) {
 func TestPullRequestPathFilterReadsFilesFromTheAPI(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case strings.HasSuffix(r.URL.Path, "/merge_requests/9/changes"):
-			_, _ = io.WriteString(w, `{"changes":[{"old_path":"modules/vpc/main.tf","new_path":"modules/vpc/main.tf"}]}`)
+		case strings.HasSuffix(r.URL.Path, "/merge_requests/9/diffs"):
+			_, _ = io.WriteString(w, `[{"old_path":"modules/vpc/main.tf","new_path":"modules/vpc/main.tf"}]`)
 		case strings.HasSuffix(r.URL.Path, "/merge_requests/9"):
 			_, _ = io.WriteString(w, `{"source_branch":"feature","target_branch":"main","sha":"sha9"}`)
 		case strings.Contains(r.URL.Path, "/projects/"):
