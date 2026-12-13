@@ -18,7 +18,9 @@ async function signIn(page: Page) {
   await page.getByLabel(/email/i).fill(EMAIL);
   await page.getByLabel(/password/i).fill(PASSWORD);
   await page.getByRole("button", { name: /login/i }).click();
-  await expect(page.getByRole("button", { name: "Create organization" })).toBeVisible();
+  // An empty organization list shows "Create a new organization"; a populated
+  // one shows "Create organization" in the toolbar.
+  await expect(page.getByRole("button", { name: /create (a new )?organization/i })).toBeVisible();
 }
 
 function tarGz(): Buffer {
@@ -53,7 +55,7 @@ test("browser journey: organization, project, workspace, variable, live run", as
   });
 
   await test.step("create an organization and give its owner a team", async () => {
-    await page.getByRole("button", { name: "Create organization" }).click();
+    await page.getByRole("button", { name: /create (a new )?organization/i }).click();
     await page.locator("#create-org_name").fill(orgName);
     await page.getByRole("button", { name: "Create organization" }).last().click();
     await expect(page).toHaveURL(/\/organizations\/[^/]+\/settings\/teams/);
