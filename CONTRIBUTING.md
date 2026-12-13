@@ -39,6 +39,9 @@ Terraform, so Postgres/Redis/MinIO must be free to start and ports 8080, 8081,
 TERRAKUBE_E2E_UI_DIR=$PWD/../terrakube/ui/build make ui-e2e
 ```
 
+CI runs the same journey on every push, building upstream `2.34.3` from source
+and installing Chromium.
+
 `npx playwright install chromium` is needed on a machine without Google Chrome;
 the config uses the bundled Chromium in CI and the installed Chrome elsewhere
 (`PLAYWRIGHT_CHANNEL` overrides).
