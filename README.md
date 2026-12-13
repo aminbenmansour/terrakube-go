@@ -8,11 +8,16 @@ Terraform/OpenTofu CLI (`cloud` block and remote backend), the Terrakube
 Terraform provider and the API clients should keep working while the backend is
 replaced.
 
-> Status: `v1.1.0` closes the limits users hit after GA. A workspace linked to
-> a self-hosted agent runs on that agent, the executor resolves and installs the
-> `terraform_version` a workspace pins, Dex and federated issuers may sign with
-> any JWS algorithm their JWKS publishes, and the upstream UI journey runs in CI
-> on every push. `v1.0.0` remains the compatibility baseline: the contract in
+> Status: `v1.2.0` closes the remaining accepted limits from the post-GA audit.
+> The executor clones the extension repository the built-in Infracost, Snyk,
+> Terrascan and Terratag templates import, organization resources expose the
+> sixteen relationships the UI reads, a renamed GitLab project still resolves,
+> the pull-request path filter reads every changed-file page, an Azure delivery
+> without `targetRefName` still finds its base branch, a lost approval wake-up
+> is republished, and the SSRF dialers dial the address they validated. `v1.1.0`
+> added self-hosted agents, `terraform_version` resolution, OIDC signing
+> algorithms and the UI journey in CI, and `v1.0.0` remains the compatibility
+> baseline: the contract in
 > `docs/compat.md` is complete and proven against the real clients — the
 > upstream React UI, the Terraform provider and the Terraform/OpenTofu CLI on a
 > version matrix. The upgrade from `v0.5.0` is tested, the images are multi-arch
@@ -246,6 +251,7 @@ sealed with a key you removed cannot be recovered.
 | v0.9.0 | GA readiness: compatibility audit, upgrade guide and support matrix | done — in [v1.0.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v1.0.0) |
 | v1.0.0 | General availability | done — [v1.0.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v1.0.0) |
 | v1.1.0 | Self-hosted agents, CLI version resolution, OIDC signing algorithms, the UI journey in CI | done — [v1.1.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v1.1.0) |
+| v1.2.0 | Tools repository for the built-in templates, organization relationships, GitLab rename fallback, paged changed files, Azure base ref, approval wake sweep, pinned SSRF dialers | done — [v1.2.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v1.2.0) |
 
 The template flow is complete: `artifacts` (#318), `importCommands` (#322),
 Groovy `customScripts` (#311) and approval-step `commands`/`onReject` (#315)
