@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 )
 
 // Upstream's VcsType values this package can discover.
@@ -239,8 +238,7 @@ func doJSON(ctx context.Context, method, rawURL, token string, header http.Heade
 		request.Header.Set("Authorization", "Bearer "+token)
 	}
 
-	client := &http.Client{Timeout: 20 * time.Second}
-	response, err := client.Do(request)
+	response, err := providerClient.Do(request)
 	if err != nil {
 		// A url.Error carries the request URL only; the token travels in a
 		// header, so it never appears in this message.

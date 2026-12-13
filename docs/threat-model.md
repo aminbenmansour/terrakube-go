@@ -35,9 +35,10 @@ React UI image are out of scope; see [SECURITY.md](../SECURITY.md).
    root.
 6. **API → outbound HTTP.** VCS API calls and notification senders make
    requests to user-supplied URLs. Both reject loopback, link-local, cloud
-   metadata and other reserved addresses before connecting; notification
-   sends re-check the destination on every attempt so a changed DNS record
-   cannot bypass the check.
+   metadata and other reserved addresses before connecting, and the dialer
+   connects to the address that check resolved (`internal/netguard`), so a
+   second DNS answer cannot rebind the connection; notification sends re-check
+   the destination on every attempt.
 
 ## Threats and controls
 

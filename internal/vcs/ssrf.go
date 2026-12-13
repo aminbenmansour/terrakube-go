@@ -5,7 +5,18 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
+
+	"github.com/aminbenmansour/terrakube-go/internal/netguard"
 )
+
+// providerClient is the one HTTP client every provider request uses. Its dialer
+// resolves once, rejects a blocked address and connects to the address it
+// checked, which closes the resolve-then-connect race.
+var providerClient = &http.Client{
+	Timeout:   20 * time.Second,
+	Transport: &http.Transport{DialContext: netguard.Dial(blockedAddress)},
+}
 
 // validateEndpoint refuses to fetch an internal address on an admin's behalf.
 // The API URL of a VCS connection is admin-controlled, but a careless or
@@ -15,9 +26,8 @@ import (
 // link-local (where cloud metadata lives), CGNAT and other reserved ranges are
 // refused unless AllowLocal is set for a development stack.
 //
-// shortcut: resolve-then-connect, not a pinned-IP dial, so a same-millisecond
-// DNS-rebinding race is not closed; pin the IP in the dialer if that becomes a
-// requirement.
+// The client that issues provider requests dials the address this check
+// validated (internal/netguard), so a second DNS answer cannot rebind it.
 func validateEndpoint(rawURL string, allowLocal bool) error {
 	parsed, err := url.Parse(rawURL)
 	if err != nil || parsed.Hostname() == "" {

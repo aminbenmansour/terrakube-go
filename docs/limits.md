@@ -74,10 +74,6 @@ here is expected to match upstream for a supported client.
 
 ## Security
 
-- **SSRF checks resolve the host and then connect**, rather than pinning the
-  resolved address in the dialer. A same-millisecond DNS-rebinding race is
-  therefore open on VCS endpoints and notification destinations; pin the IP in
-  the dialer if that becomes a requirement.
 - **Bitbucket Server is told apart from Cloud by `/rest/api/1.0` in `apiUrl`**;
   a Server URL without that path is read as Cloud. Webhook registration is
   Cloud-only.
