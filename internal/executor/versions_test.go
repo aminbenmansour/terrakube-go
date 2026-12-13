@@ -7,11 +7,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/aminbenmansour/terrakube-go/internal/store"
@@ -103,14 +105,20 @@ func TestInstallVersionDownloadsVerifiesAndCaches(t *testing.T) {
 	archive := zipWith(t, "terraform", []byte("#!/bin/sh\necho 1.9.8\n"))
 	sum := sha256.Sum256(archive)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The Terraform index publishes no digest, so the release's
+		// SHA256SUMS is fetched from beside the archive.
+		if strings.HasSuffix(r.URL.Path, "_SHA256SUMS") {
+			fmt.Fprintf(w, "%s  terraform_1.9.8_linux_amd64.zip\n", hex.EncodeToString(sum[:]))
+			return
+		}
 		_, _ = w.Write(archive)
 	}))
 	t.Cleanup(server.Close)
 
 	executor := &Executor{deps: Deps{Logger: testLogger(), VersionDir: t.TempDir()}, cache: newVersionCache()}
 	release := cliRelease{version: "1.9.8", builds: []cliBuild{{
-		os: runtime.GOOS, arch: runtime.GOARCH, url: server.URL + "/terraform.zip",
-		sha256: hex.EncodeToString(sum[:]),
+		os: runtime.GOOS, arch: runtime.GOARCH,
+		url: server.URL + "/terraform/1.9.8/terraform_1.9.8_linux_amd64.zip",
 	}}}
 
 	path, err := executor.installVersion(context.Background(), "terraform", "1.9.8", []cliRelease{release})

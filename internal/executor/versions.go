@@ -510,9 +510,16 @@ func (e *Executor) installVersion(ctx context.Context, kind, version string, rel
 	if err != nil {
 		return "", err
 	}
+	// The Terraform index carries no digest, so the standard SHA256SUMS next
+	// to the archive is read; a GitHub release names its own sums asset.
 	expected := build.sha256
-	if expected == "" && release.sumsURL != "" {
-		expected, err = checksum(ctx, release.sumsURL, filepath.Base(build.url))
+	if expected == "" {
+		sumsURL := release.sumsURL
+		if sumsURL == "" {
+			sumsURL = strings.Replace(build.url, filepath.Base(build.url),
+				kind+"_"+version+"_SHA256SUMS", 1)
+		}
+		expected, err = checksum(ctx, sumsURL, filepath.Base(build.url))
 		if err != nil {
 			return "", err
 		}
