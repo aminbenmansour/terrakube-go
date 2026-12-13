@@ -140,6 +140,20 @@ func Test(ctx context.Context, connection Connection) (string, error) {
 	return provider.test(ctx)
 }
 
+// RepositoryToken returns a token that can clone or read repository: the
+// stored access token for an OAuth or standalone connection, except a GitHub
+// App, whose installation token is minted for that repository.
+func RepositoryToken(ctx context.Context, connection Connection, repository string) (string, error) {
+	provider, err := providerFor(connection)
+	if err != nil {
+		return "", err
+	}
+	if app, ok := provider.(*githubApp); ok {
+		return app.repositoryToken(ctx, repository)
+	}
+	return connection.AccessToken, nil
+}
+
 type provider interface {
 	groups(context.Context) ([]Group, error)
 	repositories(context.Context, string, string, int) (RepositoryPage, error)
