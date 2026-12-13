@@ -20,7 +20,10 @@ The executor image differs from the others: it is Alpine-based and includes
 Groovy distribution, because it clones configurations, runs them and executes
 `GROOVY` custom scripts. The API, registry and migrate images are distroless and
 contain only their binary. `TERRAKUBE_EXECUTOR_GROOVY` points the executor at a
-different Groovy launcher.
+different Groovy launcher. Set `TERRAKUBE_TOOLS_REPOSITORY` (and, when it is not
+the default branch, `TERRAKUBE_TOOLS_BRANCH`) to clone the extension repository
+the built-in Infracost, Snyk, Terrascan and Terratag templates import; without it
+their `GROOVY` steps cannot resolve those classes.
 
 The registry service is optional for a single-origin install, where the API
 serves `/terraform/modules/v1`, `/terraform/providers/v1` and `/registry/v1`. A
