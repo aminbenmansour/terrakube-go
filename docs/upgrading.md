@@ -12,9 +12,13 @@
 | Redis | 7 | The queue and live log fan-out. |
 
 Container images are published for `linux/amd64` and `linux/arm64`. The
-executor image bundles Terraform and OpenTofu at build time and runs the one on
-`PATH`; build a per-version image if a workspace pins an older release (an
-accepted 1.0 limit, see `docs/limits.md`).
+executor image bundles Terraform and OpenTofu at build time. A workspace's
+`terraform_version` is resolved against the release index and the matching
+release is installed under `TERRAKUBE_EXECUTOR_VERSION_DIR`, so one executor
+image serves several versions; a CLI already on `PATH` that satisfies the
+constraint is used without downloading. Set `TERRAKUBE_TERRAFORM_RELEASES_URL`
+and `TERRAKUBE_TOFU_RELEASES_URL` when the executor cannot reach the public
+indexes.
 
 ## Versioning
 
@@ -43,6 +47,19 @@ is not supported (restore the backup taken before the upgrade instead).
 A security default may tighten within a minor release (the 1.0 default rate
 limit is an example); it is called out in the release notes with the setting
 that restores the previous behavior.
+
+## Upgrade from v1.0.0
+
+v1.0.0 → v1.1.0 adds no migration, endpoint or attribute. Both are optional:
+
+- Set `TERRAKUBE_EXECUTOR_AGENT_ID` when running an executor as a self-hosted
+  agent; it then takes only the jobs of the workspace's linked agent. The
+  agent's `url` is stored but not dialled, and access to Redis is access to
+  every agent's jobs (see `docs/limits.md`).
+- Set `TERRAKUBE_TERRAFORM_RELEASES_URL` / `TERRAKUBE_TOFU_RELEASES_URL` to
+  mirror the release indexes when the executor has no internet access; without
+  them the public indexes are used and an unreachable index falls back to the
+  CLI on `PATH`.
 
 ## Upgrade from v0.5.0
 

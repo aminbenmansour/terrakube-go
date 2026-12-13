@@ -8,12 +8,16 @@ Terraform/OpenTofu CLI (`cloud` block and remote backend), the Terrakube
 Terraform provider and the API clients should keep working while the backend is
 replaced.
 
-> Status: `v1.0.0` is the first general-availability release. The compatibility
-> contract in `docs/compat.md` is complete and proven against the real clients:
-> the upstream React UI, the Terraform provider and the Terraform/OpenTofu CLI
-> on a version matrix. The upgrade from `v0.5.0` is tested, the images are
-> multi-arch and signed, execution is safe across replicas, and every remaining
-> divergence is listed as an accepted limit in `docs/limits.md`.
+> Status: `v1.1.0` closes the limits users hit after GA. A workspace linked to
+> a self-hosted agent runs on that agent, the executor resolves and installs the
+> `terraform_version` a workspace pins, Dex and federated issuers may sign with
+> any JWS algorithm their JWKS publishes, and the upstream UI journey runs in CI
+> on every push. `v1.0.0` remains the compatibility baseline: the contract in
+> `docs/compat.md` is complete and proven against the real clients — the
+> upstream React UI, the Terraform provider and the Terraform/OpenTofu CLI on a
+> version matrix. The upgrade from `v0.5.0` is tested, the images are multi-arch
+> and signed, execution is safe across replicas, and every remaining divergence
+> is listed as an accepted limit in `docs/limits.md`.
 
 ## Requirements
 
@@ -184,7 +188,7 @@ internal/backup     Versioned import/export archive
 migrations/         Embedded SQL migrations
 deploy/             Compose stack, Helm chart and container images
 docs/compat.md      Compatibility contract and endpoint inventory
-docs/limits.md      Accepted 1.0 limits and why they are acceptable
+docs/limits.md      Accepted 1.x limits and why they are acceptable
 docs/upgrading.md   Upgrade path, support matrix and versioning policy
 docs/backup.md      Import/export archive, snapshots and procedure
 docs/helm.md        Kubernetes install, upgrade and restore
@@ -237,6 +241,7 @@ sealed with a key you removed cannot be recovered.
 | v0.8.0 | Deployment and conformance: provider/CLI acceptance matrix, multi-replica execution, load test and rate-limit defaults, image signing and a refreshed threat model | done — in [v1.0.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v1.0.0) |
 | v0.9.0 | GA readiness: compatibility audit, upgrade guide and support matrix | done — in [v1.0.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v1.0.0) |
 | v1.0.0 | General availability | done — [v1.0.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v1.0.0) |
+| v1.1.0 | Self-hosted agents, CLI version resolution, OIDC signing algorithms, the UI journey in CI | done — [v1.1.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v1.1.0) |
 
 The template flow is complete: `artifacts` (#318), `importCommands` (#322),
 Groovy `customScripts` (#311) and approval-step `commands`/`onReject` (#315)
@@ -271,6 +276,6 @@ are implemented and covered by executor tests.
 
 - API paths, payload shapes and table names are taken from the upstream
   implementation. See `docs/compat.md` for the verified inventory and
-  `docs/limits.md` for the accepted 1.0 limits.
+  `docs/limits.md` for the accepted 1.x limits.
 - Upstream is Apache-2.0. Code here is written from scratch, but the API and
   schema are derived from upstream; keep attribution when distributing.

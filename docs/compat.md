@@ -1617,7 +1617,7 @@ is upstream's `{"atomic:results":[{"data":…}]}`. Two divergences: an unsupport
 `op` is `400` where upstream silently no-ops it, and a failure answers one
 JSON:API error object where upstream answers an array of per-operation results.
 
-Current limitations (the accepted 1.0.0 set is in `docs/limits.md`):
+Current limitations (the accepted 1.x set is in `docs/limits.md`):
 
 - Filters, sorts and paging run in SQL for the organization, project, tag and
   workspace lists. Sortable attributes are `name` and `id` everywhere, plus
