@@ -807,6 +807,53 @@ func TestExecutorRunsTheTemplateFlow(t *testing.T) {
 		}
 	})
 
+	t.Run("tools repository", func(t *testing.T) {
+		repository := t.TempDir()
+		gitOutput(t, repository, "init", "-q", "-b", "main")
+		if err := os.WriteFile(filepath.Join(repository, "Infracost.groovy"), []byte("class Infracost {}\n"), 0o644); err != nil {
+			t.Fatalf("write tool class: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(repository, "cost.sh"), []byte("#!/bin/sh\necho cost\n"), 0o644); err != nil {
+			t.Fatalf("write tool script: %v", err)
+		}
+		gitOutput(t, repository, "add", ".")
+		gitOutput(t, repository, "-c", "user.email=test@example.com", "-c", "user.name=test", "commit", "-q", "-m", "tools")
+
+		launcher := filepath.Join(t.TempDir(), "groovy")
+		if err := os.WriteFile(launcher, []byte("#!/bin/sh\nprintf 'args=%s\\n' \"$*\"\ntest -f \"$terrakubeToolsRepository/Infracost.groovy\" && echo tools-cloned\ncase \"$*\" in *\"$terrakubeToolsRepository\"*) echo classpath-from-tools;; esac\nenv | grep -E '^(terrakubeToolsRepository|bashToolsDirectory|PATH)=' | sort\n"), 0o755); err != nil {
+			t.Fatalf("write fake groovy: %v", err)
+		}
+		e.deps.Groovy = launcher
+		e.deps.ToolsRepository = repository
+		e.deps.ToolsBranch = "main"
+		defer func() { e.deps.Groovy, e.deps.ToolsRepository, e.deps.ToolsBranch = "", "", "" }()
+
+		job := createJob(encode("flow:\n" +
+			"  - type: customScripts\n    step: 100\n" +
+			"    commands:\n" +
+			"      - runtime: GROOVY\n        priority: 100\n" +
+			"        script: new Infracost()\n"))
+		if err := e.processJob(ctx, job.ID); err != nil {
+			t.Fatalf("processJob() = %v", err)
+		}
+		steps, err := st.ListStepsByJob(ctx, job.ID)
+		if err != nil {
+			t.Fatalf("list steps: %v", err)
+		}
+		output := deref(steps[0].Output)
+		for _, want := range []string{
+			"tools-cloned",
+			"classpath-from-tools",
+			"terrakubeToolsRepository=",
+			"bashToolsDirectory=",
+			"PATH=",
+		} {
+			if !strings.Contains(output, want) {
+				t.Errorf("output = %q, want %q", output, want)
+			}
+		}
+	})
+
 	t.Run("unreadable template", func(t *testing.T) {
 		job := createJob(stringPointer("not base64"))
 		// A failed run reports its cause to the consumer, which logs it; the

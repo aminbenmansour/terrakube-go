@@ -62,7 +62,11 @@ another `terraform_version` gets that release installed under
 `TERRAKUBE_EXECUTOR_VERSION_DIR` (default: the user cache directory), so one
 executor can serve several versions. An executor started with
 `TERRAKUBE_EXECUTOR_AGENT_ID=<agent id>` is a self-hosted agent and takes only
-the jobs whose workspace is linked to that agent. Policy evaluation needs the
+the jobs whose workspace is linked to that agent. `TERRAKUBE_TOOLS_REPOSITORY`
+(optionally with `TERRAKUBE_TOOLS_BRANCH`) clones the extension repository the
+built-in Infracost, Snyk, Terrascan and Terratag templates import, and a
+workspace's `PRIVATE_EXTENSION_VCS_ID_AUTH` variable authenticates a private
+one. Policy evaluation needs the
 `opa` binary (or a `TERRAKUBE_EXECUTOR_OPA` override); workspaces without an
 attached policy set never invoke it.
 

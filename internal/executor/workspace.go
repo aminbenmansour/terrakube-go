@@ -33,6 +33,10 @@ type preparedWorkspace struct {
 	runDir  string
 	env     []string
 	secrets []string
+	// tools are the cloned tools repository paths, resolved on first use so a
+	// job without scripts never clones it.
+	tools      toolsPaths
+	toolsReady bool
 }
 
 // prepareWorkspace downloads and extracts the run configuration, writes the
@@ -406,6 +410,12 @@ func (e *Executor) environment(ctx context.Context, job store.Job, ws store.Work
 	if err != nil {
 		return nil, nil, fmt.Errorf("load job variables: %w", err)
 	}
+
+	env, extensionSecrets, err := e.privateExtensionVariables(ctx, env)
+	if err != nil {
+		return nil, nil, err
+	}
+	secrets = append(secrets, extensionSecrets...)
 
 	// The HTTP backend override knows only `address`, so -backend-config
 	// arguments written for the workspace's own backend type are rejected by

@@ -1859,12 +1859,22 @@ running.
   (`TERRAKUBE_EXECUTOR_GROOVY`, default `groovy`; the executor image ships
   Apache Groovy and a headless JRE): the environment is bound into script
   variables and `terrakubeOutput` is stdout before the script runs, as
-  upstream's `GroovyProcessRunner` does. `verbose` prints upstream's banner, and
-  a command without a runtime does nothing as upstream's switch does. Accepted
-  limit: scripts do not get upstream's `terraformOutput`/`terraformOutputJson`
-  (this executor does not capture `terraform output -json` for them) or its
-  `bashToolsDirectory`, `terrakubeToolsRepository` and `terrakubeEnv` (it has no
-  tools repository or temporary env file). A plan,
+  upstream's `GroovyProcessRunner` does. A `TERRAKUBE_TOOLS_REPOSITORY` (branch
+  from `TERRAKUBE_TOOLS_BRANCH`) is cloned into `.terrakube/toolsRepository`
+  before the first script, as upstream's `ScriptEngineService` does: every
+  directory with a `.groovy` file joins the Groovy classpath, `.sh` files are
+  made executable and their directories prepended to Bash's `PATH`, and both
+  runtimes see `terrakubeToolsRepository` and `bashToolsDirectory`. A workspace
+  that sets `PRIVATE_EXTENSION_VCS_ID_AUTH` gets
+  `TERRAKUBE_PRIVATE_EXTENSION_REPO_TYPE`/`_TOKEN_TYPE`/`_TOKEN` from that VCS
+  connection (an installation token for a GitHub App), so a private tools
+  repository clones too; a failed clone is logged and the script still runs,
+  while a failed token exchange fails the job. `verbose` prints upstream's
+  banner, and a command without a runtime does nothing as upstream's switch
+  does. Accepted limit: scripts do not get upstream's
+  `terraformOutput`/`terraformOutputJson` (this executor does not capture
+  `terraform output -json` for them) or its `terrakubeEnv` (it has no temporary
+  env file). A plan,
   apply or destroy step also runs the commands it carries: `beforeInit`
   scripts before `terraform init`, `before` scripts after init and before the
   command, and `after` scripts once the command succeeded. A terraform command
@@ -1987,9 +1997,11 @@ Divergences to keep in mind:
 - A workspace may carry the literal source `empty`, which upstream treats as
   "no Git source" — the run uses the uploaded configuration tarball. The same
   rule applies here.
-- The executor has no cost estimation (an accepted limit, `docs/limits.md`).
-  Policy evaluation, its notifications, the versioned OPA binary cache and the
-  daily drift evaluation are implemented (see the policy section).
+- The built-in tool templates run: the executor clones the configured tools
+  repository and puts it on the Groovy classpath and Bash `PATH`. Cost
+  estimation itself comes from the repository's Infracost extension, so it needs
+  `TERRAKUBE_TOOLS_REPOSITORY` and network access to the tool's API; the
+  executor computes no cost estimate of its own.
 - The executor resolves a workspace's `terraform_version` constraint against
   the release index, installs the chosen release under
   `TERRAKUBE_EXECUTOR_VERSION_DIR`, and pins it on the job through

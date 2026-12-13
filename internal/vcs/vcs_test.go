@@ -26,6 +26,16 @@ func newFakeProvider(t *testing.T, routes map[string]func(http.ResponseWriter, *
 	return server
 }
 
+func TestRepositoryTokenReturnsTheStoredToken(t *testing.T) {
+	token, err := RepositoryToken(context.Background(), Connection{Type: TypeGitLab, AccessToken: "stored"}, "group/repo")
+	if err != nil {
+		t.Fatalf("RepositoryToken() = %v", err)
+	}
+	if token != "stored" {
+		t.Errorf("token = %q, want the stored access token", token)
+	}
+}
+
 func requireBearer(t *testing.T, r *http.Request, token string) {
 	t.Helper()
 	if got := r.Header.Get("Authorization"); got != "Bearer "+token {

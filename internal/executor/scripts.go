@@ -91,7 +91,11 @@ func (e *Executor) runScriptList(ctx, jobCtx context.Context, job store.Job, ws 
 			if err := os.WriteFile(script, []byte(groovyPrelude+command.Script), 0o700); err != nil {
 				return err
 			}
-			if err := e.runCommand(jobCtx, prepared.runDir, scriptEnv, sink, e.groovyBinary(), script); err != nil {
+			args := []string{script}
+			if prepared.tools.classpath != "" {
+				args = []string{"-cp", prepared.tools.classpath, script}
+			}
+			if err := e.runCommand(jobCtx, prepared.runDir, scriptEnv, sink, e.groovyBinary(), args...); err != nil {
 				sink.WriteString(fmt.Sprintf("Script exit code != 0: %v\n", err))
 				return err
 			}
@@ -243,6 +247,16 @@ func (e *Executor) scriptEnvironment(ctx context.Context, prepared *preparedWork
 				secrets = append(secrets, *vcs.AccessToken)
 			}
 		}
+	}
+	tools := e.scriptTools(ctx, prepared)
+	env = setEnvironment(env, "terrakubeToolsRepository", tools.repository)
+	env = setEnvironment(env, "bashToolsDirectory", filepath.Join(prepared.runDir, toolsDirectory))
+	if tools.bashPath != "" {
+		path := tools.bashPath
+		if host := os.Getenv("PATH"); host != "" {
+			path += string(os.PathListSeparator) + host
+		}
+		env = setEnvironment(env, "PATH", path)
 	}
 	return env, secrets
 }
