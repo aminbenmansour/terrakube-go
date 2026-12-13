@@ -3,6 +3,7 @@ package vcs
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -196,9 +197,9 @@ func (g *gitlab) removeWebhook(ctx context.Context, sourceURL, remoteID string) 
 }
 
 // projectID resolves a repository URL to GitLab's numeric project id. The
-// encoded full path is the API's own addressing, so one lookup is enough;
-// shortcut: rename-tolerant search is not implemented, add it if a project is
-// only reachable by search.
+// encoded full path is the API's own addressing; when that lookup misses (a
+// token without the single-project endpoint, an awkward path), upstream pages
+// the membership project list and matches the path instead.
 func (g *gitlab) projectID(ctx context.Context, sourceURL string) (string, error) {
 	parsed, err := url.Parse(strings.TrimSpace(sourceURL))
 	if err != nil {
@@ -212,11 +213,42 @@ func (g *gitlab) projectID(ctx context.Context, sourceURL string) (string, error
 	var project struct {
 		ID json.Number `json:"id"`
 	}
-	if _, err := doJSON(ctx, http.MethodGet, g.base+"/projects/"+url.PathEscape(path), g.token, g.headers(), nil, &project); err != nil {
-		return "", err
+	_, err = doJSON(ctx, http.MethodGet, g.base+"/projects/"+url.PathEscape(path), g.token, g.headers(), nil, &project)
+	if err != nil {
+		var providerErr *Error
+		if !errors.As(err, &providerErr) || providerErr.Status != http.StatusNotFound {
+			return "", err
+		}
+		return g.listedProjectID(ctx, path)
 	}
 	if project.ID == "" {
 		return "", failed(http.StatusBadGateway, "The VCS provider did not return the project id")
 	}
 	return project.ID.String(), nil
+}
+
+// listedProjectID is upstream's fallback: page the projects the token is a
+// member of and match the full path. It does not follow a rename.
+func (g *gitlab) listedProjectID(ctx context.Context, path string) (string, error) {
+	const maxPages = 50 // 5000 projects; upstream has no bound.
+	for page := 1; page <= maxPages; page++ {
+		var projects []struct {
+			ID                json.Number `json:"id"`
+			PathWithNamespace string      `json:"path_with_namespace"`
+		}
+		rawURL := fmt.Sprintf("%s/projects?membership=true&simple=true&per_page=100&page=%d", g.base, page)
+		header, err := getJSON(ctx, rawURL, g.token, g.headers(), &projects)
+		if err != nil {
+			return "", err
+		}
+		for _, candidate := range projects {
+			if candidate.PathWithNamespace == path {
+				return candidate.ID.String(), nil
+			}
+		}
+		if header.Get("X-Next-Page") == "" {
+			break
+		}
+	}
+	return "", failed(http.StatusNotFound, "The GitLab project %q was not found", path)
 }

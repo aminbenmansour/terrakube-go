@@ -94,3 +94,34 @@ func TestGitLabConnectionWithoutAToken(t *testing.T) {
 		t.Fatalf("error = %v, want 400", err)
 	}
 }
+
+func TestGitLabProjectIDFallsBackToTheProjectList(t *testing.T) {
+	requests := 0
+	server := newFakeProvider(t, map[string]func(http.ResponseWriter, *http.Request){
+		"/projects/acme/gone": func(w http.ResponseWriter, r *http.Request) {
+			http.NotFound(w, r)
+		},
+		"/projects": func(w http.ResponseWriter, r *http.Request) {
+			requireBearer(t, r, "gl-token")
+			if got := r.URL.Query().Get("membership"); got != "true" {
+				t.Errorf("membership = %q, want true", got)
+			}
+			requests++
+			if r.URL.Query().Get("page") == "1" {
+				w.Header().Set("X-Next-Page", "2")
+				writeJSON(w, `[{"id":1,"path_with_namespace":"acme/other"}]`)
+				return
+			}
+			writeJSON(w, `[{"id":42,"path_with_namespace":"acme/gone"}]`)
+		},
+	})
+	g := &gitlab{base: server.URL, token: "gl-token"}
+
+	id, err := g.projectID(context.Background(), "https://gitlab.com/acme/gone.git")
+	if err != nil {
+		t.Fatalf("projectID: %v", err)
+	}
+	if id != "42" || requests != 2 {
+		t.Fatalf("id = %s after %d pages, want 42 after 2", id, requests)
+	}
+}
