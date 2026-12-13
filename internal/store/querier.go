@@ -224,6 +224,12 @@ type Querier interface {
 	ListAllFederatedClaims(ctx context.Context) ([]FederatedClaim, error)
 	ListArchivesByHistory(ctx context.Context, historyID string) ([]TempArchive, error)
 	ListCollectionsByOrganization(ctx context.Context, organizationID string) ([]Collection, error)
+	// A decided run whose wake-up publish failed keeps its approval step pending
+	// and never moves. The sweep republishes it. The lock exemption matters: a
+	// run parked on a locked workspace is already requeued by the executor, and
+	// the age window keeps a run an executor is about to start from being queued
+	// twice (the job lock deduplicates a duplicate).
+	ListDecidedJobsToWake(ctx context.Context) ([]Job, error)
 	ListEnabledRunTriggersBySource(ctx context.Context, sourceWorkspaceID string) ([]WorkspaceRunTrigger, error)
 	ListEnabledSchedules(ctx context.Context) ([]Schedule, error)
 	ListFederated(ctx context.Context) ([]Federated, error)

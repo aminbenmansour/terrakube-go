@@ -378,3 +378,22 @@ WHERE id = $1
   AND organization_id = $2
   AND status IN ('pending', 'waitingApproval', 'approved', 'queue', 'running')
   AND (resolved_terraform_version IS NULL OR resolved_terraform_version = $3);
+
+-- name: ListDecidedJobsToWake :many
+-- A decided run whose wake-up publish failed keeps its approval step pending
+-- and never moves. The sweep republishes it. The lock exemption matters: a
+-- run parked on a locked workspace is already requeued by the executor, and
+-- the age window keeps a run an executor is about to start from being queued
+-- twice (the job lock deduplicates a duplicate).
+SELECT j.* FROM job AS j
+JOIN workspace AS w ON w.id = j.workspace_id
+WHERE j.status IN ('approved', 'rejected')
+  AND NOT w.locked
+  AND COALESCE(j.updated_date, j.created_date) < now() - interval '5 minutes'
+  AND COALESCE(j.updated_date, j.created_date) > now() - interval '24 hours'
+  AND EXISTS (
+    SELECT 1 FROM step AS s
+    WHERE s.job_id = j.id AND s.status = 'pending'
+  )
+ORDER BY j.id
+LIMIT 100;
