@@ -249,3 +249,56 @@ jobs:
         env:
           TERRAKUBE_ACCEPTANCE_BINARY: ${{ matrix.binary }}
         run: ./scripts/provider-acceptance.sh
+
+  ui-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TERRAKUBE_E2E_UI_DIR: ${{ runner.temp }}/ui-build
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+
+      # The journey runs the real upstream UI, not a copy: clone the pinned
+      # release, refuse a moved tag, and let upstream build it itself.
+      - name: Build the upstream UI
+        env:
+          UPSTREAM_TAG: "2.34.3"
+          UPSTREAM_SHA: "068e3d4090d5e31f46dbfd502697bfc0308e903a"
+        run: |
+          set -eu
+          npm install -g corepack@0.36.0
+          corepack enable
+          git clone --depth 1 --branch "$UPSTREAM_TAG" \
+            https://github.com/terrakube-io/terrakube.git "$RUNNER_TEMP/terrakube"
+          test "$(git -C "$RUNNER_TEMP/terrakube" rev-parse HEAD)" = "$UPSTREAM_SHA" || {
+            echo "upstream $UPSTREAM_TAG is not $UPSTREAM_SHA" >&2
+            exit 1
+          }
+          cd "$RUNNER_TEMP/terrakube/ui"
+          yarn install --immutable
+          NODE_OPTIONS=--max-old-space-size=4096 yarn build
+          cp -a build "$TERRAKUBE_E2E_UI_DIR"
+
+      # The script drives Postgres, Redis, MinIO and Dex with plain podman.
+      - name: Install podman
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman
+
+      - name: Install the browser
+        working-directory: e2e/ui
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run the browser journey
+        run: ./scripts/ui-e2e.sh
