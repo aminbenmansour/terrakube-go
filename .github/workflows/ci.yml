@@ -40,6 +40,10 @@ jobs:
       - name: Build
         run: go build ./...
 
+      # A workflow GitHub cannot parse runs no job at all, so lint it here.
+      - name: Lint the workflows
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+
       # Only reachable vulnerabilities fail the build; the report lists the rest.
       - name: Vulnerability scan
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
@@ -253,8 +257,6 @@ jobs:
   ui-e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    env:
-      TERRAKUBE_E2E_UI_DIR: ${{ runner.temp }}/ui-build
     steps:
       - uses: actions/checkout@v4
 
@@ -286,7 +288,7 @@ jobs:
           cd "$RUNNER_TEMP/terrakube/ui"
           yarn install --immutable
           NODE_OPTIONS=--max-old-space-size=4096 yarn build
-          cp -a build "$TERRAKUBE_E2E_UI_DIR"
+          cp -a build "$RUNNER_TEMP/ui-build"
 
       # The script drives Postgres, Redis, MinIO and Dex with plain podman.
       - name: Install podman
@@ -301,4 +303,14 @@ jobs:
           npx playwright install --with-deps chromium
 
       - name: Run the browser journey
+        env:
+          TERRAKUBE_E2E_UI_DIR: ${{ runner.temp }}/ui-build
         run: ./scripts/ui-e2e.sh
+
+      - name: Upload the failure report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-e2e-report
+          path: e2e/ui/test-results
+          retention-days: 7
