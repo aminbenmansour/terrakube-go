@@ -45,6 +45,7 @@ import (
 	"github.com/aminbenmansour/terrakube-go/internal/tfoutput"
 	"github.com/aminbenmansour/terrakube-go/internal/tfstate"
 	"github.com/aminbenmansour/terrakube-go/internal/ui"
+	"github.com/aminbenmansour/terrakube-go/internal/wake"
 	"github.com/aminbenmansour/terrakube-go/internal/webhook"
 	"github.com/aminbenmansour/terrakube-go/migrations"
 )
@@ -474,6 +475,7 @@ func startScheduler(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool
 				logger.Warn("run trigger dispatch is disabled; completed runs will not start downstream runs")
 			}
 			go (&retention.Sweeper{Store: st, Storage: objects, Logger: logger}).Run(ctx)
+			go (&wake.Sweeper{Store: st, Queue: q, Logger: logger}).Run(ctx)
 			go (&drift.Dispatcher{Store: st, Storage: objects, Layout: layout, Queue: q, Logger: logger}).Run(ctx)
 			schedule.NewDispatcher(st, q, logger).Run(ctx)
 			conn.Release()

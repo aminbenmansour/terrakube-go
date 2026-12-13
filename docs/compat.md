@@ -987,7 +987,11 @@ Captured from `azbuilder/api-server:2.34.3`; the responses are in
   job back in `pending` (`ApproveJob`), then re-queues it so the executor runs
   the approval step's `commands` and the rest of the flow; every other status
   uses the same `UpdateJobStatus` path as the TFE discard action, so
-  `jobstatus.Wrap` still publishes to subscriptions.
+  `jobstatus.Wrap` still publishes to subscriptions. When that publish fails,
+  the leader's wake sweep republishes a decided run whose approval step is
+  still pending after five idle minutes, so the decision is not lost to a
+  Redis outage; a duplicate message for a run already in hand is discarded by
+  the executor's job lock.
 - A run is started with `POST /organization/{id}/job`, the route the UI's
   "Run now" dialog calls. The body names the workspace relationship and the
   template, and may carry `overrideBranch`, `commitId`, `targetAddrs`,

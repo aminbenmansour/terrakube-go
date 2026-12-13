@@ -360,8 +360,8 @@ func (a *API) updateJob(w http.ResponseWriter, r *http.Request) {
 	// A decision wakes the run: an approval runs the step's commands and
 	// continues the flow, a rejection runs its onReject scripts. Nothing else
 	// would hand the waiting run back to the executor.
-	// shortcut: a failed publish leaves the run waiting until it is requeued,
-	// requeue from a reconciler when one exists.
+	// A failed publish is retried by the wake sweeper, which selects decided
+	// runs whose approval step is still pending.
 	if (status == "approved" || status == "rejected") && a.deps.Queue != nil {
 		// The workspace decides the stream; a failed read only loses the agent
 		// binding, and the shared executor still runs the job.
