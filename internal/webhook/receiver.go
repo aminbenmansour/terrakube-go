@@ -164,7 +164,7 @@ func (r *Receiver) accept(ctx context.Context, webhookID string, headers http.He
 	if err != nil {
 		return http.StatusInternalServerError, err
 	}
-	r.resolvePullRequestFiles(ctx, connection, strValue(workspace.Source), events, &delivery)
+	r.resolvePullRequest(ctx, connection, strValue(workspace.Source), events, &delivery)
 	trigger, ok := matchTrigger(events, delivery)
 	if !ok {
 		r.deps.Logger.Info("no webhook trigger matches the delivery",
@@ -232,16 +232,19 @@ func resolveDiffFiles(ctx context.Context, connection vcsprovider.Connection, de
 	delivery.Files = append(delivery.Files, vcsprovider.DiffFiles(ctx, connection, delivery.DiffURL)...)
 }
 
-// resolvePullRequestFiles fills a pull-request delivery's changed-file list
-// from the provider API, but only when a candidate trigger filters on paths:
-// most payloads omit the files, and the call needs the workspace credential.
-func (r *Receiver) resolvePullRequestFiles(ctx context.Context, connection vcsprovider.Connection, sourceURL string, events []store.WebhookEvent, delivery *Delivery) {
-	if delivery.PullRequestNumber <= 0 || len(delivery.Files) > 0 || !filtersOnPaths(events, *delivery) {
+// resolvePullRequest fills what a pull-request delivery's payload may omit:
+// the changed-file list when a candidate trigger filters on paths, and the
+// target branch when the base-branch filter is on and the provider left it out
+// (Azure DevOps does on some deliveries). Both need the workspace credential.
+func (r *Receiver) resolvePullRequest(ctx context.Context, connection vcsprovider.Connection, sourceURL string, events []store.WebhookEvent, delivery *Delivery) {
+	needFiles := len(delivery.Files) == 0 && filtersOnPaths(events, *delivery)
+	needBase := delivery.BaseBranch == "" && r.deps.PRBaseBranchFilter
+	if delivery.PullRequestNumber <= 0 || (!needFiles && !needBase) {
 		return
 	}
 	info, err := vcsprovider.PullRequest(ctx, connection, sourceURL, delivery.PullRequestNumber)
 	if err != nil {
-		r.deps.Logger.Warn("resolve pull request files",
+		r.deps.Logger.Warn("resolve pull request details",
 			"pr", delivery.PullRequestNumber, "error", err)
 		return
 	}
@@ -251,7 +254,12 @@ func (r *Receiver) resolvePullRequestFiles(ctx context.Context, connection vcspr
 	if delivery.Commit == "" {
 		delivery.Commit = info.Commit
 	}
-	delivery.Files = info.Files
+	if delivery.BaseBranch == "" {
+		delivery.BaseBranch = info.BaseBranch
+	}
+	if needFiles {
+		delivery.Files = info.Files
+	}
 }
 
 // filtersOnPaths reports whether any trigger that could match the delivery has

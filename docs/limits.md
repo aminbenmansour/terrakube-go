@@ -69,9 +69,6 @@ here is expected to match upstream for a supported client.
   the executor.
 - **The pull-request comment path filter reads the first 100 changed files**, so
   a path filter over a very large pull request can miss a match.
-- **Azure DevOps webhooks use `targetRefName`** and do not fall back to a REST
-  read when a delivery omits it, so the base-branch filter may skip such a
-  delivery.
 - **GitLab project lookup does not follow a rename.** The API resolves the
   workspace's path directly, then pages the membership list and matches
   `path_with_namespace`, as upstream does; a renamed project is found again
