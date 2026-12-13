@@ -991,6 +991,87 @@ func (q *Queries) ListArchivesByHistory(ctx context.Context, historyID string) (
 	return items, nil
 }
 
+const listDecidedJobsToWake = `-- name: ListDecidedJobsToWake :many
+SELECT j.id, j.organization_id, j.workspace_id, j.command, j.status, j.output, j.template_reference, j.tcl, j.via, j.auto_apply, j.deleted, j.comments, j.commit_id, j.approved_by, j.approved_at, j.plan_changes, j.refresh, j.created_date, j.created_by, j.updated_date, j.updated_by, j.override_source, j.override_branch, j.triggered_by_job_id, j.cascade_depth, j.pr_number, j.pr_comment_id, j.command_comment_id, j.pr_apply_enabled, j.pr_comment_error, j.commit_status_date, j.resolved_terraform_version, j.encrypted_variables, j.variable_names, j.variables_as_arguments, j.target_addrs, j.replace_addrs, j.approval_team, j.terraform_plan_artifacts, j.terraform_plan_artifacts_checksum FROM job AS j
+JOIN workspace AS w ON w.id = j.workspace_id
+WHERE j.status IN ('approved', 'rejected')
+  AND NOT w.locked
+  AND COALESCE(j.updated_date, j.created_date) < now() - interval '5 minutes'
+  AND COALESCE(j.updated_date, j.created_date) > now() - interval '24 hours'
+  AND EXISTS (
+    SELECT 1 FROM step AS s
+    WHERE s.job_id = j.id AND s.status = 'pending'
+  )
+ORDER BY j.id
+LIMIT 100
+`
+
+// A decided run whose wake-up publish failed keeps its approval step pending
+// and never moves. The sweep republishes it. The lock exemption matters: a
+// run parked on a locked workspace is already requeued by the executor, and
+// the age window keeps a run an executor is about to start from being queued
+// twice (the job lock deduplicates a duplicate).
+func (q *Queries) ListDecidedJobsToWake(ctx context.Context) ([]Job, error) {
+	rows, err := q.db.Query(ctx, listDecidedJobsToWake)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Job{}
+	for rows.Next() {
+		var i Job
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganizationID,
+			&i.WorkspaceID,
+			&i.Command,
+			&i.Status,
+			&i.Output,
+			&i.TemplateReference,
+			&i.Tcl,
+			&i.Via,
+			&i.AutoApply,
+			&i.Deleted,
+			&i.Comments,
+			&i.CommitID,
+			&i.ApprovedBy,
+			&i.ApprovedAt,
+			&i.PlanChanges,
+			&i.Refresh,
+			&i.CreatedDate,
+			&i.CreatedBy,
+			&i.UpdatedDate,
+			&i.UpdatedBy,
+			&i.OverrideSource,
+			&i.OverrideBranch,
+			&i.TriggeredByJobID,
+			&i.CascadeDepth,
+			&i.PrNumber,
+			&i.PrCommentID,
+			&i.CommandCommentID,
+			&i.PrApplyEnabled,
+			&i.PrCommentError,
+			&i.CommitStatusDate,
+			&i.ResolvedTerraformVersion,
+			&i.EncryptedVariables,
+			&i.VariableNames,
+			&i.VariablesAsArguments,
+			&i.TargetAddrs,
+			&i.ReplaceAddrs,
+			&i.ApprovalTeam,
+			&i.TerraformPlanArtifacts,
+			&i.TerraformPlanArtifactsChecksum,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listJobsByOrganization = `-- name: ListJobsByOrganization :many
 SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments, target_addrs, replace_addrs, approval_team, terraform_plan_artifacts, terraform_plan_artifacts_checksum FROM job
 WHERE organization_id = $1 AND deleted = false
