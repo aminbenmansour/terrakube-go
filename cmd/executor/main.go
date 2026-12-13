@@ -99,19 +99,22 @@ func run() error {
 	}
 
 	runner := executor.New(executor.Deps{
-		Store:               jobstatus.Wrap(secretstore.Wrap(store.New(pool), cipher), events.Publish),
-		Storage:             storeBackend,
-		Queue:               q,
-		Locker:              db.NewLocker(pool),
-		Layout:              tfstate.NewLayout(cfg.Storage.Type),
-		Logger:              logger,
-		PublicURL:           cfg.PublicURL,
-		InternalTokenSecret: cfg.InternalTokenSecret,
-		Binary:              cfg.ExecutorBinary,
-		OPA:                 cfg.ExecutorOPA,
-		Groovy:              cfg.ExecutorGroovy,
-		WorkDir:             cfg.ExecutorWorkDir,
-		JobTimeout:          cfg.ExecutorJobTimeout,
+		Store:                jobstatus.Wrap(secretstore.Wrap(store.New(pool), cipher), events.Publish),
+		Storage:              storeBackend,
+		Queue:                q,
+		Locker:               db.NewLocker(pool),
+		Layout:               tfstate.NewLayout(cfg.Storage.Type),
+		Logger:               logger,
+		PublicURL:            cfg.PublicURL,
+		InternalTokenSecret:  cfg.InternalTokenSecret,
+		Binary:               cfg.ExecutorBinary,
+		OPA:                  cfg.ExecutorOPA,
+		Groovy:               cfg.ExecutorGroovy,
+		WorkDir:              cfg.ExecutorWorkDir,
+		JobTimeout:           cfg.ExecutorJobTimeout,
+		TerraformReleasesURL: cfg.TerraformReleasesURL,
+		TofuReleasesURL:      cfg.TofuReleasesURL,
+		VersionDir:           cfg.ExecutorVersionDir,
 	})
 
 	go func() {

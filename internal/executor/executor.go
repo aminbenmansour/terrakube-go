@@ -73,6 +73,14 @@ type Deps struct {
 	// to "groovy" on PATH, which the executor image provides.
 	Groovy  string
 	WorkDir string
+	// TerraformReleasesURL and TofuReleasesURL are the release indexes used to
+	// resolve a workspace's version constraint. Empty disables resolution and
+	// the CLI on PATH is used, as before.
+	TerraformReleasesURL string
+	TofuReleasesURL      string
+	// VersionDir caches the CLI releases the executor installs. Empty uses
+	// <user cache dir>/terrakube/versions.
+	VersionDir string
 	// JobTimeout bounds a single job, including configuration acquisition and
 	// every Terraform command. Zero disables the timeout.
 	JobTimeout time.Duration
@@ -95,6 +103,9 @@ type Executor struct {
 	// lockedDelay is how long a run held by a locked workspace waits before it
 	// is looked at again. Upstream's scheduler rechecks every 30 seconds.
 	lockedDelay time.Duration
+	// cache holds the CLI release indexes and the version each PATH binary
+	// reported.
+	cache *versionCache
 }
 
 // New builds an executor.
@@ -110,6 +121,7 @@ func New(deps Deps) *Executor {
 		cancelPollInterval: 2 * time.Second,
 		claimInterval:      time.Minute,
 		lockedDelay:        30 * time.Second,
+		cache:              newVersionCache(),
 	}
 }
 
