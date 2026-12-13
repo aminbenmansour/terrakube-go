@@ -8,12 +8,6 @@ here is expected to match upstream for a supported client.
 
 ## API shape
 
-- **The organization resource carries no `relationships` member.** Elide emits
-  sixteen (projects, modules, teams, …); every other resource here emits the
-  relationships it models. No shipped client reads the organization's: the UI
-  reads the organization list from attributes and its screens from GraphQL,
-  and `include=` covers the workspace graph. Reopen if a REST client needs
-  organization includes.
 - **RSQL support is per collection, not the full grammar.** The organization,
   project, tag and workspace lists filter and sort in SQL over the attributes
   named in `docs/compat.md`; other collections keep their own in-memory list.

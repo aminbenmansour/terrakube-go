@@ -256,6 +256,11 @@ type Querier interface {
 	ListNotificationSecretsAfter(ctx context.Context, arg ListNotificationSecretsAfterParams) ([]ListNotificationSecretsAfterRow, error)
 	ListNotificationTriggersByConfiguration(ctx context.Context, configurationID string) ([]NotificationTrigger, error)
 	ListOrganizationIDsByGroupNames(ctx context.Context, names []string) ([]string, error)
+	// Elide emits every to-many relationship of the organization with its id list,
+	// even in the collection, so the UI can follow one without a second request.
+	// The soft-deleted rows are excluded exactly where upstream's @SQLRestriction
+	// hides them (workspace and job); everything else is listed in full.
+	ListOrganizationRelationshipIDs(ctx context.Context, organizationIds []string) ([]ListOrganizationRelationshipIDsRow, error)
 	ListPatsByCreator(ctx context.Context, createdBy *string) ([]Pat, error)
 	ListPolicyAttachments(ctx context.Context, policySetID string) ([]PolicyAttachment, error)
 	// Drift evaluation scans workspaces that have a completed run with a saved

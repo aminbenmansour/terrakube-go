@@ -213,6 +213,10 @@ func (s *registryStub) DeleteImplementation(_ context.Context, id string) error 
 	return nil
 }
 
+func (s *registryStub) ListOrganizationRelationshipIDs(_ context.Context, ids []string) ([]store.ListOrganizationRelationshipIDsRow, error) {
+	return relationshipRows(ids), nil
+}
+
 func (s *registryStub) ListModulesByOrganization(context.Context, string) ([]store.Module, error) {
 	return s.modules, nil
 }

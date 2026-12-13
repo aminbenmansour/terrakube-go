@@ -34,6 +34,10 @@ func (s *nestedStub) GetOrganization(_ context.Context, id string) (store.Organi
 	return store.Organization{}, pgx.ErrNoRows
 }
 
+func (s *nestedStub) ListOrganizationRelationshipIDs(_ context.Context, ids []string) ([]store.ListOrganizationRelationshipIDsRow, error) {
+	return relationshipRows(ids), nil
+}
+
 func (s *nestedStub) GetWorkspace(_ context.Context, id string) (store.Workspace, error) {
 	for _, ws := range s.workspaces {
 		if ws.ID == id {

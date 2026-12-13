@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -66,9 +67,19 @@ func (a *API) listOrganizations(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	ids := make([]string, 0, len(items))
+	for _, org := range items {
+		ids = append(ids, org.ID)
+	}
+	relationships, err := a.organizationRelationships(r.Context(), ids)
+	if err != nil {
+		a.internalError(w, "list organization relationships", err)
+		return
+	}
+
 	resources := make([]jsonapi.Resource, 0, len(items))
 	for _, org := range items {
-		resources = append(resources, organizationResource(org))
+		resources = append(resources, organizationResource(org, relationships[org.ID]))
 	}
 	jsonapi.WriteCollection(w, http.StatusOK, resources, int(total), q.page(), jsonapi.ParseFieldsets(r))
 }
@@ -81,7 +92,12 @@ func (a *API) getOrganization(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	resource := organizationResource(org)
+	relationships, err := a.organizationRelationships(r.Context(), []string{org.ID})
+	if err != nil {
+		a.internalError(w, "list organization relationships", err)
+		return
+	}
+	resource := organizationResource(org, relationships[org.ID])
 	var included []jsonapi.Resource
 	if parseInclude(r)["module"] {
 		// The module import wizard reads the organization's modules this way.
@@ -104,7 +120,7 @@ func (a *API) getOrganization(w http.ResponseWriter, r *http.Request) {
 			ids = append(ids, module.ID)
 			included = append(included, moduleResource(module, org.Name, versions))
 		}
-		resource.Relationships = map[string]jsonapi.Relationship{"module": jsonapi.LinkList("module", ids...)}
+		resource.Relationships["module"] = jsonapi.LinkList("module", ids...)
 	}
 	jsonapi.Write(w, http.StatusOK, jsonapi.Document{Data: resource, Included: included}, jsonapi.ParseFieldsets(r))
 }
@@ -156,7 +172,12 @@ func (a *API) createOrganization(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	jsonapi.WriteResource(w, http.StatusCreated, organizationResource(org), jsonapi.ParseFieldsets(r))
+	resource, err := a.organizationResourceFor(r.Context(), org)
+	if err != nil {
+		a.internalError(w, "list organization relationships", err)
+		return
+	}
+	jsonapi.WriteResource(w, http.StatusCreated, resource, jsonapi.ParseFieldsets(r))
 }
 
 func (a *API) updateOrganization(w http.ResponseWriter, r *http.Request) {
@@ -270,7 +291,12 @@ func (a *API) updateOrganization(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	jsonapi.WriteResource(w, http.StatusOK, organizationResource(updated), jsonapi.ParseFieldsets(r))
+	resource, err := a.organizationResourceFor(r.Context(), updated)
+	if err != nil {
+		a.internalError(w, "list organization relationships", err)
+		return
+	}
+	jsonapi.WriteResource(w, http.StatusOK, resource, jsonapi.ParseFieldsets(r))
 }
 
 func (a *API) deleteOrganization(w http.ResponseWriter, r *http.Request) {
@@ -312,10 +338,58 @@ func (a *API) organizationNameFree(w http.ResponseWriter, r *http.Request, name,
 	return true
 }
 
-func organizationResource(o store.Organization) jsonapi.Resource {
+// organizationRelationships reads the id list of every relationship Elide
+// emits on the organization, keyed by organization id.
+func (a *API) organizationRelationships(ctx context.Context, ids []string) (map[string]store.ListOrganizationRelationshipIDsRow, error) {
+	relationships := make(map[string]store.ListOrganizationRelationshipIDsRow, len(ids))
+	if len(ids) == 0 {
+		return relationships, nil
+	}
+	rows, err := a.deps.Store.ListOrganizationRelationshipIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		relationships[row.OrganizationID] = row
+	}
+	return relationships, nil
+}
+
+// organizationResourceFor loads and attaches one organization's relationship
+// lists, for a single-resource response.
+func (a *API) organizationResourceFor(ctx context.Context, o store.Organization) (jsonapi.Resource, error) {
+	relationships, err := a.organizationRelationships(ctx, []string{o.ID})
+	if err != nil {
+		return jsonapi.Resource{}, err
+	}
+	return organizationResource(o, relationships[o.ID]), nil
+}
+
+// organizationResource matches the resource a live 2.34.3 returns: every
+// to-many relationship carries its id list, even in the collection
+// (docs/upstream/rest/organization-list.json).
+func organizationResource(o store.Organization, rel store.ListOrganizationRelationshipIDsRow) jsonapi.Resource {
 	return jsonapi.Resource{
 		Type: "organization",
 		ID:   o.ID,
+		Relationships: map[string]jsonapi.Relationship{
+			"agent":                     jsonapi.LinkList("agent", rel.Agent...),
+			"collection":                jsonapi.LinkList("collection", rel.Collection...),
+			"globalvar":                 jsonapi.LinkList("globalvar", rel.Globalvar...),
+			"job":                       jsonapi.LinkList("job", rel.Job...),
+			"module":                    jsonapi.LinkList("module", rel.Module...),
+			"notificationConfiguration": jsonapi.LinkList("notification_configuration", rel.NotificationConfiguration...),
+			"policyExemption":           jsonapi.LinkList("policy_exemption", rel.PolicyExemption...),
+			"policySet":                 jsonapi.LinkList("policy_set", rel.PolicySet...),
+			"project":                   jsonapi.LinkList("project", rel.Project...),
+			"provider":                  jsonapi.LinkList("provider", rel.Provider...),
+			"ssh":                       jsonapi.LinkList("ssh", rel.Ssh...),
+			"tag":                       jsonapi.LinkList("tag", rel.Tag...),
+			"team":                      jsonapi.LinkList("team", rel.Team...),
+			"template":                  jsonapi.LinkList("template", rel.Template...),
+			"vcs":                       jsonapi.LinkList("vcs", rel.Vcs...),
+			"workspace":                 jsonapi.LinkList("workspace", rel.Workspace...),
+		},
 		Attributes: map[string]any{
 			"name":               o.Name,
 			"description":        o.Description,

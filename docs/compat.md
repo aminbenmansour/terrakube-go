@@ -962,14 +962,18 @@ Captured from `azbuilder/api-server:2.34.3`; the responses are in
 - We are a superset in two places: `organization` accepts page parameters
   (upstream answers 400 `Cannot paginate organization`) and our error objects
   carry `status` and `title` as well as `detail`.
-- Every resource emits the `relationships` it models; only `organization`
-  omits Elide's member (see `docs/limits.md`). The workspace carries
-  `organization`, `project`, `vcs`, `ssh` and `agent`, and its
-  `/relationships/{relation}` PATCH route exists for those four.
-- `fields[type]` is honoured: only the named attributes are returned, a
-  parameter for another type removes attributes entirely, and an empty
-  parameter leaves no `attributes` member, as a live 2.34.3 does. A name we do
-  not implement is dropped; upstream answers `400 organization does not contain
+- Every organization carries Elide's sixteen to-many relationships (`agent`,
+  `collection`, `globalvar`, `job`, `module`, `notificationConfiguration`,
+  `policyExemption`, `policySet`, `project`, `provider`, `ssh`, `tag`, `team`,
+  `template`, `vcs`, `workspace`), each with its id list even in the collection
+  (verified against `docs/upstream/rest/organization-list.json`);
+  `include=module` replaces the `module` ids with the included ones. The
+  workspace carries `organization`, `project`, `vcs`, `ssh` and `agent`, and
+  its `/relationships/{relation}` PATCH route exists for those four.
+- `fields[type]` is honoured: only the named attributes and relationships are
+  returned, a parameter for another type removes both entirely, and an empty
+  parameter leaves neither member, as a live 2.34.3 does. A name we do not
+  implement is dropped; upstream answers `400 organization does not contain
   the fields: [name]`, but it knows attribute sets we do not model yet and
   refusing a field the UI asked for would break the screen.
 - Upstream answers an unauthenticated request with **401 and an empty body**. A

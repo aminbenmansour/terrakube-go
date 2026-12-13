@@ -23,7 +23,7 @@ func TestParseFieldsetsReadsEveryType(t *testing.T) {
 	}
 }
 
-func TestRestrictKeepsOnlyTheRequestedAttributes(t *testing.T) {
+func TestRestrictKeepsOnlyTheRequestedFields(t *testing.T) {
 	doc := Document{
 		Data: Resource{
 			Type: "organization",
@@ -31,10 +31,13 @@ func TestRestrictKeepsOnlyTheRequestedAttributes(t *testing.T) {
 			Attributes: map[string]any{
 				"name": "azure", "description": "sample", "icon": nil,
 			},
-			Relationships: map[string]Relationship{"project": LinkList("project")},
+			Relationships: map[string]Relationship{
+				"project":   LinkList("project"),
+				"workspace": LinkList("workspace"),
+			},
 		},
 	}
-	sets := Fieldsets{"organization": {"name": true}}
+	sets := Fieldsets{"organization": {"name": true, "workspace": true}}
 
 	restricted := sets.Restrict(doc)
 	data := restricted.Data.(Resource)
@@ -42,25 +45,30 @@ func TestRestrictKeepsOnlyTheRequestedAttributes(t *testing.T) {
 	if len(data.Attributes) != 1 || data.Attributes["name"] != "azure" {
 		t.Errorf("attributes = %v, want only name", data.Attributes)
 	}
-	if data.ID != "1" || data.Type != "organization" || data.Relationships == nil {
-		t.Errorf("id, type or relationships changed: %+v", data)
+	if _, ok := data.Relationships["workspace"]; !ok || len(data.Relationships) != 1 {
+		t.Errorf("relationships = %v, want only workspace", data.Relationships)
+	}
+	if data.ID != "1" || data.Type != "organization" {
+		t.Errorf("id or type changed: %+v", data)
 	}
 }
 
-// Upstream omits attributes entirely for a type that has no fields parameter
-// once any fields parameter is present, and for an empty parameter list.
-func TestRestrictDropsAttributesForUnrequestedAndEmptySets(t *testing.T) {
+// Upstream omits attributes and relationships entirely for a type that has no
+// fields parameter once any fields parameter is present, and for an empty
+// parameter list.
+func TestRestrictDropsFieldsForUnrequestedAndEmptySets(t *testing.T) {
 	doc := Document{
 		Data: []Resource{
-			{Type: "organization", ID: "1", Attributes: map[string]any{"name": "azure"}},
+			{Type: "organization", ID: "1", Attributes: map[string]any{"name": "azure"},
+				Relationships: map[string]Relationship{"project": LinkList("project")}},
 			{Type: "workspace", ID: "2", Attributes: map[string]any{"name": "ws"}},
 		},
 	}
 	restricted := Fieldsets{"workspace": {}}.Restrict(doc)
 	data := restricted.Data.([]Resource)
 
-	if data[0].Attributes != nil {
-		t.Errorf("organization attributes = %v, want omitted", data[0].Attributes)
+	if data[0].Attributes != nil || data[0].Relationships != nil {
+		t.Errorf("organization fields = %v/%v, want omitted", data[0].Attributes, data[0].Relationships)
 	}
 	if data[1].Attributes != nil {
 		t.Errorf("workspace attributes = %v, want omitted", data[1].Attributes)
