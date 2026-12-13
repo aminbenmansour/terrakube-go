@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/aminbenmansour/terrakube-go/internal/netguard"
 )
 
 // Configuration is what a sender needs from a notification configuration. The
@@ -46,12 +48,14 @@ type Deliverer struct {
 // SSRF check only sees the configured host; following a 3xx from an allowed
 // host could reach an internal address after validation passed.
 func NewDeliverer(blockPrivate bool) *Deliverer {
+	dial := (&net.Dialer{Timeout: 10 * time.Second}).DialContext
+	if blockPrivate {
+		dial = netguard.Dial(disallowedDestination)
+	}
 	return &Deliverer{
 		client: &http.Client{
-			Timeout: 30 * time.Second,
-			Transport: &http.Transport{
-				DialContext: (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
-			},
+			Timeout:       30 * time.Second,
+			Transport:     &http.Transport{DialContext: dial},
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 		blockPrivate: blockPrivate,

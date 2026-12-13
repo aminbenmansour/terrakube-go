@@ -13,9 +13,8 @@ import (
 // link-local answers are rejected. It runs on every send so a DNS record that
 // later starts resolving internally is caught.
 //
-// shortcut: this is resolve-then-connect, not a pinned-IP dial, so a
-// same-millisecond DNS-rebinding race is not closed; pin the IP in the dialer
-// if that becomes a requirement.
+// The deliverer's dialer connects to the address this check validated
+// (internal/netguard), so a second DNS answer cannot rebind it.
 func validateDestination(label, rawURL string, blockPrivate bool) error {
 	u, err := url.Parse(rawURL)
 	if err != nil || u.Hostname() == "" {

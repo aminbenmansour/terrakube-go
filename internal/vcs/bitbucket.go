@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 )
 
 // bitbucket talks to Bitbucket Cloud's 2.0 API and, for discovery, to a
@@ -365,7 +364,7 @@ func (b *bitbucket) diffFiles(ctx context.Context, diffURL string) ([]string, er
 		return nil, failed(http.StatusBadGateway, "The diff URL is invalid: %v", err)
 	}
 	request.Header.Set("Authorization", "Bearer "+b.token)
-	response, err := (&http.Client{Timeout: 20 * time.Second}).Do(request)
+	response, err := providerClient.Do(request)
 	if err != nil {
 		return nil, failed(http.StatusBadGateway, "Could not reach the VCS provider: %v", err)
 	}
