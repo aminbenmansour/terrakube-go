@@ -253,8 +253,6 @@ jobs:
   ui-e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    env:
-      TERRAKUBE_E2E_UI_DIR: ${{ runner.temp }}/ui-build
     steps:
       - uses: actions/checkout@v4
 
@@ -286,7 +284,7 @@ jobs:
           cd "$RUNNER_TEMP/terrakube/ui"
           yarn install --immutable
           NODE_OPTIONS=--max-old-space-size=4096 yarn build
-          cp -a build "$TERRAKUBE_E2E_UI_DIR"
+          cp -a build "$RUNNER_TEMP/ui-build"
 
       # The script drives Postgres, Redis, MinIO and Dex with plain podman.
       - name: Install podman
@@ -301,4 +299,6 @@ jobs:
           npx playwright install --with-deps chromium
 
       - name: Run the browser journey
+        env:
+          TERRAKUBE_E2E_UI_DIR: ${{ runner.temp }}/ui-build
         run: ./scripts/ui-e2e.sh
