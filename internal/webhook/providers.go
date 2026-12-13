@@ -594,8 +594,6 @@ func parseAzure(body []byte) (delivery Delivery, handled bool) {
 		delivery.Event = eventPullRequest
 		delivery.PullRequestNumber = resource.PullRequestID
 		delivery.Branch = azureBranch(resource.SourceRefName)
-		// shortcut: Azure DevOps omits targetRefName on some deliveries and
-		// upstream falls back to its REST API; that read is not made here.
 		delivery.BaseBranch = azureBranch(resource.TargetRefName)
 		delivery.Commit = resource.LastMergeSourceCommit.CommitID
 		delivery.Actor = resource.CreatedBy.name()

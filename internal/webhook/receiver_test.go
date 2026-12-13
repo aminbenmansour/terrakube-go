@@ -47,6 +47,11 @@ type stubStore struct {
 	failed     bool
 }
 
+func writeJSONBody(w http.ResponseWriter, body string) {
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write([]byte(body))
+}
+
 func newStubStore(provider string) *stubStore {
 	source := "https://github.com/acme/infra.git"
 	switch provider {
@@ -400,5 +405,46 @@ func TestPullRequestBaseBranchFilter(t *testing.T) {
 		if tc.wantRun && len(queue.queued) != 1 {
 			t.Errorf("%s: queued = %v, want one job", tc.name, queue.queued)
 		}
+	}
+}
+
+func TestAzurePullRequestReadsTheTargetBranchWhenTheDeliveryOmitsIt(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/_apis/git/repositories/infra"):
+			writeJSONBody(w, `{"id":"repo-1","project":{"id":"project-1"}}`)
+		case strings.HasSuffix(r.URL.Path, "/pullRequests/5"):
+			writeJSONBody(w, `{"sourceRefName":"refs/heads/feature",
+				"targetRefName":"refs/heads/main","lastMergeSourceCommit":{"commitId":"def"}}`)
+		case strings.HasSuffix(r.URL.Path, "/pullRequests/5/iterations"):
+			writeJSONBody(w, `{"value":[]}`)
+		default:
+			t.Errorf("unexpected request %s", r.URL.String())
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	stub := newStubStore("AZURE_DEVOPS")
+	source := server.URL + "/acme/infra/_git/infra"
+	stub.workspace.Source = &source
+	stub.workspace.Branch = stringPtr("main")
+	stub.events[0] = store.WebhookEvent{
+		ID: "38383838-3838-4838-8838-383838383838", WebhookID: testHookID,
+		Branch: "feature", Path: "*", PathType: "PATTERN", Event: "PULL_REQUEST",
+		TemplateID: testTplID, Priority: 1,
+	}
+	queue := &stubQueue{}
+	handler := New(Deps{Store: stub, Queue: queue, VCSAllowLocal: true, PRBaseBranchFilter: true})
+	body := `{"eventType":"git.pullrequest.updated","resource":{"pullRequestId":5,` +
+		`"sourceRefName":"refs/heads/feature",` +
+		`"lastMergeSourceCommit":{"commitId":"def"},` +
+		`"repository":{"id":"repo-1","webUrl":"` + source + `"}}}`
+
+	status := post(t, handler, body, map[string]string{
+		"X-Terrakube-Token": base64.StdEncoding.EncodeToString([]byte(testWSID)),
+	})
+	if status != http.StatusOK || stub.job.Via == "" || len(queue.queued) != 1 {
+		t.Fatalf("status = %d, job = %+v, queued = %v", status, stub.job, queue.queued)
 	}
 }
