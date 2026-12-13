@@ -45,10 +45,6 @@ here is expected to match upstream for a supported client.
 
 ## Authentication
 
-- **Dex JWTs are accepted with RS256 only.** Dex's local signer is RS256; an
-  ES256/EdDSA signer (a Vault-backed Dex) would need this widened.
-- **Federated OIDC tokens are verified with RS256 only**, for the same reason.
-  Add ES256/EdDSA when a provider that signs that way is registered.
 - **`TERRAKUBE_AUTH_TOKEN` bypasses per-user permissions.** It is a development
   convenience; PATs, team tokens and Dex drive the same permission checks as
   upstream.

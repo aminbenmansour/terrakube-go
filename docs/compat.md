@@ -1532,7 +1532,8 @@ identity; the external token's own `groups` claim is ignored. Verification is
 tried after the development token, PATs and Dex, so those tokens are
 unaffected. Revocation is immediate because the credential table is read on
 every verification; the key cache is per issuer and refetches on an unknown
-kid. Only RS256 signing keys are accepted, as the Dex validator does.
+kid. RSA (RS256), ECDSA (ES256/ES384/ES512) and Ed25519 (EdDSA) signing
+keys are accepted, as the Dex validator does.
 
 `schedule` is the workspace Schedules tab: list and create under
 `/organization/:id/workspace/:id/schedule`, get, patch and delete under
@@ -2125,8 +2126,8 @@ Implemented so far (`internal/graphql`, backed by gqlgen):
 - **Dex authentication.** With `TERRAKUBE_DEX_ENABLED=true` the API accepts the
   Dex JWT the UI stores and sends as `Authorization: Bearer …`, mirroring
   upstream's `DexAuthenticationManagerResolver`. The token is verified against
-  the issuer's OIDC discovery document and JWKS: RS256 signature, `iss` and
-  `exp` (60 s leeway). `TERRAKUBE_DEX_AUDIENCE_VALIDATION=true` additionally
+  the issuer's OIDC discovery document and JWKS: an RS256, ES256, ES384, ES512
+  or EdDSA signature, `iss` and `exp` (60 s leeway). `TERRAKUBE_DEX_AUDIENCE_VALIDATION=true` additionally
   requires `aud` to contain `TERRAKUBE_DEX_CLIENT_ID` or one of
   `TERRAKUBE_DEX_EXTRA_AUDIENCES`; it is off by default, as upstream's
   `DexAudienceValidation`. Discovery is cached, signing keys are cached, and an
