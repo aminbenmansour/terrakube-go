@@ -29,7 +29,7 @@ type stubJobQueue struct {
 	err      error
 }
 
-func (s *stubJobQueue) EnqueueJob(_ context.Context, jobID int64) (string, error) {
+func (s *stubJobQueue) EnqueueJob(_ context.Context, jobID int64, _ *string) (string, error) {
 	if s.err != nil {
 		return "", s.err
 	}

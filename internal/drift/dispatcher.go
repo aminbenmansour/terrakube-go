@@ -34,7 +34,7 @@ const (
 
 // JobQueue is the slice of the queue the dispatcher publishes to.
 type JobQueue interface {
-	EnqueueJob(ctx context.Context, jobID int64) (string, error)
+	EnqueueJob(ctx context.Context, jobID int64, agentID *string) (string, error)
 }
 
 // Store is the slice of the generated queries the dispatcher needs.
@@ -187,7 +187,7 @@ func (d *Dispatcher) dispatch(ctx context.Context, candidate store.ListPolicyDri
 		d.failJob(ctx, job.ID)
 		return fmt.Errorf("run queue is not configured")
 	}
-	if _, err := d.Queue.EnqueueJob(ctx, job.ID); err != nil {
+	if _, err := d.Queue.EnqueueJob(ctx, job.ID, candidate.AgentID); err != nil {
 		d.failJob(ctx, job.ID)
 		return fmt.Errorf("enqueue job: %w", err)
 	}

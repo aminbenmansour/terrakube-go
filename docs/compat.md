@@ -1953,6 +1953,12 @@ running.
   `terraform` when installed and fall back to `tofu`.
 - **Work dir**: `TERRAKUBE_EXECUTOR_WORK_DIR` sets the temporary root; each job
   gets a unique directory that is removed afterwards.
+- **Self-hosted agents**: a workspace's `agent` selects the executor that runs
+  its jobs. The API publishes an agent-bound run to
+  `terrakube:jobs:agent:<agent id>` instead of `terrakube:jobs`, and an executor
+  started with `TERRAKUBE_EXECUTOR_AGENT_ID=<agent id>` consumes only that
+  stream. The agent object is created and linked through the REST API as
+  upstream does; see `docs/limits.md` for why its `url` is not dialled.
 
 The API also serves upstream's executor-facing endpoints outside `/api/v1`.
 `GET /execution/v1/capabilities` answers `{"jobVariables": true}`: a Terraform
@@ -1977,10 +1983,9 @@ Divergences to keep in mind:
 - A workspace may carry the literal source `empty`, which upstream treats as
   "no Git source" — the run uses the uploaded configuration tarball. The same
   rule applies here.
-- The executor has no cost estimation or remote (agent) execution; both are
-  accepted 1.0 limits (`docs/limits.md`). Policy evaluation, its notifications, the versioned OPA binary
-  cache and the daily drift evaluation are implemented (see the policy
-  section).
+- The executor has no cost estimation (an accepted limit, `docs/limits.md`).
+  Policy evaluation, its notifications, the versioned OPA binary cache and the
+  daily drift evaluation are implemented (see the policy section).
 - The executor resolves a workspace's `terraform_version` constraint against
   the release index, installs the chosen release under
   `TERRAKUBE_EXECUTOR_VERSION_DIR`, and pins it on the job through

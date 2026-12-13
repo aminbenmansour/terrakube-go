@@ -244,6 +244,7 @@ type fakeQueue struct {
 	deleted   []string
 	dropped   []string
 	published []map[string]any
+	streams   []string
 	stale     []queue.Message
 }
 
@@ -279,18 +280,26 @@ func (q *fakeQueue) ReadGroup(context.Context, string, string, string, int64, ti
 	return nil, nil
 }
 
-func (q *fakeQueue) Ack(_ context.Context, _, _, id string) error {
+func (q *fakeQueue) Ack(_ context.Context, stream, _, id string) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.acks = append(q.acks, id)
+	q.streams = append(q.streams, stream)
 	return nil
 }
 
-func (q *fakeQueue) Publish(_ context.Context, _ string, values map[string]any) (string, error) {
+func (q *fakeQueue) Publish(_ context.Context, stream string, values map[string]any) (string, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.published = append(q.published, values)
+	q.streams = append(q.streams, stream)
 	return "2-2", nil
+}
+
+func (q *fakeQueue) streamsSnapshot() []string {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return append([]string(nil), q.streams...)
 }
 
 func (q *fakeQueue) PublishCapped(context.Context, string, map[string]any, int64) (string, error) {
@@ -458,3 +467,18 @@ var (
 	_ JobQueue = (*fakeQueue)(nil)
 	_          = time.Second
 )
+
+// A self-hosted agent must retry and acknowledge on its own stream; a message
+// republished to the shared stream would be claimed by the default executor.
+func TestAgentExecutorKeepsMessagesOnItsAgentStream(t *testing.T) {
+	q := &fakeQueue{}
+	e := newTestExecutor(&reliabilityStore{}, q)
+	e.deps.AgentID = "agent-1"
+	e.retry(context.Background(), jobMessage("1-0", 7, 0), 7, 0, errors.New("boom"))
+
+	want := queue.AgentJobsStream("agent-1")
+	streams := q.streamsSnapshot()
+	if len(streams) != 2 || streams[0] != want || streams[1] != want {
+		t.Fatalf("streams = %v, want both on %s", streams, want)
+	}
+}

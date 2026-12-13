@@ -33,7 +33,7 @@ import (
 
 // JobQueue publishes a created run to the executor.
 type JobQueue interface {
-	EnqueueJob(ctx context.Context, jobID int64) (string, error)
+	EnqueueJob(ctx context.Context, jobID int64, agentID *string) (string, error)
 }
 
 // Deps are the collaborators the receiver needs.
@@ -528,7 +528,7 @@ func (r *Receiver) startRun(ctx context.Context, workspace store.Workspace, prov
 		_, _ = r.deps.Store.UpdateJobStatus(ctx, store.UpdateJobStatusParams{ID: job.ID, Status: "failed"})
 		return errors.New("run queue is not configured")
 	}
-	if _, err := r.deps.Queue.EnqueueJob(ctx, job.ID); err != nil {
+	if _, err := r.deps.Queue.EnqueueJob(ctx, job.ID, workspace.AgentID); err != nil {
 		_, _ = r.deps.Store.UpdateJobStatus(ctx, store.UpdateJobStatusParams{ID: job.ID, Status: "failed"})
 		return err
 	}

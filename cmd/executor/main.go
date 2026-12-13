@@ -115,6 +115,7 @@ func run() error {
 		TerraformReleasesURL: cfg.TerraformReleasesURL,
 		TofuReleasesURL:      cfg.TofuReleasesURL,
 		VersionDir:           cfg.ExecutorVersionDir,
+		AgentID:              cfg.ExecutorAgentID,
 	})
 
 	go func() {

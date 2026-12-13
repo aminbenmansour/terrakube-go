@@ -185,7 +185,7 @@ func (a *API) createJob(w http.ResponseWriter, r *http.Request) {
 		ID:            ws.ID,
 		LastJobStatus: "pending",
 	})
-	if _, err := a.deps.Queue.EnqueueJob(r.Context(), job.ID); err != nil {
+	if _, err := a.deps.Queue.EnqueueJob(r.Context(), job.ID, ws.AgentID); err != nil {
 		_, _ = a.deps.Store.UpdateJobStatus(r.Context(), store.UpdateJobStatusParams{ID: job.ID, Status: "failed"})
 		a.internalError(w, "enqueue run", err)
 		return
@@ -363,7 +363,13 @@ func (a *API) updateJob(w http.ResponseWriter, r *http.Request) {
 	// shortcut: a failed publish leaves the run waiting until it is requeued,
 	// requeue from a reconciler when one exists.
 	if (status == "approved" || status == "rejected") && a.deps.Queue != nil {
-		if _, err := a.deps.Queue.EnqueueJob(r.Context(), job.ID); err != nil {
+		// The workspace decides the stream; a failed read only loses the agent
+		// binding, and the shared executor still runs the job.
+		var agentID *string
+		if ws, err := a.deps.Store.GetWorkspace(r.Context(), job.WorkspaceID); err == nil {
+			agentID = ws.AgentID
+		}
+		if _, err := a.deps.Queue.EnqueueJob(r.Context(), job.ID, agentID); err != nil {
 			a.deps.Logger.Warn("could not wake the run after an approval decision",
 				"job_id", job.ID, "status", status, "error", err)
 		}

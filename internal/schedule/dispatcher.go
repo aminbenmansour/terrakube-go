@@ -15,7 +15,7 @@ import (
 
 // JobQueue is the slice of the queue the dispatcher publishes to.
 type JobQueue interface {
-	EnqueueJob(ctx context.Context, jobID int64) (string, error)
+	EnqueueJob(ctx context.Context, jobID int64, agentID *string) (string, error)
 }
 
 // Step numbers mirror the executor's; a scheduled run is a normal plan,
@@ -212,7 +212,7 @@ func (d *Dispatcher) fire(ctx context.Context, schedule store.Schedule) error {
 		d.failJob(ctx, job.ID)
 		return errors.New("run queue is not configured")
 	}
-	if _, err := d.Queue.EnqueueJob(ctx, job.ID); err != nil {
+	if _, err := d.Queue.EnqueueJob(ctx, job.ID, ws.AgentID); err != nil {
 		d.failJob(ctx, job.ID)
 		return fmt.Errorf("enqueue job: %w", err)
 	}
