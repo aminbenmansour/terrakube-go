@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -153,5 +154,35 @@ func TestGitHubConnectionsWithoutAToken(t *testing.T) {
 				t.Fatalf("error = %v, want status %d", err, testCase.status)
 			}
 		})
+	}
+}
+
+func TestGitHubPullRequestPagesTheChangedFiles(t *testing.T) {
+	var serverURL string
+	routes := map[string]func(http.ResponseWriter, *http.Request){
+		"/repos/acme/infra/pulls/7": func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, `{"head":{"ref":"feature","sha":"sha-feature"},"base":{"ref":"main"}}`)
+		},
+		"/repos/acme/infra/pulls/7/files": func(w http.ResponseWriter, r *http.Request) {
+			requireBearer(t, r, "gh-token")
+			if r.URL.Query().Get("page") == "2" {
+				writeJSON(w, `[{"filename":"modules/vpc/main.tf"}]`)
+				return
+			}
+			w.Header().Set("Link", `<`+serverURL+`/repos/acme/infra/pulls/7/files?per_page=100&page=2>; rel="next"`)
+			writeJSON(w, `[{"filename":"modules/old/main.tf","previous_filename":"modules/legacy/main.tf"}]`)
+		},
+	}
+	server := newFakeProvider(t, routes)
+	serverURL = server.URL
+	connection := Connection{AllowLocal: true, Type: TypeGitHub, APIURL: server.URL, AccessToken: "gh-token"}
+
+	info, err := PullRequest(context.Background(), connection, "https://github.com/acme/infra.git", 7)
+	if err != nil {
+		t.Fatalf("pull request: %v", err)
+	}
+	want := []string{"modules/old/main.tf", "modules/legacy/main.tf", "modules/vpc/main.tf"}
+	if strings.Join(info.Files, ",") != strings.Join(want, ",") {
+		t.Fatalf("files = %v, want %v", info.Files, want)
 	}
 }

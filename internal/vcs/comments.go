@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 )
 
 // PullRequestInfo is what a pull-request run needs: the source branch and head
@@ -74,22 +75,49 @@ func (g *github) pullRequest(ctx context.Context, sourceURL string, number int) 
 	if _, err := getJSON(ctx, base, g.token, g.headers(), &pull); err != nil {
 		return PullRequestInfo{}, err
 	}
-	// shortcut: only the first 100 changed files are read, so a path filter
-	// over a very large pull request can miss a match; paginate if needed.
-	var files []struct {
-		Filename string `json:"filename"`
-	}
-	_, err = getJSON(ctx, base+"/files?per_page=100", g.token, g.headers(), &files)
-	if err != nil {
-		return PullRequestInfo{}, err
-	}
 	info := PullRequestInfo{Branch: pull.Head.Ref, BaseBranch: pull.Base.Ref, Commit: pull.Head.SHA}
-	for _, file := range files {
-		if file.Filename != "" {
-			info.Files = append(info.Files, file.Filename)
+	// Page the changed files; the first page stops at 100.
+	filesURL := base + "/files?per_page=100"
+	for page := 0; filesURL != "" && page < maxFilePages; page++ {
+		var files []struct {
+			Filename         string `json:"filename"`
+			PreviousFilename string `json:"previous_filename"`
 		}
+		header, err := getJSON(ctx, filesURL, g.token, g.headers(), &files)
+		if err != nil {
+			return PullRequestInfo{}, err
+		}
+		for _, file := range files {
+			if file.Filename != "" {
+				info.Files = append(info.Files, file.Filename)
+			}
+			// A rename is a change at both paths, as upstream records it.
+			if file.PreviousFilename != "" && file.PreviousFilename != file.Filename {
+				info.Files = append(info.Files, file.PreviousFilename)
+			}
+		}
+		filesURL = nextLink(header.Get("Link"))
 	}
 	return info, nil
+}
+
+// maxFilePages bounds the changed-file paging at 10 000 files; upstream does
+// not bound it.
+const maxFilePages = 100
+
+// nextLink is the rel="next" target of an RFC 5988 Link header, or "".
+func nextLink(header string) string {
+	for _, link := range strings.Split(header, ",") {
+		segments := strings.Split(link, ";")
+		if len(segments) < 2 || !strings.Contains(segments[1], `rel="next"`) {
+			continue
+		}
+		target := strings.TrimSpace(segments[0])
+		if strings.HasPrefix(target, "<") && strings.HasSuffix(target, ">") {
+			return target[1 : len(target)-1]
+		}
+	}
+	return ""
 }
 
 func (g *github) postComment(ctx context.Context, sourceURL string, number int, body string) (string, error) {
@@ -136,23 +164,28 @@ func (g *gitlab) pullRequest(ctx context.Context, sourceURL string, number int) 
 	if _, err := getJSON(ctx, base, g.token, g.headers(), &merge); err != nil {
 		return PullRequestInfo{}, err
 	}
-	var changes struct {
-		Changes []struct {
+	info := PullRequestInfo{Branch: merge.SourceBranch, BaseBranch: merge.TargetBranch, Commit: merge.SHA}
+	// Diffs are paged 100 at a time, as upstream reads them.
+	for page := 1; page <= maxFilePages; page++ {
+		var diffs []struct {
 			OldPath string `json:"old_path"`
 			NewPath string `json:"new_path"`
-		} `json:"changes"`
-	}
-	_, err = getJSON(ctx, base+"/changes", g.token, g.headers(), &changes)
-	if err != nil {
-		return PullRequestInfo{}, err
-	}
-	info := PullRequestInfo{Branch: merge.SourceBranch, BaseBranch: merge.TargetBranch, Commit: merge.SHA}
-	for _, change := range changes.Changes {
-		if change.NewPath != "" {
-			info.Files = append(info.Files, change.NewPath)
 		}
-		if change.OldPath != "" && change.OldPath != change.NewPath {
-			info.Files = append(info.Files, change.OldPath)
+		rawURL := fmt.Sprintf("%s/diffs?per_page=100&page=%d", base, page)
+		header, err := getJSON(ctx, rawURL, g.token, g.headers(), &diffs)
+		if err != nil {
+			return PullRequestInfo{}, err
+		}
+		for _, diff := range diffs {
+			if diff.NewPath != "" {
+				info.Files = append(info.Files, diff.NewPath)
+			}
+			if diff.OldPath != "" && diff.OldPath != diff.NewPath {
+				info.Files = append(info.Files, diff.OldPath)
+			}
+		}
+		if header.Get("X-Next-Page") == "" {
+			break
 		}
 	}
 	return info, nil

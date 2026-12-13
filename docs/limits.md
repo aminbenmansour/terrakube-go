@@ -67,8 +67,6 @@ here is expected to match upstream for a supported client.
   rather than replaced, so such a workspace keeps whatever the wrapper runs.
   The download needs the release index and archive URLs to be reachable from
   the executor.
-- **The pull-request comment path filter reads the first 100 changed files**, so
-  a path filter over a very large pull request can miss a match.
 - **GitLab project lookup does not follow a rename.** The API resolves the
   workspace's path directly, then pages the membership list and matches
   `path_with_namespace`, as upstream does; a renamed project is found again

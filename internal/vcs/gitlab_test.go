@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -123,5 +124,36 @@ func TestGitLabProjectIDFallsBackToTheProjectList(t *testing.T) {
 	}
 	if id != "42" || requests != 2 {
 		t.Fatalf("id = %s after %d pages, want 42 after 2", id, requests)
+	}
+}
+
+func TestGitLabPullRequestPagesTheDiffs(t *testing.T) {
+	routes := map[string]func(http.ResponseWriter, *http.Request){
+		"/projects/acme/infra": func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, `{"id":1}`)
+		},
+		"/projects/1/merge_requests/9": func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, `{"source_branch":"feature","target_branch":"main","sha":"sha-feature"}`)
+		},
+		"/projects/1/merge_requests/9/diffs": func(w http.ResponseWriter, r *http.Request) {
+			requireBearer(t, r, "gl-token")
+			if r.URL.Query().Get("page") == "2" {
+				writeJSON(w, `[{"old_path":"modules/vpc/main.tf","new_path":"modules/vpc/main.tf"}]`)
+				return
+			}
+			w.Header().Set("X-Next-Page", "2")
+			writeJSON(w, `[{"old_path":"modules/legacy/main.tf","new_path":"modules/old/main.tf"}]`)
+		},
+	}
+	server := newFakeProvider(t, routes)
+	g := &gitlab{base: server.URL, token: "gl-token"}
+
+	info, err := g.pullRequest(context.Background(), "https://gitlab.com/acme/infra.git", 9)
+	if err != nil {
+		t.Fatalf("pull request: %v", err)
+	}
+	want := []string{"modules/old/main.tf", "modules/legacy/main.tf", "modules/vpc/main.tf"}
+	if strings.Join(info.Files, ",") != strings.Join(want, ",") {
+		t.Fatalf("files = %v, want %v", info.Files, want)
 	}
 }
