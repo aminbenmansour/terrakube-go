@@ -53,9 +53,13 @@ here is expected to match upstream for a supported client.
 
 - **A failed approval wake-up leaves the run waiting** until it is requeued.
   There is no reconciler to requeue it; the approval itself is durable.
-- **Cost estimation and remote (self-hosted agent) execution are not
-  implemented.** The `agent` relationship is stored and served, but every run
-  executes in the executor attached to the queue.
+- **Cost estimation is not implemented.**
+- **A self-hosted agent pulls jobs from Redis; its `url` is not dialled.**
+  Upstream POSTs the job to `agent.url`. Here the agent runs the executor with
+  `TERRAKUBE_EXECUTOR_AGENT_ID` and consumes `terrakube:jobs:agent:<id>`, so
+  `url` is stored and served but unused. The agent ID is the only credential:
+  treat access to Redis as access to every agent's jobs. Reopen if agents must
+  live outside the queue's network.
 - **The executor prefers the CLI on `PATH` when it satisfies the workspace's
   `terraform_version`**, and only installs the requested release when it does
   not. A binary that cannot answer `version -json` (a wrapper) is used as-is

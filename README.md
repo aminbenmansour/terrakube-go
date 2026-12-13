@@ -56,7 +56,9 @@ the executor to plan, apply and destroy it. It needs `tofu` (or a
 `TERRAKUBE_EXECUTOR_BINARY` override) on `PATH`. A job whose workspace names
 another `terraform_version` gets that release installed under
 `TERRAKUBE_EXECUTOR_VERSION_DIR` (default: the user cache directory), so one
-executor can serve several versions. Policy evaluation needs the
+executor can serve several versions. An executor started with
+`TERRAKUBE_EXECUTOR_AGENT_ID=<agent id>` is a self-hosted agent and takes only
+the jobs whose workspace is linked to that agent. Policy evaluation needs the
 `opa` binary (or a `TERRAKUBE_EXECUTOR_OPA` override); workspaces without an
 attached policy set never invoke it.
 
