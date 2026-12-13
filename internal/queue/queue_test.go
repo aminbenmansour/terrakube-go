@@ -106,7 +106,7 @@ func TestEnqueueJobCarriesTheActiveTrace(t *testing.T) {
 		SpanID:     trace.SpanID{1, 2, 3, 4, 5, 6, 7, 8},
 		TraceFlags: trace.FlagsSampled,
 	})
-	id, err := q.EnqueueJob(trace.ContextWithSpanContext(ctx, parent), 7)
+	id, err := q.EnqueueJob(trace.ContextWithSpanContext(ctx, parent), 7, nil)
 	if err != nil {
 		t.Fatalf("enqueue: %v", err)
 	}
@@ -128,4 +128,27 @@ func TestEnqueueJobCarriesTheActiveTrace(t *testing.T) {
 		return
 	}
 	t.Fatalf("queued message %s was not found", id)
+}
+
+func TestEnqueueJobForAnAgentUsesItsStream(t *testing.T) {
+	q := testQueue(t)
+	ctx := context.Background()
+	agent := fmt.Sprintf("agent-%d", time.Now().UnixNano())
+	stream := AgentJobsStream(agent)
+	defer func() { _ = q.DeleteStream(ctx, stream) }()
+
+	id, err := q.EnqueueJob(ctx, 9, &agent)
+	if err != nil {
+		t.Fatalf("enqueue: %v", err)
+	}
+	messages, err := q.ReadStream(ctx, stream, "0-0", 10, time.Second)
+	if err != nil {
+		t.Fatalf("read agent stream: %v", err)
+	}
+	for _, message := range messages {
+		if message.ID == id {
+			return
+		}
+	}
+	t.Fatalf("agent job %s was not published to %s", id, stream)
 }

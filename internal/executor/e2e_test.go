@@ -195,7 +195,7 @@ func TestExecutorEndToEnd(t *testing.T) {
 		Binary:    binary,
 		WorkDir:   t.TempDir(),
 	})
-	if _, err := q.EnqueueJob(ctx, job.ID); err != nil {
+	if _, err := q.EnqueueJob(ctx, job.ID, nil); err != nil {
 		t.Fatalf("enqueue job: %v", err)
 	}
 

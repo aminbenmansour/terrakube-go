@@ -106,13 +106,23 @@ func (q *Queue) ClaimStale(ctx context.Context, stream, group, consumer string, 
 	return messages, nil
 }
 
+// AgentJobsStream is the stream a self-hosted agent consumes. Each agent has
+// its own stream so the shared executor never claims a job meant for it.
+func AgentJobsStream(agentID string) string {
+	return JobsStream + ":agent:" + agentID
+}
+
 // EnqueueJob publishes a run to the executor queue. The message carries the
 // job ID and the producer's trace context; the executor reads the rest of the
-// job from Postgres.
-func (q *Queue) EnqueueJob(ctx context.Context, jobID int64) (string, error) {
+// job from Postgres. A workspace bound to an agent goes to that agent's stream.
+func (q *Queue) EnqueueJob(ctx context.Context, jobID int64, agentID *string) (string, error) {
+	stream := JobsStream
+	if agentID != nil && *agentID != "" {
+		stream = AgentJobsStream(*agentID)
+	}
 	values := map[string]any{"job_id": strconv.FormatInt(jobID, 10)}
 	telemetry.Inject(ctx, values)
-	return q.Publish(ctx, JobsStream, values)
+	return q.Publish(ctx, stream, values)
 }
 
 // EnsureGroup creates a consumer group if it does not exist yet.

@@ -16,10 +16,14 @@ import (
 )
 
 // stubJobQueue records the runs the API hands to the executor.
-type stubJobQueue struct{ enqueued []int64 }
+type stubJobQueue struct {
+	enqueued []int64
+	agents   []*string
+}
 
-func (q *stubJobQueue) EnqueueJob(_ context.Context, jobID int64) (string, error) {
+func (q *stubJobQueue) EnqueueJob(_ context.Context, jobID int64, agentID *string) (string, error) {
 	q.enqueued = append(q.enqueued, jobID)
+	q.agents = append(q.agents, agentID)
 	return "1-0", nil
 }
 
@@ -127,8 +131,9 @@ func TestCreateRunDestroysWithoutApprovalNeedsTheDestroyRight(t *testing.T) {
 		t.Fatalf("status = %d, want the destroy refusal: %s", rec.Code, rec.Body.String())
 	}
 
+	agent := "80000000-0000-0000-0000-000000000001"
 	queue := &stubJobQueue{}
-	q = createRunStub(store.Team{Role: strPtr("custom"), PlanJob: true, DestroyJob: true}, store.Workspace{}, tcl)
+	q = createRunStub(store.Team{Role: strPtr("custom"), PlanJob: true, DestroyJob: true}, store.Workspace{AgentID: &agent}, tcl)
 	rec = authzRequest(t, createRunAPI(t, q, queue), "planners", http.MethodPost,
 		"/organization/"+authzOrg+"/job", runBody("main"))
 	if rec.Code != http.StatusCreated {
@@ -136,6 +141,9 @@ func TestCreateRunDestroysWithoutApprovalNeedsTheDestroyRight(t *testing.T) {
 	}
 	if len(queue.enqueued) != 1 || queue.enqueued[0] != 1 {
 		t.Errorf("enqueued = %v, want the new run", queue.enqueued)
+	}
+	if len(queue.agents) != 1 || queue.agents[0] == nil || *queue.agents[0] != agent {
+		t.Errorf("agent = %v, want the workspace's agent stream", queue.agents)
 	}
 }
 

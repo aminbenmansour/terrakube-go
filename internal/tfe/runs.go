@@ -180,7 +180,7 @@ func (a *API) createRun(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, "enqueue run", errors.New("run queue is not configured"))
 		return
 	}
-	if _, err := a.deps.Queue.EnqueueJob(r.Context(), job.ID); err != nil {
+	if _, err := a.deps.Queue.EnqueueJob(r.Context(), job.ID, ws.AgentID); err != nil {
 		_, _ = a.deps.Store.UpdateJobStatus(r.Context(), store.UpdateJobStatusParams{ID: job.ID, Status: "failed"})
 		a.internalError(w, "enqueue run", err)
 		return
@@ -310,7 +310,7 @@ func (a *API) applyRun(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, "enqueue run", errors.New("run queue is not configured"))
 		return
 	}
-	if _, err := a.deps.Queue.EnqueueJob(r.Context(), job.ID); err != nil {
+	if _, err := a.deps.Queue.EnqueueJob(r.Context(), job.ID, ws.AgentID); err != nil {
 		_, _ = a.deps.Store.UpdateJobStatus(r.Context(), store.UpdateJobStatusParams{ID: job.ID, Status: "failed"})
 		a.internalError(w, "enqueue run", err)
 		return

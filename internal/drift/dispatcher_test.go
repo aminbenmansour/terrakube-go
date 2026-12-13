@@ -58,7 +58,7 @@ type fakeQueue struct {
 	err      error
 }
 
-func (f *fakeQueue) EnqueueJob(_ context.Context, jobID int64) (string, error) {
+func (f *fakeQueue) EnqueueJob(_ context.Context, jobID int64, _ *string) (string, error) {
 	if f.err != nil {
 		return "", f.err
 	}

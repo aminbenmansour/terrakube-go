@@ -119,6 +119,9 @@ type Config struct {
 	// ExecutorVersionDir caches CLI releases the executor installs to satisfy
 	// a workspace's version constraint. Empty uses the user cache directory.
 	ExecutorVersionDir string
+	// ExecutorAgentID runs this executor as that self-hosted agent: it takes
+	// only the agent's jobs. Empty runs jobs from the shared queue.
+	ExecutorAgentID string
 	// ModuleRefreshInterval is how often the API re-reads module git tags.
 	// Zero disables the poller.
 	ModuleRefreshInterval time.Duration
@@ -198,6 +201,7 @@ func Load() (Config, error) {
 		ExecutorGroovy:              env("TERRAKUBE_EXECUTOR_GROOVY", ""),
 		ExecutorJobTimeout:          envDuration("TERRAKUBE_EXECUTOR_JOB_TIMEOUT", 2*time.Hour),
 		ExecutorVersionDir:          env("TERRAKUBE_EXECUTOR_VERSION_DIR", ""),
+		ExecutorAgentID:             env("TERRAKUBE_EXECUTOR_AGENT_ID", ""),
 		ModuleRefreshInterval:       envDuration("TERRAKUBE_MODULE_REFRESH_INTERVAL", 15*time.Minute),
 		Storage: Storage{
 			Type:      strings.ToLower(env("TERRAKUBE_STORAGE_TYPE", StorageTypeLocal)),

@@ -25,7 +25,7 @@ import (
 
 // JobQueue is the slice of the queue the dispatcher publishes to.
 type JobQueue interface {
-	EnqueueJob(ctx context.Context, jobID int64) (string, error)
+	EnqueueJob(ctx context.Context, jobID int64, agentID *string) (string, error)
 }
 
 // A triggered run is a normal plan, approval and apply.
@@ -292,7 +292,11 @@ func (d *Dispatcher) enqueue(ctx context.Context, trigger store.WorkspaceRunTrig
 				"job_id", job.ID, "dependent_job_id", existing.ID, "status", existing.Status)
 			return nil
 		}
-		if err := d.enqueueJob(ctx, existing.ID); err != nil {
+		var agentID *string
+		if ws, err := d.Store.GetWorkspace(ctx, trigger.DestinationWorkspaceID); err == nil {
+			agentID = ws.AgentID
+		}
+		if err := d.enqueueJob(ctx, existing.ID, agentID); err != nil {
 			return err
 		}
 		d.logger().Info("re-queued previously created triggered run",
@@ -365,7 +369,7 @@ func (d *Dispatcher) enqueue(ctx context.Context, trigger store.WorkspaceRunTrig
 		ID:            workspace.ID,
 		LastJobStatus: "pending",
 	})
-	if err := d.enqueueJob(ctx, created.ID); err != nil {
+	if err := d.enqueueJob(ctx, created.ID, workspace.AgentID); err != nil {
 		// The row stays pending; a retried event finds and queues it again.
 		return err
 	}
@@ -375,11 +379,11 @@ func (d *Dispatcher) enqueue(ctx context.Context, trigger store.WorkspaceRunTrig
 	return nil
 }
 
-func (d *Dispatcher) enqueueJob(ctx context.Context, jobID int64) error {
+func (d *Dispatcher) enqueueJob(ctx context.Context, jobID int64, agentID *string) error {
 	if d.Queue == nil {
 		return errors.New("run queue is not configured")
 	}
-	if _, err := d.Queue.EnqueueJob(ctx, jobID); err != nil {
+	if _, err := d.Queue.EnqueueJob(ctx, jobID, agentID); err != nil {
 		return fmt.Errorf("enqueue triggered run %d: %w", jobID, err)
 	}
 	return nil

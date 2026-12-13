@@ -80,7 +80,7 @@ type Deps struct {
 
 // JobQueue publishes a created run to the executor.
 type JobQueue interface {
-	EnqueueJob(ctx context.Context, jobID int64) (string, error)
+	EnqueueJob(ctx context.Context, jobID int64, agentID *string) (string, error)
 }
 
 // API holds the HTTP handlers.

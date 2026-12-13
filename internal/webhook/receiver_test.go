@@ -164,7 +164,7 @@ type stubQueue struct {
 	queued []int64
 }
 
-func (q *stubQueue) EnqueueJob(_ context.Context, jobID int64) (string, error) {
+func (q *stubQueue) EnqueueJob(_ context.Context, jobID int64, _ *string) (string, error) {
 	q.queued = append(q.queued, jobID)
 	return "1-0", nil
 }

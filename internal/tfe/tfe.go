@@ -24,7 +24,7 @@ import (
 
 // JobQueue publishes created runs to the executor.
 type JobQueue interface {
-	EnqueueJob(ctx context.Context, jobID int64) (string, error)
+	EnqueueJob(ctx context.Context, jobID int64, agentID *string) (string, error)
 }
 
 // Deps are the collaborators the TFE API needs.

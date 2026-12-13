@@ -81,6 +81,9 @@ type Deps struct {
 	// VersionDir caches the CLI releases the executor installs. Empty uses
 	// <user cache dir>/terrakube/versions.
 	VersionDir string
+	// AgentID makes this executor a self-hosted agent: it consumes only the
+	// jobs of that agent instead of the shared stream.
+	AgentID string
 	// JobTimeout bounds a single job, including configuration acquisition and
 	// every Terraform command. Zero disables the timeout.
 	JobTimeout time.Duration
@@ -142,10 +145,11 @@ func (e *Executor) Run(ctx context.Context) error {
 		e.deps.Logger.Warn("could not clean stale job workspaces", "error", err)
 	}
 
-	if err := e.deps.Queue.EnsureGroup(ctx, queue.JobsStream, Group); err != nil {
+	stream := e.jobStream()
+	if err := e.deps.Queue.EnsureGroup(ctx, stream, Group); err != nil {
 		return err
 	}
-	e.deps.Logger.Info("executor consuming jobs", "stream", queue.JobsStream, "group", Group, "consumer", e.consumer)
+	e.deps.Logger.Info("executor consuming jobs", "stream", stream, "group", Group, "consumer", e.consumer)
 
 	// Pick up jobs that were delivered before a previous executor stopped.
 	e.reclaimStale(ctx)
@@ -156,7 +160,7 @@ func (e *Executor) Run(ctx context.Context) error {
 			e.reclaimStale(ctx)
 			lastClaim = time.Now()
 		}
-		messages, err := e.deps.Queue.ReadGroup(ctx, queue.JobsStream, Group, e.consumer, 1, time.Second)
+		messages, err := e.deps.Queue.ReadGroup(ctx, stream, Group, e.consumer, 1, time.Second)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil
@@ -171,11 +175,20 @@ func (e *Executor) Run(ctx context.Context) error {
 	}
 }
 
+// jobStream is the stream this process consumes. A self-hosted agent reads its
+// own stream; any other executor reads the shared one.
+func (e *Executor) jobStream() string {
+	if e.deps.AgentID != "" {
+		return queue.AgentJobsStream(e.deps.AgentID)
+	}
+	return queue.JobsStream
+}
+
 // reclaimStale hands messages left by a dead executor to this one. The idle
 // window must exceed the job timeout, otherwise a live worker running a long
 // plan would have its message stolen and the job would run twice.
 func (e *Executor) reclaimStale(ctx context.Context) {
-	messages, err := e.deps.Queue.ClaimStale(ctx, queue.JobsStream, Group, e.consumer, e.staleClaimIdle(), 10)
+	messages, err := e.deps.Queue.ClaimStale(ctx, e.jobStream(), Group, e.consumer, e.staleClaimIdle(), 10)
 	if err != nil {
 		if ctx.Err() == nil {
 			e.deps.Logger.Warn("could not claim stale jobs", "error", err)
@@ -290,7 +303,7 @@ func (e *Executor) deferLocked(ctx context.Context, message queue.Message, jobID
 			"attempt": attempt,
 		}
 		telemetry.Inject(ctx, values)
-		if _, err := e.deps.Queue.Publish(ctx, queue.JobsStream, values); err != nil {
+		if _, err := e.deps.Queue.Publish(ctx, e.jobStream(), values); err != nil {
 			e.deps.Logger.Warn("could not requeue a run held by a locked workspace",
 				"job_id", jobID, "error", err)
 			return
@@ -309,13 +322,13 @@ func (e *Executor) lockJob(ctx context.Context, jobID int64) (func(), bool, erro
 }
 
 func (e *Executor) ack(ctx context.Context, messageID string) {
-	if err := e.deps.Queue.Ack(ctx, queue.JobsStream, Group, messageID); err != nil {
+	if err := e.deps.Queue.Ack(ctx, e.jobStream(), Group, messageID); err != nil {
 		e.deps.Logger.Warn("ack job message failed", "message_id", messageID, "error", err)
 		return
 	}
 	// Acknowledgement only clears the pending list; the entry itself stays in
 	// Redis until it is deleted.
-	if err := e.deps.Queue.Delete(ctx, queue.JobsStream, messageID); err != nil {
+	if err := e.deps.Queue.Delete(ctx, e.jobStream(), messageID); err != nil {
 		e.deps.Logger.Warn("delete job message failed", "message_id", messageID, "error", err)
 	}
 }
@@ -345,7 +358,7 @@ func (e *Executor) retry(ctx context.Context, message queue.Message, jobID int64
 		"attempt": attempt + 1,
 	}
 	telemetry.Inject(ctx, values)
-	_, err := e.deps.Queue.Publish(ctx, queue.JobsStream, values)
+	_, err := e.deps.Queue.Publish(ctx, e.jobStream(), values)
 	if err != nil {
 		e.deps.Logger.Error("could not republish failed job; leaving message pending",
 			"job_id", jobID, "attempt", attempt+1, "error", err, "cause", cause)
