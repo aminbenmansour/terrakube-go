@@ -72,8 +72,10 @@ here is expected to match upstream for a supported client.
 - **Azure DevOps webhooks use `targetRefName`** and do not fall back to a REST
   read when a delivery omits it, so the base-branch filter may skip such a
   delivery.
-- **GitLab project lookup is not rename-tolerant**: a repository reachable only
-  by search after a rename is not found.
+- **GitLab project lookup does not follow a rename.** The API resolves the
+  workspace's path directly, then pages the membership list and matches
+  `path_with_namespace`, as upstream does; a renamed project is found again
+  once the workspace source URL names the new path.
 
 ## Security
 
