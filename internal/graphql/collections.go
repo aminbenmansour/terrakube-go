@@ -10,7 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/aminbenmansour/terrakube-go/internal/jobstatus"
-	"github.com/aminbenmansour/terrakube-go/internal/query"
+	"github.com/aminbenmansour/terrakube-go/internal/rsql"
+	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
 
 // DB is the slice of pgx the resolvers need, so a test can supply a pool
@@ -22,164 +23,209 @@ type DB interface {
 
 // collectionSpec describes one Elide collection: where it lives, how it is
 // selected, which filter and sort paths it accepts, and its default order.
-// The field map is the injection barrier: a path that is not in it never
-// reaches the SQL text.
+// Filtering, sorting and paging go through the store's list spec, the same
+// renderer the management API uses; the field maps are the injection barrier,
+// so a path that is not in them never reaches the SQL text.
 type collectionSpec struct {
-	table      string
-	selectList string
-	fields     map[string]query.Field
-	order      []query.Order
+	store.ListSpec // Table, Attrs and Sorts; Base stays empty
+	selectList     string
+	order          []store.SortKey
 }
 
-func column(name string) query.Field { return query.Field{Column: name} }
-
-func predicate(sql string) query.Field { return query.Field{Predicate: sql} }
-
-// relationship filters that the UI sends. The correlated subquery is why a
+// The relationship filters the UI sends. The correlated subquery is why a
 // workspace can be filtered by a tag or by the status of one of its jobs.
 var (
-	workspaceTagIDFilter = predicate("EXISTS (SELECT 1 FROM workspacetag wt WHERE wt.workspace_id = workspace.id AND wt.tag_id = ?)")
-	workspaceTagFilter   = predicate("EXISTS (SELECT 1 FROM workspacetag wt WHERE wt.workspace_id = workspace.id AND wt.tag_value = ?)")
-	workspaceJobFilter   = predicate("EXISTS (SELECT 1 FROM job j WHERE j.workspace_id = workspace.id AND j.status = ?)")
+	workspaceTagIDFilter = store.Attr{Expr: "wt.tag_id", From: "workspacetag wt", Where: "wt.workspace_id = workspace.id"}
+	workspaceTagFilter   = store.Attr{Expr: "wt.tag_value", From: "workspacetag wt", Where: "wt.workspace_id = workspace.id"}
+	workspaceJobFilter   = store.Attr{Expr: "j.status", From: "job j", Where: "j.workspace_id = workspace.id"}
 )
 
 var organizationSpec = collectionSpec{
-	table:      "organization",
-	selectList: "id, name, description, disabled, execution_mode, icon",
-	fields: map[string]query.Field{
-		"id":                            column("id"),
-		"name":                          column("name"),
-		"description":                   column("description"),
-		"disabled":                      column("disabled"),
-		"executionMode":                 column("execution_mode"),
-		"icon":                          column("icon"),
-		"project.name":                  predicate("EXISTS (SELECT 1 FROM project p WHERE p.organization_id = organization.id AND p.name = ?)"),
-		"workspace.name":                predicate("EXISTS (SELECT 1 FROM workspace w WHERE w.organization_id = organization.id AND w.name = ?)"),
-		"notification_configuration.id": predicate("EXISTS (SELECT 1 FROM notification_configuration n WHERE n.organization_id = organization.id AND n.id = ?)"),
+	ListSpec: store.ListSpec{
+		Table: "organization",
+		Attrs: map[string]store.Attr{
+			"id":            {Expr: "id"},
+			"name":          {Expr: "name"},
+			"description":   {Expr: "description"},
+			"disabled":      {Expr: "disabled", Kind: store.KindBool},
+			"executionMode": {Expr: "execution_mode"},
+			"icon":          {Expr: "icon"},
+			"project.name": {
+				Expr: "p.name", From: "project p", Where: "p.organization_id = organization.id",
+			},
+			"workspace.name": {
+				Expr: "w.name", From: "workspace w", Where: "w.organization_id = organization.id",
+			},
+			"notification_configuration.id": {
+				Expr: "n.id", From: "notification_configuration n", Where: "n.organization_id = organization.id",
+			},
+		},
+		Sorts: map[string]string{
+			"id": "id", "name": "name", "description": "description", "disabled": "disabled",
+			"executionMode": "execution_mode", "icon": "icon",
+		},
 	},
-	order: []query.Order{{Column: "name"}, {Column: "id"}},
+	selectList: "id, name, description, disabled, execution_mode, icon",
+	order:      []store.SortKey{{Column: "name"}, {Column: "id"}},
 }
 
 var workspaceSpec = collectionSpec{
-	table: "workspace",
+	ListSpec: store.ListSpec{
+		Table: "workspace",
+		Attrs: map[string]store.Attr{
+			"id":                     {Expr: "id"},
+			"name":                   {Expr: "name"},
+			"description":            {Expr: "description"},
+			"source":                 {Expr: "source"},
+			"branch":                 {Expr: "branch"},
+			"folder":                 {Expr: "folder"},
+			"terraformVersion":       {Expr: "terraform_version"},
+			"iacType":                {Expr: "iac_type"},
+			"lastJobStatus":          {Expr: "last_job_status"},
+			"lastJobDate":            {Expr: "last_job_date"},
+			"locked":                 {Expr: "locked", Kind: store.KindBool},
+			"policyComplianceStatus": {Expr: "policy_compliance_status"},
+			"project.id":             {Expr: "project_id"},
+			"workspaceTag.tagId":     workspaceTagIDFilter,
+			"workspaceTag.value":     workspaceTagFilter,
+			"job.status":             workspaceJobFilter,
+		},
+		Sorts: map[string]string{
+			"id": "id", "name": "name", "description": "description", "source": "source",
+			"branch": "branch", "folder": "folder", "terraformVersion": "terraform_version",
+			"iacType": "iac_type", "lastJobStatus": "last_job_status",
+			"lastJobDate": "last_job_date", "locked": "locked",
+			"policyComplianceStatus": "policy_compliance_status", "project.id": "project_id",
+		},
+	},
 	selectList: `id, name, description, source, branch, folder,
 		to_char(last_job_date AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS last_job_date,
 		terraform_version, iac_type, last_job_status, locked, policy_compliance_status,
 		allow_remote_apply, execution_mode, project_id`,
-	fields: map[string]query.Field{
-		"id":                     column("id"),
-		"name":                   column("name"),
-		"description":            column("description"),
-		"source":                 column("source"),
-		"branch":                 column("branch"),
-		"folder":                 column("folder"),
-		"terraformVersion":       column("terraform_version"),
-		"iacType":                column("iac_type"),
-		"lastJobStatus":          column("last_job_status"),
-		"lastJobDate":            column("last_job_date"),
-		"locked":                 column("locked"),
-		"policyComplianceStatus": column("policy_compliance_status"),
-		"project.id":             column("project_id"),
-		"workspaceTag.tagId":     workspaceTagIDFilter,
-		"workspaceTag.value":     workspaceTagFilter,
-		"job.status":             workspaceJobFilter,
-	},
-	order: []query.Order{{Column: "name"}, {Column: "id"}},
+	order: []store.SortKey{{Column: "name"}, {Column: "id"}},
 }
 
 var projectSpec = collectionSpec{
-	table:      "project",
-	selectList: "id, name, description",
-	fields: map[string]query.Field{
-		"id":          column("id"),
-		"name":        column("name"),
-		"description": column("description"),
+	ListSpec: store.ListSpec{
+		Table: "project",
+		Attrs: map[string]store.Attr{
+			"id":          {Expr: "id"},
+			"name":        {Expr: "name"},
+			"description": {Expr: "description"},
+		},
+		Sorts: map[string]string{"id": "id", "name": "name", "description": "description"},
 	},
-	order: []query.Order{{Column: "name"}, {Column: "id"}},
+	selectList: "id, name, description",
+	order:      []store.SortKey{{Column: "name"}, {Column: "id"}},
 }
 
 var workspaceTagSpec = collectionSpec{
-	table:      "workspacetag",
-	selectList: "id, tag_id, tag_value",
-	fields: map[string]query.Field{
-		"id":     column("id"),
-		"tagId":  column("tag_id"),
-		"value":  column("tag_value"),
-		"tag.id": column("tag_id"),
+	ListSpec: store.ListSpec{
+		Table: "workspacetag",
+		Attrs: map[string]store.Attr{
+			"id":     {Expr: "id"},
+			"tagId":  {Expr: "tag_id"},
+			"value":  {Expr: "tag_value"},
+			"tag.id": {Expr: "tag_id"},
+		},
+		Sorts: map[string]string{"id": "id", "tagId": "tag_id", "value": "tag_value", "tag.id": "tag_id"},
 	},
-	order: []query.Order{{Column: "id"}},
+	selectList: "id, tag_id, tag_value",
+	order:      []store.SortKey{{Column: "id"}},
 }
 
 var jobSpec = collectionSpec{
-	table: "job",
+	ListSpec: store.ListSpec{
+		Table: "job",
+		Attrs: map[string]store.Attr{
+			"id":      {Expr: "id"},
+			"status":  {Expr: "status"},
+			"command": {Expr: "command"},
+		},
+		Sorts: map[string]string{"id": "id", "status": "status", "command": "command"},
+	},
 	selectList: `id, status, command,
 		to_char(created_date AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created_date`,
-	fields: map[string]query.Field{
-		"id":      column("id"),
-		"status":  column("status"),
-		"command": column("command"),
-	},
-	order: []query.Order{{Column: "id", Desc: true}},
+	order: []store.SortKey{{Column: "id", Desc: true}},
 }
 
 var templateSpec = collectionSpec{
-	table:      "template",
-	selectList: "id, name, description, version",
-	fields: map[string]query.Field{
-		"id":          column("id"),
-		"name":        column("name"),
-		"description": column("description"),
-		"version":     column("version"),
+	ListSpec: store.ListSpec{
+		Table: "template",
+		Attrs: map[string]store.Attr{
+			"id":          {Expr: "id"},
+			"name":        {Expr: "name"},
+			"description": {Expr: "description"},
+			"version":     {Expr: "version"},
+		},
+		Sorts: map[string]string{"id": "id", "name": "name", "description": "description", "version": "version"},
 	},
-	order: []query.Order{{Column: "name"}, {Column: "id"}},
+	selectList: "id, name, description, version",
+	order:      []store.SortKey{{Column: "name"}, {Column: "id"}},
 }
 
 var projectAccessSpec = collectionSpec{
-	table:      "project_access",
-	selectList: "id, name, role, manage_workspace, manage_state, manage_job, plan_job, approve_job, destroy_job",
-	fields: map[string]query.Field{
-		"id":   column("id"),
-		"name": column("name"),
-		"role": column("role"),
+	ListSpec: store.ListSpec{
+		Table: "project_access",
+		Attrs: map[string]store.Attr{
+			"id":   {Expr: "id"},
+			"name": {Expr: "name"},
+			"role": {Expr: "role"},
+		},
+		Sorts: map[string]string{"id": "id", "name": "name", "role": "role"},
 	},
-	order: []query.Order{{Column: "name"}, {Column: "id"}},
+	selectList: "id, name, role, manage_workspace, manage_state, manage_job, plan_job, approve_job, destroy_job",
+	order:      []store.SortKey{{Column: "name"}, {Column: "id"}},
 }
 
 var accessSpec = collectionSpec{
-	table:      "access",
-	selectList: "id, name, role, manage_workspace, manage_state, plan_job, approve_job, destroy_job",
-	fields: map[string]query.Field{
-		"id":   column("id"),
-		"name": column("name"),
-		"role": column("role"),
+	ListSpec: store.ListSpec{
+		Table: "access",
+		Attrs: map[string]store.Attr{
+			"id":   {Expr: "id"},
+			"name": {Expr: "name"},
+			"role": {Expr: "role"},
+		},
+		Sorts: map[string]string{"id": "id", "name": "name", "role": "role"},
 	},
-	order: []query.Order{{Column: "name"}, {Column: "id"}},
+	selectList: "id, name, role, manage_workspace, manage_state, plan_job, approve_job, destroy_job",
+	order:      []store.SortKey{{Column: "name"}, {Column: "id"}},
 }
 
 var notificationConfigurationSpec = collectionSpec{
-	table:      "notification_configuration",
-	selectList: "id, name, description, channel_type, destination_url, active, message_style, workspace_id",
-	fields: map[string]query.Field{
-		"id":             column("id"),
-		"name":           column("name"),
-		"description":    column("description"),
-		"channelType":    column("channel_type"),
-		"destinationUrl": column("destination_url"),
-		"active":         column("active"),
-		"messageStyle":   column("message_style"),
-		"workspace.id":   column("workspace_id"),
+	ListSpec: store.ListSpec{
+		Table: "notification_configuration",
+		Attrs: map[string]store.Attr{
+			"id":             {Expr: "id"},
+			"name":           {Expr: "name"},
+			"description":    {Expr: "description"},
+			"channelType":    {Expr: "channel_type"},
+			"destinationUrl": {Expr: "destination_url"},
+			"active":         {Expr: "active", Kind: store.KindBool},
+			"messageStyle":   {Expr: "message_style"},
+			"workspace.id":   {Expr: "workspace_id"},
+		},
+		Sorts: map[string]string{
+			"id": "id", "name": "name", "description": "description", "channelType": "channel_type",
+			"destinationUrl": "destination_url", "active": "active", "messageStyle": "message_style",
+			"workspace.id": "workspace_id",
+		},
 	},
-	order: []query.Order{{Column: "name"}, {Column: "id"}},
+	selectList: "id, name, description, channel_type, destination_url, active, message_style, workspace_id",
+	order:      []store.SortKey{{Column: "name"}, {Column: "id"}},
 }
 
 var notificationTriggerSpec = collectionSpec{
-	table:      "notification_trigger",
-	selectList: "id, job_status",
-	fields: map[string]query.Field{
-		"id":        column("id"),
-		"jobStatus": column("job_status"),
+	ListSpec: store.ListSpec{
+		Table: "notification_trigger",
+		Attrs: map[string]store.Attr{
+			"id":        {Expr: "id"},
+			"jobStatus": {Expr: "job_status"},
+		},
+		Sorts: map[string]string{"id": "id", "jobStatus": "job_status"},
 	},
-	order: []query.Order{{Column: "id"}},
+	selectList: "id, job_status",
+	order:      []store.SortKey{{Column: "id"}},
 }
 
 // listArgs are the arguments every Elide connection accepts.
@@ -210,21 +256,26 @@ func (p page[T]) edges() []string {
 // build renders the count and page queries. Filter and sort values go through
 // the spec's whitelist; the cursor is an offset, as Elide's is.
 func (s collectionSpec) build(scope string, scopeArgs []any, args listArgs) (sqlText, countText string, sqlArgs []any, offset int64, err error) {
-	limit, offset, err := query.ParsePage(args.First.Int(), afterString(args.After))
+	limit, offset, err := parsePage(args.First.Int(), afterString(args.After))
 	if err != nil {
 		return "", "", nil, 0, err
 	}
 
-	var filter query.Node
+	var filter rsql.Node
 	if args.Filter != nil && strings.TrimSpace(*args.Filter) != "" {
-		filter, err = query.ParseRSQL(*args.Filter)
+		filter, err = rsql.Parse(*args.Filter)
 		if err != nil {
 			return "", "", nil, 0, err
+		}
+		// Elide rejects a filter on an attribute it does not know; the
+		// management API widens instead, so check before rendering.
+		if !s.Supports(filter) {
+			return "", "", nil, 0, fmt.Errorf("%w: filter names an unmodelled attribute or operator", rsql.ErrSyntax)
 		}
 	}
 
 	var where []string
-	values := make([]any, 0, len(args.IDs)+4)
+	values := make([]any, 0, len(scopeArgs)+len(args.IDs)+4)
 	if scope != "" {
 		where = append(where, scope)
 		values = append(values, scopeArgs...)
@@ -233,13 +284,14 @@ func (s collectionSpec) build(scope string, scopeArgs []any, args listArgs) (sql
 		values = append(values, args.IDs)
 		where = append(where, fmt.Sprintf("id = ANY($%d)", len(values)))
 	}
-	filterSQL, filterArgs, err := query.Where(filter, s.fields, len(values))
+	// Base is empty on these specs, so this only numbers the filter's
+	// placeholders after the scope and ids already bound above.
+	filterSQL, values, err := s.Where(values, filter)
 	if err != nil {
 		return "", "", nil, 0, err
 	}
 	if filterSQL != "" {
 		where = append(where, filterSQL)
-		values = append(values, filterArgs...)
 	}
 
 	whereSQL := ""
@@ -249,16 +301,16 @@ func (s collectionSpec) build(scope string, scopeArgs []any, args listArgs) (sql
 
 	orders := s.order
 	if args.Sort != nil && strings.TrimSpace(*args.Sort) != "" {
-		orders, err = query.ParseSort(*args.Sort, s.fields)
+		orders, err = s.ParseSort(*args.Sort)
 		if err != nil {
 			return "", "", nil, 0, err
 		}
 	}
 
-	countText = "SELECT count(*) FROM " + s.table + whereSQL
-	sqlText = "SELECT " + s.selectList + " FROM " + s.table + whereSQL
-	if orderBy := query.OrderBy(orders); orderBy != "" {
-		sqlText += " " + orderBy
+	countText = "SELECT count(*) FROM " + s.Table + whereSQL
+	sqlText = "SELECT " + s.selectList + " FROM " + s.Table + whereSQL
+	if orderBy := s.OrderBy(orders); orderBy != "" {
+		sqlText += " ORDER BY " + orderBy
 	}
 	sqlText += fmt.Sprintf(" LIMIT $%d OFFSET $%d", len(values)+1, len(values)+2)
 	sqlArgs = append(values, limit, offset)
@@ -274,16 +326,16 @@ func loadPage[T any](ctx context.Context, db DB, spec collectionSpec, scope stri
 	var total int
 	countArgs := sqlArgs[:len(sqlArgs)-2]
 	if err := db.QueryRow(ctx, countText, countArgs...).Scan(&total); err != nil {
-		return page[T]{}, fmt.Errorf("count %s: %w", spec.table, err)
+		return page[T]{}, fmt.Errorf("count %s: %w", spec.Table, err)
 	}
 
 	rows, err := db.Query(ctx, sqlText, sqlArgs...)
 	if err != nil {
-		return page[T]{}, fmt.Errorf("list %s: %w", spec.table, err)
+		return page[T]{}, fmt.Errorf("list %s: %w", spec.Table, err)
 	}
 	nodes, err := pgx.CollectRows(rows, pgx.RowToStructByNameLax[T])
 	if err != nil {
-		return page[T]{}, fmt.Errorf("scan %s: %w", spec.table, err)
+		return page[T]{}, fmt.Errorf("scan %s: %w", spec.Table, err)
 	}
 
 	info := &PageInfo{
@@ -306,6 +358,31 @@ func afterString(after *StringOrInt) *string {
 	}
 	value := string(*after)
 	return &value
+}
+
+// Elide's offset paging: first is the page size, after the decimal offset to
+// start at. A page above the maximum is rejected rather than clamped.
+const (
+	defaultPageSize int64 = 500
+	maxPageSize     int64 = 10000
+)
+
+func parsePage(first *int, after *string) (limit, offset int64, err error) {
+	limit = defaultPageSize
+	if first != nil && *first > 0 {
+		limit = int64(*first)
+	}
+	if limit > maxPageSize {
+		return 0, 0, fmt.Errorf("page size %d exceeds the maximum of %d", limit, maxPageSize)
+	}
+	if after == nil || *after == "" {
+		return limit, 0, nil
+	}
+	offset, err = strconv.ParseInt(strings.TrimSpace(*after), 10, 64)
+	if err != nil || offset < 0 {
+		return 0, 0, fmt.Errorf("invalid page offset %q", *after)
+	}
+	return limit, offset, nil
 }
 
 // idsFrom drops the nils a nullable list element allows.
