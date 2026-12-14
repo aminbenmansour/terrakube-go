@@ -2,9 +2,10 @@ package api
 
 import (
 	"net/http"
-	"strings"
+	"strconv"
 
 	"github.com/aminbenmansour/terrakube-go/internal/jsonapi"
+	"github.com/aminbenmansour/terrakube-go/internal/rsql"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
 
@@ -46,44 +47,46 @@ func actionResource(action store.Action) jsonapi.Resource {
 }
 
 // actionFilter is the UI's filter[action] expression, `active==true;type=in=('A','B')`.
-// Unrecognised terms are ignored, like the other in-memory filters: the drawer
-// sends only these two.
+// It is the shared RSQL parser; a term naming an attribute or operator this
+// drawer does not send is ignored, and a malformed expression filters nothing,
+// like the other list filters.
 type actionFilter struct {
-	active *bool
-	types  []string
-	typeOf bool
+	node rsql.Node
 }
 
 func parseActionFilter(raw string) actionFilter {
-	var f actionFilter
-	for _, term := range strings.Split(raw, ";") {
-		term = strings.TrimSpace(term)
-		switch {
-		case strings.HasPrefix(term, "active=="):
-			active := strings.TrimPrefix(term, "active==") == "true"
-			f.active = &active
-		case strings.HasPrefix(term, "type=in=("):
-			f.typeOf = true
-			inner := strings.TrimSuffix(strings.TrimPrefix(term, "type=in=("), ")")
-			for _, name := range strings.Split(inner, ",") {
-				f.types = append(f.types, strings.Trim(strings.TrimSpace(name), "'"))
-			}
-		}
+	node, err := rsql.Parse(raw)
+	if err != nil {
+		return actionFilter{}
 	}
-	return f
+	return actionFilter{node: node}
 }
 
 func (f actionFilter) match(action store.Action) bool {
-	if f.active != nil && action.Active != *f.active {
-		return false
-	}
-	if f.typeOf {
-		for _, name := range f.types {
-			if action.Type == name {
+	return f.node == nil || f.matches(f.node, action)
+}
+
+func (f actionFilter) matches(node rsql.Node, action store.Action) bool {
+	switch n := node.(type) {
+	case rsql.And:
+		return f.matches(n.Left, action) && f.matches(n.Right, action)
+	case rsql.Or:
+		return f.matches(n.Left, action) || f.matches(n.Right, action)
+	case rsql.Compare:
+		switch n.Attr {
+		case "active":
+			return n.Op != rsql.OpEq || n.Values[0] == strconv.FormatBool(action.Active)
+		case "type":
+			if n.Op != rsql.OpIn {
 				return true
 			}
+			for _, name := range n.Values {
+				if action.Type == name {
+					return true
+				}
+			}
+			return false
 		}
-		return false
 	}
 	return true
 }

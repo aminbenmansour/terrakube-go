@@ -75,6 +75,57 @@ type SortKey struct {
 	Desc   bool
 }
 
+// ParseSort reads Elide's sort syntax ("-lastJobDate,+name") against the
+// spec's sortable attributes. An empty input yields no keys.
+func (s ListSpec) ParseSort(input string) ([]SortKey, error) {
+	input = strings.TrimSpace(input)
+	if input == "" {
+		return nil, nil
+	}
+
+	var keys []SortKey
+	for _, part := range strings.Split(input, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		key := SortKey{Column: part}
+		switch part[0] {
+		case '-':
+			key.Desc = true
+			key.Column = part[1:]
+		case '+':
+			key.Column = part[1:]
+		}
+		if _, ok := s.Sorts[key.Column]; !ok {
+			return nil, fmt.Errorf("%w: %q is not a sortable attribute", rsql.ErrSyntax, key.Column)
+		}
+		keys = append(keys, key)
+	}
+	return keys, nil
+}
+
+// Where renders the scope and filter into a WHERE clause. The scope values are
+// the caller's already-bound arguments, so the filter's placeholders continue
+// after them. Exported for the GraphQL collection loader, which builds its own
+// SELECT and scans its own row type.
+func (s ListSpec) Where(scope []any, filter rsql.Node) (string, []any, error) {
+	return s.where(scope, filter)
+}
+
+// Supports reports whether every attribute and operator in the filter is
+// modelled. The management API drops an unsupported filter whole; GraphQL
+// rejects it instead, as Elide does.
+func (s ListSpec) Supports(filter rsql.Node) bool {
+	return s.supported(filter)
+}
+
+// OrderBy renders the keys as a comma-separated ORDER BY list, defaulting to
+// name then id when none is given.
+func (s ListSpec) OrderBy(sorts []SortKey) string {
+	return s.orderBy(sorts)
+}
+
 // ListPage runs the filtered, sorted and paged query and scans the rows by
 // position. sqlc emits model fields in table-column order, which ALTER TABLE
 // preserves by appending, so SELECT * lines up with the struct; a test guards
@@ -136,7 +187,9 @@ func (s ListSpec) where(scope []any, filter rsql.Node) (string, []any, error) {
 		if err != nil {
 			return "", nil, err
 		}
-		clauses = append(clauses, "("+clause+")")
+		// And and Or already render their own parentheses; a lone comparison
+		// binds tighter than AND.
+		clauses = append(clauses, clause)
 	}
 	return strings.Join(clauses, " AND "), args, nil
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -128,7 +129,9 @@ func (q *Queue) EnqueueJob(ctx context.Context, jobID int64, agentID *string) (s
 // EnsureGroup creates a consumer group if it does not exist yet.
 func (q *Queue) EnsureGroup(ctx context.Context, stream, group string) error {
 	err := q.client.XGroupCreateMkStream(ctx, stream, group, "0").Err()
-	if err != nil && err.Error() != "BUSYGROUP Consumer Group name already exists" {
+	// The rest of the message differs between Redis servers, so match only the
+	// error code.
+	if err != nil && !strings.HasPrefix(err.Error(), "BUSYGROUP") {
 		return fmt.Errorf("queue: ensure group %s on %s: %w", group, stream, err)
 	}
 	return nil

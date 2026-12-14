@@ -6,7 +6,6 @@ package teamtoken
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"strings"
@@ -54,7 +53,7 @@ type Service struct {
 // New builds the service. The secret is the same base64url PAT secret upstream
 // reuses for team tokens and must decode to at least 32 bytes.
 func New(store Store, secret, owner string) (*Service, error) {
-	key, err := decodeSecret(secret)
+	key, err := auth.DecodeSecret("team token", secret)
 	if err != nil {
 		return nil, err
 	}
@@ -254,22 +253,6 @@ func (s *Service) canDelete(user auth.Identity, row store.TeamToken) bool {
 		return true
 	}
 	return contains(user.Groups, s.owner)
-}
-
-func decodeSecret(secret string) ([]byte, error) {
-	secret = strings.TrimSpace(secret)
-	if secret == "" {
-		return nil, errors.New("teamtoken: secret is not configured")
-	}
-	key, err := base64.RawURLEncoding.DecodeString(secret)
-	if err == nil {
-		return key, nil
-	}
-	key, err = base64.URLEncoding.DecodeString(secret)
-	if err != nil {
-		return nil, fmt.Errorf("teamtoken: decode secret: %w", err)
-	}
-	return key, nil
 }
 
 func stringSlice(value any) []string {

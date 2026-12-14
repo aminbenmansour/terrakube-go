@@ -11,6 +11,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
@@ -179,4 +180,72 @@ func TestIssuerKeysRejectsOtherAlgorithms(t *testing.T) {
 		}); err == nil {
 		t.Fatal("HS256 token verified against the JWKS")
 	}
+}
+
+// TestIssuerKeysServesCachedKeysDuringAnOutage primes the cache and then stalls
+// a refresh: a lookup for a key already cached must not wait for the issuer.
+func TestIssuerKeysServesCachedKeysDuringAnOutage(t *testing.T) {
+	key := rsaSigningKey(t)
+	block := make(chan struct{})
+	entered := make(chan struct{}, 1)
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseKeys := func() { releaseOnce.Do(func() { close(release) }) }
+	defer releaseKeys()
+	mux := http.NewServeMux()
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(t, w, map[string]any{"issuer": server.URL, "jwks_uri": server.URL + "/keys"})
+	})
+	mux.HandleFunc("/keys", func(w http.ResponseWriter, _ *http.Request) {
+		select {
+		case <-block:
+			entered <- struct{}{}
+			<-release
+		default:
+		}
+		writeJSON(t, w, map[string]any{"keys": []map[string]any{{
+			"kid": key.kid, "use": "sig", "alg": key.alg, "kty": "RSA", "n": key.jwk["n"], "e": key.jwk["e"],
+		}}})
+	})
+
+	ctx := context.Background()
+	cache := NewIssuerKeys(server.URL)
+	if _, err := cache.Key(ctx, key.kid); err != nil {
+		t.Fatalf("prime cache: %v", err)
+	}
+
+	// Make the next unknown kid refresh, and hold that refresh open.
+	cache.mu.Lock()
+	cache.lastRefresh = time.Now().Add(-2 * time.Minute)
+	cache.mu.Unlock()
+	close(block)
+	stalled := make(chan struct{})
+	go func() {
+		defer close(stalled)
+		_, _ = cache.Key(ctx, "unknown")
+	}()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("refresh never reached the issuer")
+	}
+
+	answered := make(chan error, 1)
+	go func() {
+		_, err := cache.Key(ctx, key.kid)
+		answered <- err
+	}()
+	select {
+	case err := <-answered:
+		if err != nil {
+			t.Fatalf("cached lookup error = %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("cached lookup waited for the stalled issuer")
+	}
+
+	releaseKeys()
+	<-stalled
 }

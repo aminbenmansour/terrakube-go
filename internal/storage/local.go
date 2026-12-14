@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 )
@@ -159,32 +160,11 @@ func cleanKey(key string) (string, error) {
 	if key == "" {
 		return "", fmt.Errorf("storage: key must not be empty")
 	}
-	clean := pathClean(key)
+	clean := path.Clean(key)
 	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
 		return "", fmt.Errorf("storage: invalid key %q", key)
 	}
 	return clean, nil
-}
-
-// pathClean is path.Clean without importing path just for one call site; it
-// keeps the behaviour obvious.
-func pathClean(key string) string {
-	parts := strings.Split(key, "/")
-	out := make([]string, 0, len(parts))
-	for _, part := range parts {
-		switch part {
-		case "", ".":
-			continue
-		case "..":
-			if len(out) == 0 {
-				return ".."
-			}
-			out = out[:len(out)-1]
-		default:
-			out = append(out, part)
-		}
-	}
-	return strings.Join(out, "/")
 }
 
 var _ Backend = (*Local)(nil)

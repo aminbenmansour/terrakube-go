@@ -58,7 +58,7 @@ func TestLocalRejectsPathTraversal(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	keys := []string{"", "..", "../etc/passwd", "a/../../b", "/"}
+	keys := []string{"", "..", "../etc/passwd", "a/../../b", "/", "a/.."}
 	for _, key := range keys {
 		if err := store.Put(ctx, key, strings.NewReader("x"), 1, ""); err == nil {
 			t.Errorf("Put(%q) error = nil, want rejection", key)

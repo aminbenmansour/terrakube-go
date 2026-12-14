@@ -16,7 +16,8 @@ func NewPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		return nil, fmt.Errorf("db: parse database URL: %w", err)
 	}
 
-	cfg.MaxConns = 10
+	// MaxConns comes from the URL's pool_max_conns; overriding it here would
+	// ignore the operator's setting.
 	cfg.MinConns = 1
 	cfg.MaxConnLifetime = time.Hour
 	cfg.MaxConnIdleTime = 15 * time.Minute

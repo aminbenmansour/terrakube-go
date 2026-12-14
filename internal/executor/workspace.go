@@ -194,6 +194,10 @@ func gitEnv() []string {
 	return append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=true")
 }
 
+// configurationClient bounds the tarball download; the job timeout alone can be
+// two hours, which a black-holed mirror would consume.
+var configurationClient = &http.Client{Timeout: 5 * time.Minute}
+
 func (e *Executor) downloadConfiguration(ctx context.Context, job store.Job, dest string) error {
 	if contentID := contentIDFromSource(job.OverrideSource); contentID != "" && e.deps.Storage != nil {
 		rc, err := e.deps.Storage.Get(ctx, e.deps.Layout.Content(contentID))
@@ -213,7 +217,7 @@ func (e *Executor) downloadConfiguration(ctx context.Context, job store.Job, des
 	if err != nil {
 		return err
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := configurationClient.Do(req)
 	if err != nil {
 		return transient(fmt.Errorf("download configuration: %w", err))
 	}

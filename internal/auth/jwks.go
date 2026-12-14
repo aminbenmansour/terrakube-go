@@ -31,7 +31,11 @@ type IssuerKeys struct {
 	client          *http.Client
 	refreshInterval time.Duration
 
+	// mu guards the cache and is never held across a network call; refreshMu
+	// serializes refreshes so one slow issuer request cannot queue every
+	// request behind it.
 	mu          sync.Mutex
+	refreshMu   sync.Mutex
 	jwksURI     string
 	keys        map[string]any
 	lastRefresh time.Time
@@ -53,41 +57,81 @@ func (k *IssuerKeys) Key(ctx context.Context, kid string) (any, error) {
 	if kid == "" {
 		return nil, errors.New("auth: token has no kid")
 	}
-
-	k.mu.Lock()
-	defer k.mu.Unlock()
-
-	if key, ok := k.keys[kid]; ok {
+	if key, ok := k.cached(kid); ok {
 		return key, nil
 	}
-	now := time.Now()
-	if k.keys == nil || now.Sub(k.lastRefresh) >= k.refreshInterval {
-		if err := k.refreshLocked(ctx); err != nil {
-			return nil, err
-		}
-		if key, ok := k.keys[kid]; ok {
-			return key, nil
-		}
+	if !k.refreshDue() {
+		return nil, fmt.Errorf("auth: signing key %q is not published", kid)
+	}
+
+	k.refreshMu.Lock()
+	defer k.refreshMu.Unlock()
+	// Another request may have refreshed while this one waited.
+	if key, ok := k.cached(kid); ok {
+		return key, nil
+	}
+	if !k.refreshDue() {
+		return nil, fmt.Errorf("auth: signing key %q is not published", kid)
+	}
+
+	keys, uri, err := k.fetch(ctx, k.uri())
+	// Record the attempt even when it failed: an issuer that is down must be
+	// probed once per interval, not once per request.
+	k.mu.Lock()
+	if uri != "" {
+		k.jwksURI = uri
+	}
+	k.lastRefresh = time.Now()
+	if err == nil {
+		k.keys = keys
+	}
+	k.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	if key, ok := keys[kid]; ok {
+		return key, nil
 	}
 	return nil, fmt.Errorf("auth: signing key %q is not published", kid)
 }
 
-func (k *IssuerKeys) refreshLocked(ctx context.Context) error {
-	if k.jwksURI == "" {
+func (k *IssuerKeys) cached(kid string) (any, bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	key, ok := k.keys[kid]
+	return key, ok
+}
+
+func (k *IssuerKeys) uri() string {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.jwksURI
+}
+
+func (k *IssuerKeys) refreshDue() bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.keys == nil || time.Since(k.lastRefresh) >= k.refreshInterval
+}
+
+// fetch reads the discovery document (once) and the JWKS, without holding the
+// cache lock. It returns the discovered JWKS URI so the caller can store it.
+func (k *IssuerKeys) fetch(ctx context.Context, jwksURI string) (map[string]any, string, error) {
+	if jwksURI == "" {
 		var discovery struct {
 			Issuer  string `json:"issuer"`
 			JWKSURI string `json:"jwks_uri"`
 		}
 		if err := k.getJSON(ctx, k.issuer+"/.well-known/openid-configuration", &discovery); err != nil {
-			return err
+			return nil, "", err
 		}
 		if discovery.Issuer != k.issuer {
-			return fmt.Errorf("auth: discovery issuer %q does not match %q", discovery.Issuer, k.issuer)
+			return nil, "", fmt.Errorf("auth: discovery issuer %q does not match %q", discovery.Issuer, k.issuer)
 		}
 		if discovery.JWKSURI == "" {
-			return errors.New("auth: discovery has no jwks_uri")
+			return nil, "", errors.New("auth: discovery has no jwks_uri")
 		}
-		k.jwksURI = discovery.JWKSURI
+		jwksURI = discovery.JWKSURI
 	}
 
 	var set struct {
@@ -103,8 +147,8 @@ func (k *IssuerKeys) refreshLocked(ctx context.Context) error {
 			Y   string `json:"y"`
 		} `json:"keys"`
 	}
-	if err := k.getJSON(ctx, k.jwksURI, &set); err != nil {
-		return err
+	if err := k.getJSON(ctx, jwksURI, &set); err != nil {
+		return nil, jwksURI, err
 	}
 
 	keys := make(map[string]any, len(set.Keys))
@@ -119,11 +163,9 @@ func (k *IssuerKeys) refreshLocked(ctx context.Context) error {
 		keys[jwk.Kid] = key
 	}
 	if len(keys) == 0 {
-		return errors.New("auth: JWKS has no usable signing key")
+		return nil, jwksURI, errors.New("auth: JWKS has no usable signing key")
 	}
-	k.keys = keys
-	k.lastRefresh = time.Now()
-	return nil
+	return keys, jwksURI, nil
 }
 
 // jwkKey builds the public key for one JWK and names the algorithm its type

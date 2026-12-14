@@ -88,6 +88,10 @@ type Config struct {
 	// WebhookV1Disabled answers 404 on /webhook/v1 and forces new shared-provider
 	// webhooks to v2; upstream's io.terrakube.webhook.v1.disabled.
 	WebhookV1Disabled bool
+	// WebhookV1Secret replaces base64(workspace id) as the /webhook/v1 secret.
+	// Empty keeps upstream's derivation, which makes the workspace id a
+	// credential; setting one secret for every v1 hook closes that.
+	WebhookV1Secret string
 	// WebhookV1MigrationOnStartup migrates remaining v1 webhooks to the shared
 	// v2 hook at startup. Only runs while WebhookV1Disabled is set; upstream's
 	// io.terrakube.webhook.v1.migration-on-startup.
@@ -197,6 +201,7 @@ func Load() (Config, error) {
 		RunTriggerDispatch:          envBool("TERRAKUBE_RUN_TRIGGER_DISPATCH_ENABLED", true),
 		WebhookPRBaseBranchFilter:   envBool("TERRAKUBE_WEBHOOK_PR_BASE_BRANCH_FILTER", false),
 		WebhookV1Disabled:           envBool("TERRAKUBE_WEBHOOK_V1_DISABLED", true),
+		WebhookV1Secret:             env("TERRAKUBE_WEBHOOK_V1_SECRET", ""),
 		WebhookV1MigrationOnStartup: envBool("TERRAKUBE_WEBHOOK_V1_MIGRATION_ON_STARTUP", true),
 		MetricsToken:                env("TERRAKUBE_METRICS_TOKEN", ""),
 		OTLPEndpoint:                envFirst([]string{"TERRAKUBE_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_ENDPOINT"}, ""),

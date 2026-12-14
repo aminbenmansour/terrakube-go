@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/aminbenmansour/terrakube-go/internal/jobflow"
+	"github.com/aminbenmansour/terrakube-go/internal/jobstatus"
 	"github.com/aminbenmansour/terrakube-go/internal/queue"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 	"github.com/aminbenmansour/terrakube-go/internal/tfstate"
@@ -77,21 +78,104 @@ func TestHandleGivesUpAfterMaxAttempts(t *testing.T) {
 	}
 }
 
-func TestHandleLeavesMessagePendingOnShutdown(t *testing.T) {
+// TestHandleHandsAnInterruptedRunBackToTheQueue covers a graceful shutdown: the
+// message must be republished for another executor at once, and only after this
+// one released its job lease.
+func TestHandleHandsAnInterruptedRunBackToTheQueue(t *testing.T) {
 	st := &reliabilityStore{job: store.Job{ID: 7, Status: "running"}}
 	q := &fakeQueue{}
-	e := newTestExecutor(st, q)
+	locker := &recordingLocker{}
+	q.onPublish = func() {
+		if locker.holds() {
+			t.Error("the run was republished while this executor still held its lease")
+		}
+	}
+	e := New(Deps{Store: st, Queue: q, Logger: testLogger(), Locker: locker})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	e.handle(ctx, jobMessage("1-1", 7, 0))
 
-	if got := len(q.acks); got != 0 {
-		t.Fatalf("acks = %d, want 0 during shutdown", got)
+	if got := len(q.publishedSnapshot()); got != 1 {
+		t.Fatalf("published = %d, want 1 during shutdown", got)
 	}
-	if got := len(q.published); got != 0 {
-		t.Fatalf("published = %d, want 0 during shutdown", got)
+	if got := len(q.ackSnapshot()); got != 1 {
+		t.Fatalf("acks = %d, want the interrupted message acknowledged", got)
 	}
+	if got := q.published[0]["job_id"]; got != "7" {
+		t.Errorf("republished job_id = %v, want 7", got)
+	}
+	if got := q.published[0]["attempt"]; got != 0 {
+		t.Errorf("republished attempt = %v, want 0 (not a failure)", got)
+	}
+}
+
+// TestWatchStatusesCancelsTheRunWithoutPolling proves a cancel arrives from the
+// status bus: the poll interval is an hour, so only the event can stop the run.
+func TestWatchStatusesCancelsTheRunWithoutPolling(t *testing.T) {
+	st := &reliabilityStore{job: store.Job{ID: 7, Status: "running"}}
+	feed := make(chan jobstatus.Event)
+	e := New(Deps{Store: st, Queue: &fakeQueue{}, Logger: testLogger(), StatusEvents: busEvents(feed)})
+	e.cancelPollInterval = time.Hour
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go e.watchStatuses(ctx)
+
+	jobCtx, stop := e.watchJob(ctx, 7)
+	defer stop()
+	feed <- jobstatus.Event{JobID: 7, Status: "cancelled"}
+	select {
+	case <-jobCtx.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("a cancelled status did not stop the run")
+	}
+}
+
+// busEvents is a job-status subscription a test feeds by hand.
+type busEvents chan jobstatus.Event
+
+func (b busEvents) SubscribeJobStatus(ctx context.Context) (<-chan jobstatus.Event, error) {
+	out := make(chan jobstatus.Event)
+	go func() {
+		defer close(out)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case event := <-b:
+				select {
+				case out <- event:
+				case <-ctx.Done():
+					return
+				}
+			}
+		}
+	}()
+	return out, nil
+}
+
+// recordingLocker is a job lease a test can inspect.
+type recordingLocker struct {
+	mu     sync.Mutex
+	locked bool
+}
+
+func (l *recordingLocker) TryLock(context.Context, int64) (func(), bool, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.locked = true
+	return func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.locked = false
+	}, true, nil
+}
+
+func (l *recordingLocker) holds() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.locked
 }
 
 func TestWatchJobCancelsWhenStatusBecomesCancelled(t *testing.T) {
@@ -246,6 +330,7 @@ type fakeQueue struct {
 	published []map[string]any
 	streams   []string
 	stale     []queue.Message
+	onPublish func()
 }
 
 func (q *fakeQueue) publishedSnapshot() []map[string]any {
@@ -290,9 +375,12 @@ func (q *fakeQueue) Ack(_ context.Context, stream, _, id string) error {
 
 func (q *fakeQueue) Publish(_ context.Context, stream string, values map[string]any) (string, error) {
 	q.mu.Lock()
-	defer q.mu.Unlock()
 	q.published = append(q.published, values)
 	q.streams = append(q.streams, stream)
+	q.mu.Unlock()
+	if q.onPublish != nil {
+		q.onPublish()
+	}
 	return "2-2", nil
 }
 

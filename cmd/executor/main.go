@@ -118,6 +118,7 @@ func run() error {
 		TofuReleasesURL:      cfg.TofuReleasesURL,
 		VersionDir:           cfg.ExecutorVersionDir,
 		AgentID:              cfg.ExecutorAgentID,
+		StatusEvents:         events,
 	})
 
 	go func() {

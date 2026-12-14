@@ -117,7 +117,7 @@ type Validator struct {
 // NewValidator builds a validator from the base64url-encoded shared secret.
 // The HMAC algorithm follows the decoded key length, matching upstream.
 func NewValidator(secret string) (*Validator, error) {
-	key, err := decodeSecret(secret)
+	key, err := DecodeSecret("internal token", secret)
 	if err != nil {
 		return nil, err
 	}
@@ -167,7 +167,7 @@ func (v *Validator) Parse(raw string) (*Claims, error) {
 // Sign mints an internal token. The executor will use the same helper once it
 // lands; tests use it to exercise the API without a running executor.
 func Sign(secret string, claims Claims) (string, error) {
-	key, err := decodeSecret(secret)
+	key, err := DecodeSecret("internal token", secret)
 	if err != nil {
 		return "", err
 	}
@@ -236,10 +236,13 @@ func ExtractToken(header string) string {
 	return ""
 }
 
-func decodeSecret(secret string) ([]byte, error) {
+// DecodeSecret decodes a base64url shared secret. The URL alphabet is accepted
+// both with and without padding, which is what the Helm chart and upstream's
+// environment variables produce.
+func DecodeSecret(kind, secret string) ([]byte, error) {
 	secret = strings.TrimSpace(secret)
 	if secret == "" {
-		return nil, errors.New("auth: internal token secret is not configured")
+		return nil, fmt.Errorf("auth: %s secret is not configured", kind)
 	}
 	key, err := base64.RawURLEncoding.DecodeString(secret)
 	if err == nil {
@@ -247,7 +250,7 @@ func decodeSecret(secret string) ([]byte, error) {
 	}
 	key, err = base64.URLEncoding.DecodeString(secret)
 	if err != nil {
-		return nil, fmt.Errorf("auth: decode internal token secret: %w", err)
+		return nil, fmt.Errorf("auth: decode %s secret: %w", kind, err)
 	}
 	return key, nil
 }
