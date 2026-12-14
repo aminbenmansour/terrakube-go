@@ -9,6 +9,15 @@ The archive is a versioned JSON document (`version: 1`). Each table is an array
 of full rows keyed by the same ids the API uses, so an upstream-shaped export
 imports without rewriting references.
 
+The command ships in the `terrakube-backup` image as well as in `bin/` after
+`make build`. Mount a directory for the archive:
+
+```bash
+docker run --rm -v "$PWD:/work" -w /work \
+  -e TERRAKUBE_DATABASE_URL -e TERRAKUBE_ENCRYPTION_KEYS \
+  ghcr.io/aminbenmansour/terrakube-backup export -out terrakube-backup.json
+```
+
 ## Export
 
 ```bash

@@ -32,6 +32,10 @@ jobs:
             dockerfile: deploy/docker/Dockerfile
           - service: migrate
             dockerfile: deploy/docker/Dockerfile
+          - service: backup
+            dockerfile: deploy/docker/Dockerfile
+          - service: rotatekeys
+            dockerfile: deploy/docker/Dockerfile
     steps:
       - uses: actions/checkout@v4
 
