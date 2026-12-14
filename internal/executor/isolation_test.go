@@ -272,6 +272,57 @@ func (p *captureLogPublisher) PublishCapped(_ context.Context, _ string, values 
 	return "1-1", nil
 }
 
+func TestLogSinkBatchesOneWriteIntoOneEntry(t *testing.T) {
+	pub := &captureLogPublisher{}
+	sink := newLogSink(context.Background(), pub, nil, 4, "step-1", nil)
+	sink.WriteString("one\ntwo\n")
+
+	if len(pub.lines) != 1 {
+		t.Fatalf("published entries = %d, want 1", len(pub.lines))
+	}
+	if got := pub.lines[0]; got != "one\ntwo\n" {
+		t.Fatalf("published output = %q", got)
+	}
+}
+
+// TestLogSinkDoesNotHoldTheLockWhilePublishing proves a slow Redis cannot
+// serialize the sink: both writers reach the publisher before it answers.
+func TestLogSinkDoesNotHoldTheLockWhilePublishing(t *testing.T) {
+	pub := &blockingLogPublisher{entered: make(chan struct{}, 2), release: make(chan struct{})}
+	sink := newLogSink(context.Background(), pub, nil, 4, "step-1", nil)
+
+	done := make(chan struct{}, 2)
+	go func() { sink.WriteString("one\n"); done <- struct{}{} }()
+	go func() { sink.WriteString("two\n"); done <- struct{}{} }()
+
+	for i := 0; i < 2; i++ {
+		select {
+		case <-pub.entered:
+		case <-time.After(2 * time.Second):
+			t.Fatal("a write was stuck behind another write's publish")
+		}
+	}
+	close(pub.release)
+	<-done
+	<-done
+
+	if got := sink.String(); len(got) != len("one\ntwo\n") {
+		t.Fatalf("stored output = %q", got)
+	}
+}
+
+// blockingLogPublisher holds every publish until the test releases it.
+type blockingLogPublisher struct {
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (p *blockingLogPublisher) PublishCapped(context.Context, string, map[string]any, int64) (string, error) {
+	p.entered <- struct{}{}
+	<-p.release
+	return "1-1", nil
+}
+
 type variableStore struct {
 	store.Querier
 	vars    []store.Variable

@@ -521,8 +521,8 @@ func newLogSink(ctx context.Context, q LogPublisher, logger *slog.Logger, jobID 
 
 func (s *logSink) Write(p []byte) (int, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.pending += string(p)
+	var batch []string
 	for {
 		index := strings.IndexByte(s.pending, '\n')
 		if index < 0 {
@@ -530,8 +530,10 @@ func (s *logSink) Write(p []byte) (int, error) {
 		}
 		line := s.pending[:index+1]
 		s.pending = s.pending[index+1:]
-		s.emit(line)
+		batch = append(batch, s.record(line))
 	}
+	s.mu.Unlock()
+	s.publish(batch)
 	return len(p), nil
 }
 
@@ -542,14 +544,18 @@ func (s *logSink) WriteString(line string) {
 // Flush publishes a trailing line that was not newline terminated.
 func (s *logSink) Flush() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	var batch []string
 	if s.pending != "" {
-		s.emit(s.pending)
+		batch = append(batch, s.record(s.pending))
 		s.pending = ""
 	}
+	s.mu.Unlock()
+	s.publish(batch)
 }
 
-func (s *logSink) emit(line string) {
+// record redacts and stores one line, returning what to publish. The caller
+// holds the mutex.
+func (s *logSink) record(line string) string {
 	line = s.redactor.redact(line)
 	if !s.trunc {
 		if s.output.Len()+len(line) > maxLogBytes {
@@ -559,14 +565,21 @@ func (s *logSink) emit(line string) {
 			s.output.WriteString(line)
 		}
 	}
-	if s.queue == nil {
+	return logLinePrefix + line
+}
+
+// publish appends the batch as one live log entry after the mutex is released:
+// the Redis round trip must not gate the command's output pipe or another
+// writer.
+func (s *logSink) publish(batch []string) {
+	if len(batch) == 0 || s.queue == nil {
 		return
 	}
 	if _, err := s.queue.PublishCapped(s.ctx, fmt.Sprintf("%d", s.jobID), map[string]any{
 		"stepId": s.stepID,
-		"output": logLinePrefix + line,
+		"output": strings.Join(batch, ""),
 	}, maxLogStreamEntries); err != nil && s.logger != nil {
-		s.logger.Warn("could not publish live log line", "job_id", s.jobID, "error", err)
+		s.logger.Warn("could not publish live log lines", "job_id", s.jobID, "error", err)
 	}
 }
 
