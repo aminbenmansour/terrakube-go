@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
-# One Dockerfile, one binary per build: pass --build-arg SERVICE=api|executor|registry|migrate.
+# One Dockerfile, one binary per build: pass
+# --build-arg SERVICE=api|executor|registry|migrate|backup|rotatekeys.
 FROM golang:1.27-alpine AS build
 
 ARG SERVICE=api

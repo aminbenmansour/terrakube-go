@@ -229,6 +229,9 @@ To rotate keys without downtime:
 2. `DRY_RUN=1 make rotate-keys` reports what is sealed under each key.
 3. `make rotate-keys` re-encrypts everything under the active key and exits
    non-zero until nothing remains under an old key. Run one rotation at a time.
+   The published `ghcr.io/aminbenmansour/terrakube-rotatekeys` image runs the
+   same command for a deployment that does not carry the repository:
+   `docker run --rm -e TERRAKUBE_DATABASE_URL -e TERRAKUBE_ENCRYPTION_KEYS -e TERRAKUBE_ENCRYPTION_ACTIVE_KEY ghcr.io/aminbenmansour/terrakube-rotatekeys -dry-run`.
 4. Remove the old key from the ring and restart the services.
 
 Back up the keyring, and never remove a key before step 3 finishes: a value
