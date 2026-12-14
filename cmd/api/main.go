@@ -469,19 +469,52 @@ func startScheduler(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool
 				continue
 			}
 			logger.Info("schedule dispatcher active")
+			leaderCtx, loseLeadership := context.WithCancel(ctx)
+			// The lock lives on this session. When it dies the lock is gone
+			// server-side and another replica elects itself, so stop dispatching
+			// instead of duplicating every tick until this process restarts.
+			// shortcut: detects a dropped session, not an explicit unlock.
+			go watchLease(leaderCtx, conn, loseLeadership, logger)
 			if runTriggers {
-				go runtrigger.NewDispatcher(st, q, logger).Run(ctx)
+				go runtrigger.NewDispatcher(st, q, logger).Run(leaderCtx)
 			} else {
 				logger.Warn("run trigger dispatch is disabled; completed runs will not start downstream runs")
 			}
-			go (&retention.Sweeper{Store: st, Storage: objects, Logger: logger}).Run(ctx)
-			go (&wake.Sweeper{Store: st, Queue: q, Logger: logger}).Run(ctx)
-			go (&drift.Dispatcher{Store: st, Storage: objects, Layout: layout, Queue: q, Logger: logger}).Run(ctx)
-			schedule.NewDispatcher(st, q, logger).Run(ctx)
+			go (&retention.Sweeper{Store: st, Storage: objects, Logger: logger}).Run(leaderCtx)
+			go (&wake.Sweeper{Store: st, Queue: q, Logger: logger}).Run(leaderCtx)
+			go (&drift.Dispatcher{Store: st, Storage: objects, Layout: layout, Queue: q, Logger: logger}).Run(leaderCtx)
+			schedule.NewDispatcher(st, q, logger).Run(leaderCtx)
+			loseLeadership()
 			conn.Release()
-			return
+			if ctx.Err() != nil {
+				return
+			}
+			logger.Info("schedule dispatcher standing by for a new lease")
+			if !waitFor(ctx, 30*time.Second) {
+				return
+			}
 		}
 	}()
+}
+
+// watchLease proves the leader's database session still answers. A dropped
+// session releases the advisory lock; see startScheduler.
+func watchLease(ctx context.Context, conn *pgxpool.Conn, lost context.CancelFunc, logger *slog.Logger) {
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			var one int
+			if err := conn.QueryRow(ctx, "SELECT 1").Scan(&one); err != nil && ctx.Err() == nil {
+				logger.Warn("schedule dispatcher lost its database session", "error", err)
+				lost()
+				return
+			}
+		}
+	}
 }
 
 func shutdownTelemetryWith(logger *slog.Logger, shutdown func(context.Context) error) {
