@@ -8,8 +8,16 @@ Terraform/OpenTofu CLI (`cloud` block and remote backend), the Terrakube
 Terraform provider and the API clients should keep working while the backend is
 replaced.
 
-> Status: `v1.2.0` closes the remaining accepted limits from the post-GA audit.
-> The executor clones the extension repository the built-in Infracost, Snyk,
+> Status: `v1.3.0` closes the thirteen findings from the v1.2.0 audit. The
+> scheduler stops dispatching when it loses its database session, the OIDC key
+> cache refreshes outside its lock, GraphQL and the management API share one
+> RSQL renderer, executor configuration downloads are bounded, an interrupted
+> run is handed back to the queue on shutdown, the database pool honours
+> `pool_max_conns`, v1 webhooks accept an operator-chosen secret, live logs no
+> longer block the command behind Redis, cancellations arrive on the status bus,
+> and the backup and rotatekeys commands ship as signed multi-arch images.
+> `v1.2.0` closed the remaining accepted limits from the post-GA audit: the
+> executor clones the extension repository the built-in Infracost, Snyk,
 > Terrascan and Terratag templates import, organization resources expose the
 > sixteen relationships the UI reads, a renamed GitLab project still resolves,
 > the pull-request path filter reads every changed-file page, an Azure delivery
@@ -252,6 +260,7 @@ sealed with a key you removed cannot be recovered.
 | v1.0.0 | General availability | done — [v1.0.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v1.0.0) |
 | v1.1.0 | Self-hosted agents, CLI version resolution, OIDC signing algorithms, the UI journey in CI | done — [v1.1.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v1.1.0) |
 | v1.2.0 | Tools repository for the built-in templates, organization relationships, GitLab rename fallback, paged changed files, Azure base ref, approval wake sweep, pinned SSRF dialers | done — [v1.2.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v1.2.0) |
+| v1.3.0 | Audit fixes: scheduler lease, OIDC key cache, one RSQL renderer, bounded downloads, shutdown hand-back, pool size, v1 webhook secret, live log publishing, status-bus cancels, backup and rotatekeys images | done — [v1.3.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v1.3.0) |
 
 The template flow is complete: `artifacts` (#318), `importCommands` (#322),
 Groovy `customScripts` (#311) and approval-step `commands`/`onReject` (#315)
