@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"net/http"
 	"strings"
@@ -13,6 +12,7 @@ import (
 	"github.com/aminbenmansour/terrakube-go/internal/jsonapi"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 	vcsprovider "github.com/aminbenmansour/terrakube-go/internal/vcs"
+	hook "github.com/aminbenmansour/terrakube-go/internal/webhook"
 )
 
 // webhookAttrs is what a webhook PATCH can change. remoteHookId is owned by
@@ -533,7 +533,7 @@ func (a *API) syncWebhook(ctx context.Context, webhook store.Webhook) (store.Web
 	spec := vcsprovider.WebhookSpec{
 		SourceURL:   strValue(ws.Source),
 		CallbackURL: strings.TrimRight(a.deps.PublicURL, "/") + "/webhook/v1/" + webhook.ID,
-		Secret:      base64.StdEncoding.EncodeToString([]byte(ws.ID)),
+		Secret:      hook.V1Secret(a.deps.WebhookV1Secret, ws.ID),
 	}
 	for _, event := range events {
 		spec.Events = append(spec.Events, event.Event)

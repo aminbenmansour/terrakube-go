@@ -200,6 +200,7 @@ func run() error {
 		CORSOrigins:       cfg.CORSOrigins,
 		VCSAllowLocal:     cfg.VCSAllowLocal,
 		WebhookV1Disabled: cfg.WebhookV1Disabled,
+		WebhookV1Secret:   cfg.WebhookV1Secret,
 		Queue:             q,
 		RunTriggerLocker:  db.NewLocker(pool),
 	}
@@ -233,6 +234,7 @@ func run() error {
 			Logger:             logger,
 			VCSAllowLocal:      cfg.VCSAllowLocal,
 			PRBaseBranchFilter: cfg.WebhookPRBaseBranchFilter,
+			V1Secret:           cfg.WebhookV1Secret,
 		}))
 	}
 	handler.Mount("/webhook/v2", webhook.NewShared(webhook.Deps{

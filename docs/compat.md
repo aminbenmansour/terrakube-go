@@ -661,8 +661,11 @@ after resolving the id by encoded path, Bitbucket Cloud
 `POST/PUT /repositories/:owner/:repo/hooks`, and Azure DevOps one
 `POST /_apis/hooks/subscriptions` per event type. The callback is
 `<TERRAKUBE_PUBLIC_URL>/webhook/v1/:webhookId`; the secret is
-`base64(workspace id)`, upstream's derivation, and is sent to the provider
-only, never returned. GitHub subscribes every trigger's event plus
+`base64(workspace id)`, upstream's derivation, or the configured
+`TERRAKUBE_WEBHOOK_V1_SECRET` when that is set, and is sent to the provider
+only, never returned. (Setting the secret re-registers hooks with it; hooks
+still holding the derived one must be saved again.) GitHub subscribes every
+trigger's event plus
 `issue_comment` when PR workflow is on; GitLab enables push, merge request and
 release events, plus note events for PR workflow; Bitbucket subscribes
 `repo:push`, the pull-request events and `pullrequest:comment_created` when the
@@ -727,7 +730,8 @@ GitHub/GitLab/Bitbucket/Azure DevOps webhook services in 2.34.3.
 per-workspace hook. While `TERRAKUBE_WEBHOOK_V1_DISABLED` is set (the default)
 the route answers `404` and the body is not read. The caller is authenticated
 by the provider signature over the raw body, using `base64(workspace id)` as
-the secret (the value `#147` registers): GitHub sends
+the secret (the value `#147` registers), or one operator-chosen
+`TERRAKUBE_WEBHOOK_V1_SECRET` for every v1 hook when it is set; GitHub sends
 `X-Hub-Signature-256: sha256=<hex HMAC-SHA256>`; GitLab sends
 `X-Gitlab-Token: <secret>`; Bitbucket sends
 `X-Hub-Signature: sha256=<hex HMAC-SHA256>`. Azure DevOps sends

@@ -58,6 +58,9 @@ type Deps struct {
 	// WebhookV1Disabled refuses new v1 webhooks and answers /webhook/v1 with
 	// 404. See config.Config.WebhookV1Disabled.
 	WebhookV1Disabled bool
+	// WebhookV1Secret replaces base64(workspace id) as the v1 webhook secret.
+	// See config.Config.WebhookV1Secret.
+	WebhookV1Secret string
 	// Deliverer posts notification test sends. Nil uses the SSRF-blocking
 	// deliverer the HTTP senders default to.
 	Deliverer *notification.Deliverer

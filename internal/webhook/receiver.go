@@ -2,9 +2,11 @@
 // registered hook and starts a run for the matching trigger.
 //
 // The endpoint is public: the caller is authenticated by the provider's
-// signature, using base64(workspace id) as the secret upstream registers with
-// GitHub and GitLab. An unknown webhook, a mismatched repository or an event no
-// trigger matches is acknowledged without starting a run.
+// signature. The v1 secret is base64(workspace id) by default, upstream's
+// derivation, and is replaced by one configured secret when that is set; v2
+// uses a random per-repository secret. An unknown webhook, a mismatched
+// repository or an event no trigger matches is acknowledged without starting a
+// run.
 package webhook
 
 import (
@@ -44,10 +46,23 @@ type Deps struct {
 	// VCSAllowLocal permits a VCS API URL on loopback, as the API's own
 	// discovery setting does.
 	VCSAllowLocal bool
+	// V1Secret replaces base64(workspace id) as the /webhook/v1 secret. Empty
+	// keeps upstream's derivation.
+	V1Secret string
 	// PRBaseBranchFilter routes a pull request only to workspaces whose
 	// configured branch it targets. Off by default, as upstream's
 	// io.terrakube.webhook.pr-base-branch-filter is.
 	PRBaseBranchFilter bool
+}
+
+// V1Secret is the secret a /webhook/v1 delivery is signed with, and the one
+// the provider hook is registered with. Upstream derives base64(workspace id);
+// a configured secret replaces it, so a public workspace id is not a credential.
+func V1Secret(configured, workspaceID string) string {
+	if configured != "" {
+		return configured
+	}
+	return base64.StdEncoding.EncodeToString([]byte(workspaceID))
 }
 
 // Receiver turns a verified delivery into a run.
@@ -114,7 +129,7 @@ func (r *Receiver) accept(ctx context.Context, webhookID string, headers http.He
 	}
 	connection := connectionFor(vcsRow, r.deps.VCSAllowLocal)
 
-	secret := base64.StdEncoding.EncodeToString([]byte(workspace.ID))
+	secret := V1Secret(r.deps.V1Secret, workspace.ID)
 	var (
 		delivery Delivery
 		handled  bool

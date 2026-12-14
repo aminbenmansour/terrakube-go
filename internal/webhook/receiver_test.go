@@ -265,6 +265,36 @@ func TestGitHubBadOrMissingSignatureIsRejected(t *testing.T) {
 	}
 }
 
+// TestGitHubUsesTheConfiguredV1Secret proves the workspace id stops being the
+// v1 credential once a secret is configured.
+func TestGitHubUsesTheConfiguredV1Secret(t *testing.T) {
+	sign := func(secret, body string) string {
+		mac := hmac.New(sha256.New, []byte(secret))
+		mac.Write([]byte(body))
+		return "sha256=" + hex.EncodeToString(mac.Sum(nil))
+	}
+	stub := newStubStore("GITHUB")
+	queue := &stubQueue{}
+	handler := New(Deps{Store: stub, Queue: queue, V1Secret: "operator-secret"})
+
+	workspaceID := base64.StdEncoding.EncodeToString([]byte(testWSID))
+	if status := post(t, handler, testPushBody, map[string]string{
+		"X-GitHub-Event":      "push",
+		"X-Hub-Signature-256": sign(workspaceID, testPushBody),
+	}); status != http.StatusUnauthorized {
+		t.Fatalf("workspace-id signature status = %d, want 401", status)
+	}
+	if status := post(t, handler, testPushBody, map[string]string{
+		"X-GitHub-Event":      "push",
+		"X-Hub-Signature-256": sign("operator-secret", testPushBody),
+	}); status != http.StatusOK {
+		t.Fatalf("configured-secret status = %d, want 200", status)
+	}
+	if len(queue.queued) != 1 {
+		t.Fatalf("queued = %v, want one run", queue.queued)
+	}
+}
+
 func TestGitLabPushRequiresTheToken(t *testing.T) {
 	body := `{"object_kind":"push","ref":"refs/heads/main","checkout_sha":"def456",` +
 		`"user_username":"alice","commits":[{"id":"def456","added":["modules/vpc/main.tf"]}],` +
