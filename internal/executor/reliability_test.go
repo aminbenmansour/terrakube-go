@@ -77,21 +77,59 @@ func TestHandleGivesUpAfterMaxAttempts(t *testing.T) {
 	}
 }
 
-func TestHandleLeavesMessagePendingOnShutdown(t *testing.T) {
+// TestHandleHandsAnInterruptedRunBackToTheQueue covers a graceful shutdown: the
+// message must be republished for another executor at once, and only after this
+// one released its job lease.
+func TestHandleHandsAnInterruptedRunBackToTheQueue(t *testing.T) {
 	st := &reliabilityStore{job: store.Job{ID: 7, Status: "running"}}
 	q := &fakeQueue{}
-	e := newTestExecutor(st, q)
+	locker := &recordingLocker{}
+	q.onPublish = func() {
+		if locker.holds() {
+			t.Error("the run was republished while this executor still held its lease")
+		}
+	}
+	e := New(Deps{Store: st, Queue: q, Logger: testLogger(), Locker: locker})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	e.handle(ctx, jobMessage("1-1", 7, 0))
 
-	if got := len(q.acks); got != 0 {
-		t.Fatalf("acks = %d, want 0 during shutdown", got)
+	if got := len(q.publishedSnapshot()); got != 1 {
+		t.Fatalf("published = %d, want 1 during shutdown", got)
 	}
-	if got := len(q.published); got != 0 {
-		t.Fatalf("published = %d, want 0 during shutdown", got)
+	if got := len(q.ackSnapshot()); got != 1 {
+		t.Fatalf("acks = %d, want the interrupted message acknowledged", got)
 	}
+	if got := q.published[0]["job_id"]; got != "7" {
+		t.Errorf("republished job_id = %v, want 7", got)
+	}
+	if got := q.published[0]["attempt"]; got != 0 {
+		t.Errorf("republished attempt = %v, want 0 (not a failure)", got)
+	}
+}
+
+// recordingLocker is a job lease a test can inspect.
+type recordingLocker struct {
+	mu     sync.Mutex
+	locked bool
+}
+
+func (l *recordingLocker) TryLock(context.Context, int64) (func(), bool, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.locked = true
+	return func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.locked = false
+	}, true, nil
+}
+
+func (l *recordingLocker) holds() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.locked
 }
 
 func TestWatchJobCancelsWhenStatusBecomesCancelled(t *testing.T) {
@@ -246,6 +284,7 @@ type fakeQueue struct {
 	published []map[string]any
 	streams   []string
 	stale     []queue.Message
+	onPublish func()
 }
 
 func (q *fakeQueue) publishedSnapshot() []map[string]any {
@@ -290,9 +329,12 @@ func (q *fakeQueue) Ack(_ context.Context, stream, _, id string) error {
 
 func (q *fakeQueue) Publish(_ context.Context, stream string, values map[string]any) (string, error) {
 	q.mu.Lock()
-	defer q.mu.Unlock()
 	q.published = append(q.published, values)
 	q.streams = append(q.streams, stream)
+	q.mu.Unlock()
+	if q.onPublish != nil {
+		q.onPublish()
+	}
 	return "2-2", nil
 }
 

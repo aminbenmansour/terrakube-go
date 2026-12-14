@@ -249,10 +249,17 @@ func (e *Executor) handle(ctx context.Context, message queue.Message) {
 		e.ack(ctx, message.ID)
 		return
 	}
+	released := false
+	releaseLease := func() {
+		if release != nil && !released {
+			released = true
+			release()
+		}
+	}
+	defer releaseLease()
 	if lockErr != nil {
 		err = transient(lockErr)
 	} else {
-		defer release()
 		err = e.processJob(ctx, jobID)
 		if ctx.Err() == nil && !errors.Is(err, errWorkspaceLocked) {
 			e.dropLiveLogs(ctx, jobID)
@@ -260,8 +267,11 @@ func (e *Executor) handle(ctx context.Context, message queue.Message) {
 	}
 
 	if ctx.Err() != nil {
-		// Shutting down: leave the message pending so another executor can
-		// reclaim it. The interrupted step stays "running" and is resumed.
+		// Shutting down: hand the run back to the queue now. The lease goes
+		// first, otherwise the next executor sees the message as a duplicate
+		// and drops it. The interrupted step stays "running" and is resumed.
+		releaseLease()
+		e.requeueInterrupted(ctx, message, jobID, attempt)
 		return
 	}
 
@@ -346,6 +356,26 @@ func (e *Executor) dropLiveLogs(ctx context.Context, jobID int64) {
 	if err := e.deps.Queue.DeleteStream(ctx, strconv.FormatInt(jobID, 10)); err != nil {
 		e.deps.Logger.Warn("could not delete live log stream", "job_id", jobID, "error", err)
 	}
+}
+
+// requeueInterrupted hands a run this executor can no longer work on back to
+// the queue at once. The caller releases the job lease first: a message
+// published while the lease is still held reaches the next executor as a
+// duplicate, which it acknowledges and drops.
+func (e *Executor) requeueInterrupted(ctx context.Context, message queue.Message, jobID int64, attempt int) {
+	publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	values := map[string]any{
+		"job_id":  strconv.FormatInt(jobID, 10),
+		"attempt": attempt,
+	}
+	telemetry.Inject(publishCtx, values)
+	if _, err := e.deps.Queue.Publish(publishCtx, e.jobStream(), values); err != nil {
+		e.deps.Logger.Error("could not hand an interrupted run to another executor; it waits for the stale claim window",
+			"job_id", jobID, "error", err)
+		return
+	}
+	e.ack(publishCtx, message.ID)
 }
 
 // retry republishes a transiently failed job with an incremented attempt. The
