@@ -13,6 +13,30 @@ import (
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
 
+// TestParseActionFilter pins the drawer's two terms and the ignore rule for a
+// term we do not model.
+func TestParseActionFilter(t *testing.T) {
+	active := store.Action{Type: "custom", Active: true}
+	inactive := store.Action{Type: "custom", Active: false}
+	other := store.Action{Type: "builtin", Active: true}
+
+	if !parseActionFilter("active==true;type=in=('custom')").match(active) {
+		t.Error("active custom action did not match active==true;type=in=('custom')")
+	}
+	if parseActionFilter("active==true;type=in=('custom')").match(inactive) {
+		t.Error("inactive action matched active==true")
+	}
+	if parseActionFilter("type=in=('custom', 'other')").match(other) {
+		t.Error("builtin action matched type=in=('custom','other')")
+	}
+	if !parseActionFilter("unknown==x").match(other) {
+		t.Error("a filter naming an unmodelled attribute must be ignored")
+	}
+	if !parseActionFilter("active==true;").match(other) {
+		t.Error("a malformed expression must filter nothing")
+	}
+}
+
 // actionStub keeps writes so the tests can prove PATCH preserved the attributes
 // it did not receive, and that the slug id is not mistaken for a UUID.
 type actionStub struct {
