@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/aminbenmansour/terrakube-go/internal/jobflow"
+	"github.com/aminbenmansour/terrakube-go/internal/jobstatus"
 	"github.com/aminbenmansour/terrakube-go/internal/queue"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 	"github.com/aminbenmansour/terrakube-go/internal/tfstate"
@@ -107,6 +108,51 @@ func TestHandleHandsAnInterruptedRunBackToTheQueue(t *testing.T) {
 	if got := q.published[0]["attempt"]; got != 0 {
 		t.Errorf("republished attempt = %v, want 0 (not a failure)", got)
 	}
+}
+
+// TestWatchStatusesCancelsTheRunWithoutPolling proves a cancel arrives from the
+// status bus: the poll interval is an hour, so only the event can stop the run.
+func TestWatchStatusesCancelsTheRunWithoutPolling(t *testing.T) {
+	st := &reliabilityStore{job: store.Job{ID: 7, Status: "running"}}
+	feed := make(chan jobstatus.Event)
+	e := New(Deps{Store: st, Queue: &fakeQueue{}, Logger: testLogger(), StatusEvents: busEvents(feed)})
+	e.cancelPollInterval = time.Hour
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go e.watchStatuses(ctx)
+
+	jobCtx, stop := e.watchJob(ctx, 7)
+	defer stop()
+	feed <- jobstatus.Event{JobID: 7, Status: "cancelled"}
+	select {
+	case <-jobCtx.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("a cancelled status did not stop the run")
+	}
+}
+
+// busEvents is a job-status subscription a test feeds by hand.
+type busEvents chan jobstatus.Event
+
+func (b busEvents) SubscribeJobStatus(ctx context.Context) (<-chan jobstatus.Event, error) {
+	out := make(chan jobstatus.Event)
+	go func() {
+		defer close(out)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case event := <-b:
+				select {
+				case out <- event:
+				case <-ctx.Done():
+					return
+				}
+			}
+		}
+	}()
+	return out, nil
 }
 
 // recordingLocker is a job lease a test can inspect.

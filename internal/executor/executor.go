@@ -12,6 +12,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -21,6 +22,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/aminbenmansour/terrakube-go/internal/jobflow"
+	"github.com/aminbenmansour/terrakube-go/internal/jobstatus"
 	"github.com/aminbenmansour/terrakube-go/internal/queue"
 	"github.com/aminbenmansour/terrakube-go/internal/schedule"
 	"github.com/aminbenmansour/terrakube-go/internal/storage"
@@ -94,6 +96,15 @@ type Deps struct {
 	// JobTimeout bounds a single job, including configuration acquisition and
 	// every Terraform command. Zero disables the timeout.
 	JobTimeout time.Duration
+	// StatusEvents streams job status changes so a cancel stops the run within
+	// a second. Without it the executor polls the database while a job runs.
+	StatusEvents StatusEvents
+}
+
+// StatusEvents is the job-status bus the API publishes to; jobstatus.Bus
+// implements it.
+type StatusEvents interface {
+	SubscribeJobStatus(ctx context.Context) (<-chan jobstatus.Event, error)
 }
 
 // Executor processes jobs from the Redis stream.
@@ -105,7 +116,7 @@ type Executor struct {
 	// It is a field so tests can run without sleeping.
 	retryDelay func(attempt int) time.Duration
 	// cancelPollInterval is how often a running job's status is checked for
-	// cancellation.
+	// cancellation. It is the safety net behind the status bus.
 	cancelPollInterval time.Duration
 	// claimInterval is how often the executor looks for messages left behind
 	// by a dead executor.
@@ -116,6 +127,10 @@ type Executor struct {
 	// cache holds the CLI release indexes and the version each PATH binary
 	// reported.
 	cache *versionCache
+	// watchers maps a running job to its cancel function so the status bus can
+	// stop the job without a database round trip.
+	watchMu  sync.Mutex
+	watchers map[int64]context.CancelFunc
 }
 
 // New builds an executor.
@@ -124,14 +139,20 @@ func New(deps Deps) *Executor {
 		deps.Logger = slog.Default()
 	}
 	host, _ := os.Hostname()
+	poll := 2 * time.Second
+	if deps.StatusEvents != nil {
+		// The bus cancels a run; polling only covers a dropped subscription.
+		poll = 30 * time.Second
+	}
 	return &Executor{
 		deps:               deps,
 		consumer:           fmt.Sprintf("%s-%d-%s", host, os.Getpid(), uuid.NewString()[:8]),
 		retryDelay:         defaultRetryDelay,
-		cancelPollInterval: 2 * time.Second,
+		cancelPollInterval: poll,
 		claimInterval:      time.Minute,
 		lockedDelay:        30 * time.Second,
 		cache:              newVersionCache(),
+		watchers:           map[int64]context.CancelFunc{},
 	}
 }
 
@@ -157,6 +178,10 @@ func (e *Executor) Run(ctx context.Context) error {
 		return err
 	}
 	e.deps.Logger.Info("executor consuming jobs", "stream", stream, "group", Group, "consumer", e.consumer)
+
+	if e.deps.StatusEvents != nil {
+		go e.watchStatuses(ctx)
+	}
 
 	// Pick up jobs that were delivered before a previous executor stopped.
 	e.reclaimStale(ctx)
@@ -884,6 +909,48 @@ func isCancelledStatus(status string) bool {
 	}
 }
 
+// watchStatuses subscribes to job status changes once for the whole executor
+// and cancels the local run when the API reports it cancelled. Without it every
+// running job polls the database on its own ticker.
+func (e *Executor) watchStatuses(ctx context.Context) {
+	for ctx.Err() == nil {
+		stream, err := e.deps.StatusEvents.SubscribeJobStatus(ctx)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			e.deps.Logger.Warn("could not subscribe to job status; cancels fall back to polling", "error", err)
+			if !waitOrDone(ctx, 5*time.Second) {
+				return
+			}
+			continue
+		}
+		for event := range stream {
+			if !isCancelledStatus(event.Status) {
+				continue
+			}
+			e.watchMu.Lock()
+			cancel, ok := e.watchers[event.JobID]
+			e.watchMu.Unlock()
+			if ok {
+				cancel()
+			}
+		}
+		if !waitOrDone(ctx, 5*time.Second) {
+			return
+		}
+	}
+}
+
+func waitOrDone(ctx context.Context, d time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(d):
+		return true
+	}
+}
+
 // watchJob returns a context that is cancelled when the job is cancelled in the
 // API. Terraform commands run under it, so a discard stops the child process
 // instead of letting it finish and overwrite the cancelled status.
@@ -893,7 +960,15 @@ func (e *Executor) watchJob(ctx context.Context, jobID int64) (context.Context, 
 	if interval <= 0 {
 		interval = 2 * time.Second
 	}
+	e.watchMu.Lock()
+	e.watchers[jobID] = cancel
+	e.watchMu.Unlock()
 	go func() {
+		defer func() {
+			e.watchMu.Lock()
+			delete(e.watchers, jobID)
+			e.watchMu.Unlock()
+		}()
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for {
