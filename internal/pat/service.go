@@ -5,7 +5,6 @@ package pat
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"strings"
@@ -57,7 +56,7 @@ type Service struct {
 // New builds the service. The secret is base64url and must decode to at least
 // 32 bytes, like upstream's PatSecret.
 func New(store Store, secret, owner string) (*Service, error) {
-	key, err := decodeSecret(secret)
+	key, err := auth.DecodeSecret("personal access token", secret)
 	if err != nil {
 		return nil, err
 	}
@@ -292,20 +291,4 @@ func stringSlice(value any) []string {
 	default:
 		return nil
 	}
-}
-
-func decodeSecret(secret string) ([]byte, error) {
-	secret = strings.TrimSpace(secret)
-	if secret == "" {
-		return nil, errors.New("pat: secret is not configured")
-	}
-	key, err := base64.RawURLEncoding.DecodeString(secret)
-	if err == nil {
-		return key, nil
-	}
-	key, err = base64.URLEncoding.DecodeString(secret)
-	if err != nil {
-		return nil, fmt.Errorf("pat: decode secret: %w", err)
-	}
-	return key, nil
 }
