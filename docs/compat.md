@@ -1349,7 +1349,10 @@ and the audit fields; relationships are `organization`, `vcs`,
 `included`. `GET /organization/:id/policySet` lists one organization's sets;
 the root list is restricted to the caller's organizations. Deleting a set
 cascades its attachments, parameters and exemptions, as upstream's JPA
-orphanRemoval does. Writes need `managePolicies`; a `vcs` or notification
+orphanRemoval does. Deleting a workspace, project or tag also deletes the scope
+rows that point at it: our foreign keys cascade, where upstream's JPA deletes
+them in the service layer, so deleting an organization that owns a scoped set
+works here. Writes need `managePolicies`; a `vcs` or notification
 configuration from another organization is `403`. Missing required attributes
 answer `409`, an invalid enforcement level `400 Invalid value: x`, an unknown id
 `404`, and a malformed one `400 Invalid value: x`. The VCS usage count the UI
