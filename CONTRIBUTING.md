@@ -26,17 +26,24 @@ make smoke        # requires a running API and jq
 
 ## Browser end-to-end test
 
-`scripts/ui-e2e.sh` (or `make ui-e2e`) drives the real upstream React build
-through Dex login: organization, project, CLI-driven workspace, variable, a run
-with live and archived logs, and a duplicate-name failure. It starts Dex, a
-fixture release index, the API serving the UI, and the executor with a fake
-Terraform, so Postgres/Redis/MinIO must be free to start and ports 8080, 8081,
-5556 and 8099 must be unused. Point it at a build of
-[terrakube/ui](https://github.com/terrakube-io/terrakube):
+`scripts/ui-e2e.sh` (or `make ui-e2e`) drives a built UI through Dex login:
+organization, project, CLI-driven workspace, variable, a run with live and
+archived logs, and a duplicate-name failure. It starts Dex, a fixture release
+index, the API serving the UI, and the executor with a fake Terraform, so
+Postgres/Redis/MinIO must be free to start and ports 8080, 8081, 5556 and 8099
+must be unused. The journey accepts both the upstream UI and the console. Point
+it at a build of [terrakube/ui](https://github.com/terrakube-io/terrakube):
 
 ```bash
 (cd ../terrakube/ui && yarn install && yarn build)
 TERRAKUBE_E2E_UI_DIR=$PWD/../terrakube/ui/build make ui-e2e
+```
+
+or at the console build:
+
+```bash
+(cd ../terrakube-ui && bun install && bun run build)
+TERRAKUBE_E2E_UI_DIR=$PWD/../terrakube-ui/dist make ui-e2e
 ```
 
 CI runs the same journey on every push, building upstream `2.34.3` from source
