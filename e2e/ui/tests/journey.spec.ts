@@ -18,9 +18,11 @@ async function signIn(page: Page) {
   await page.getByLabel(/email/i).fill(EMAIL);
   await page.getByLabel(/password/i).fill(PASSWORD);
   await page.getByRole("button", { name: /login/i }).click();
-  // An empty organization list shows "Create a new organization"; a populated
-  // one shows "Create organization" in the toolbar.
-  await expect(page.getByRole("button", { name: /create (a new )?organization/i })).toBeVisible();
+  // The empty organization list shows its own create action; a populated one
+  // shows it in the toolbar. Upstream and the console word them differently.
+  await expect(
+    page.getByRole("button", { name: /(new|create)( a new)? organization/i }).first(),
+  ).toBeVisible();
 }
 
 function tarGz(): Buffer {
@@ -45,7 +47,9 @@ function tarGz(): Buffer {
 }
 
 // The journey is one organization's story, so the steps share state and run in
-// order within this test.
+// order within this test. It runs against both the upstream build and the
+// console while the cutover is in progress, so a selector may accept the two
+// labels or field ids.
 let orgId: string;
 let workspaceId: string;
 
@@ -55,29 +59,44 @@ test("browser journey: organization, project, workspace, variable, live run", as
   });
 
   await test.step("create an organization and give its owner a team", async () => {
-    await page.getByRole("button", { name: /create (a new )?organization/i }).click();
-    await page.locator("#create-org_name").fill(orgName);
+    await page
+      .getByRole("button", { name: /(new|create)( a new)? organization/i })
+      .first()
+      .click();
+    await page.locator("#create-org_name, #organization-name").fill(orgName);
     await page.getByRole("button", { name: "Create organization" }).last().click();
-    await expect(page).toHaveURL(/\/organizations\/[^/]+\/settings\/teams/);
+    await expect(page).toHaveURL(/\/organizations\/[0-9a-f-]{36}(?:\/settings\/teams)?$/);
     orgId = page.url().match(/organizations\/([^/]+)/)![1];
 
-    await page.getByText("Create team", { exact: true }).first().click();
-    await page.locator("#team_name").fill(ADMIN_GROUP);
-    await page.getByRole("radio").first().check();
+    await page.goto(`/organizations/${orgId}/settings/teams`);
+    await page.getByText(/^(New|Create) team$/).first().click();
+    await page.locator("#team_name, #team-name").fill(ADMIN_GROUP);
+    if (await page.getByRole("radio").count()) {
+      await page.getByRole("radio").first().check();
+    } else {
+      await page
+        .locator(".ant-form-item")
+        .filter({ has: page.locator("label", { hasText: /^Role$/ }) })
+        .locator(".ant-select")
+        .click();
+      await page.getByTitle("Admin").last().click();
+    }
     await page.getByRole("button", { name: "Create team" }).last().click();
-    await expect(page.getByText("Team created successfully")).toBeVisible();
+    await expect(page.getByText(/Team created/)).toBeVisible();
   });
 
   await test.step("an organization with no projects shows its empty state", async () => {
     await page.goto(`/organizations/${orgId}/projects`);
-    await expect(page.getByText("You have not created any projects yet.")).toBeVisible();
+    await expect(
+      page.getByText(/You have not created any projects yet|No projects yet/),
+    ).toBeVisible();
   });
 
   await test.step("create a project through the form", async () => {
     await page.getByRole("button", { name: "New project" }).first().click();
-    await page.locator("#name").fill(projectName);
-    await page.getByRole("button", { name: "Create", exact: true }).click();
-    await expect(page.getByText("Project created")).toBeVisible();
+    await page.locator("#project-name, #name").fill(projectName);
+    await page.getByRole("button", { name: /^Create( project)?$/ }).last().click();
+    await expect(page.getByText(/Project created/)).toBeVisible();
     await expect(page.getByText(projectName).first()).toBeVisible();
   });
 
@@ -88,21 +107,25 @@ test("browser journey: organization, project, workspace, variable, live run", as
     await page.locator("#create-workspace_name").fill(workspaceName);
     await page.locator("#create-workspace_project").click();
     await page.getByTitle(projectName).click();
-    await page.getByRole("button", { name: "Create Workspace" }).click();
+    const version = page.locator("#create-workspace-version");
+    if (await version.count()) await version.fill("1.9.0");
+    await page.getByRole("button", { name: /^Create workspace$/i }).last().click();
     await expect(page).toHaveURL(/\/workspaces\/[0-9a-f-]+$/);
     workspaceId = page.url().match(/workspaces\/([^/]+)$/)![1];
     await expect(page.getByText(workspaceName).first()).toBeVisible();
-    await expect(page.getByText("Terraform 1.9.0")).toBeVisible();
+    await expect(page.getByText(/1\.9\.0/).first()).toBeVisible();
   });
 
   await test.step("variables start empty and a new one is saved", async () => {
     await page.goto(`/organizations/${orgId}/workspaces/${workspaceId}/variables`);
-    await expect(page.getByText("No environment variables defined yet.")).toBeVisible();
-    await page.getByRole("button", { name: "Add variable" }).click();
-    await page.locator("#create-org_key").fill("E2E_KEY");
-    await page.locator("#create-org_value").fill("e2e-value");
-    await page.getByRole("button", { name: "Save variable" }).click();
-    await expect(page.getByText("Variable created successfully")).toBeVisible();
+    await expect(
+      page.getByText(/No variables yet|No environment variables defined yet/),
+    ).toBeVisible();
+    await page.getByRole("button", { name: /(new|add) variable/i }).first().click();
+    await page.locator("#variable-key, #create-org_key").fill("E2E_KEY");
+    await page.locator("#variable-value, #create-org_value").fill("e2e-value");
+    await page.getByRole("button", { name: /^(Create|Save) variable$/ }).last().click();
+    await expect(page.getByText(/Variable created/)).toBeVisible();
     await expect(page.getByRole("cell", { name: "E2E_KEY" })).toBeVisible();
   });
 
@@ -141,13 +164,16 @@ test("browser journey: organization, project, workspace, variable, live run", as
 
   await test.step("the run streams its live log, then serves the archived one", async () => {
     await page.goto(`/organizations/${orgId}/workspaces/${workspaceId}/runs/${runNumber}`);
-    const line = (text: string) => page.locator(".log-viewport-line", { hasText: text });
+    const planTab = page.getByRole("tab", { name: /Terraform Plan/ });
+    if (await planTab.count()) await planTab.click();
+    const logLine = (text: string) =>
+      page.locator(".log-viewport-line, [role='log']").filter({ hasText: text });
 
-    await expect(line("e2e-plan-starting plan")).toBeVisible({ timeout: 90_000 });
+    await expect(logLine("e2e-plan-starting plan")).toBeVisible({ timeout: 90_000 });
     // Still running: the live view must not already show the final line.
-    await expect(line("e2e-plan-finished plan")).toHaveCount(0);
+    await expect(logLine("e2e-plan-finished plan")).toHaveCount(0);
     // Afterwards the UI reads the archived log with the signed-in user's token.
-    await expect(line("e2e-plan-finished plan")).toBeVisible({ timeout: 120_000 });
+    await expect(logLine("e2e-plan-finished plan")).toBeVisible({ timeout: 120_000 });
   });
 
   await test.step("a duplicate workspace name shows the failure", async () => {
@@ -157,7 +183,9 @@ test("browser journey: organization, project, workspace, variable, live run", as
     await page.locator("#create-workspace_name").fill(workspaceName);
     await page.locator("#create-workspace_project").click();
     await page.getByTitle(projectName).click();
-    await page.getByRole("button", { name: "Create Workspace" }).click();
+    const version = page.locator("#create-workspace-version");
+    if (await version.count()) await version.fill("1.9.0");
+    await page.getByRole("button", { name: /^Create workspace$/i }).last().click();
     await expect(page.getByText(/already exists|Conflict/i).first()).toBeVisible();
   });
 });
