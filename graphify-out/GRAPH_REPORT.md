@@ -1,7 +1,7 @@
 # Graph Report - terrakube-go  (2026-12-16)
 
 ## Corpus Check
-- 814 files · ~465,457 words
+- 814 files · ~465,618 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 23 file(s) not represented in the graph (top: .graphql 10, (none) 6, .example 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `43c20b1d`
+- Built from commit: `720aa8d8`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -1153,7 +1153,7 @@ Cohesion: 0.07
 Nodes (30): ClaimsFromContext(), applyStepStatus(), internalMayRead(), TestInternalMayRead(), applyContextPatch(), parseContextPatch(), protectContextRevisions(), readContextValue() (+22 more)
 
 ## Knowledge Gaps
-- **19 isolated node(s):** `LC_ALL`, `TERRAKUBE_ENDPOINT`, `TERRAKUBE_TOKEN`, `TF_IN_AUTOMATION`, `GQL` (+14 more)
+- **19 isolated node(s):** `LC_ALL`, `ORG_NAME`, `ORG_ID`, `GQL`, `LC_ALL` (+14 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 827 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **168 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -1162,15 +1162,15 @@ _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `API` connect `net/http.Request` to `WriteError`, `fakeStore`, `.syncWebhook`, `log/slog.Logger`, `.createJob`, `writePermissionDenied`, `store.ModuleVersion`, `NewPublicRegistry`, `Vc`, `api/main.go`?**
   _High betweenness centrality (0.029) - this node is a cross-community bridge._
-- **What connects `LC_ALL`, `TERRAKUBE_ENDPOINT`, `TERRAKUBE_TOKEN` to the rest of the system?**
+- **What connects `LC_ALL`, `ORG_NAME`, `ORG_ID` to the rest of the system?**
   _19 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `net/http.ResponseWriter` be split into smaller, more focused modules?**
   _Cohesion score 0.059102402022756004 - nodes in this community are weakly interconnected._
-- **Why does `New()` connect `net/http.Request` to `WriteError`, `NewCipher`, `fakeStore`, `New`, `store.Template`, `runTriggerAPI`, `.syncWebhook`, `log/slog.Logger`, `.createJob`, `testing.T`, `writePermissionDenied`, `notificationSendAPI`, `api/main.go`?**
-  _High betweenness centrality (0.015) - this node is a cross-community bridge._
+- **Why does `TestUpgradeFromV050()` connect `.listVCSRepositories` to `run`, `testing.T`, `NewCipher`, `api/main.go`?**
+  _High betweenness centrality (0.023) - this node is a cross-community bridge._
 - **Should `WriteError` be split into smaller, more focused modules?**
   _Cohesion score 0.046532438478747204 - nodes in this community are weakly interconnected._
-- **Why does `TestUpgradeFromV050()` connect `.listVCSRepositories` to `run`, `testing.T`, `NewCipher`, `api/main.go`?**
-  _High betweenness centrality (0.015) - this node is a cross-community bridge._
+- **Why does `Kubernetes` connect `.listVCSRepositories` to `Kubernetes`?**
+  _High betweenness centrality (0.022) - this node is a cross-community bridge._
 - **Should `.Query` be split into smaller, more focused modules?**
   _Cohesion score 0.04266510812390415 - nodes in this community are weakly interconnected._
