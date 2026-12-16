@@ -157,17 +157,21 @@ func run() error {
 	}
 	var pats *pat.Service
 	var teamTokens *teamtoken.Service
+	var patService api.PATService
+	var teamTokenService api.TeamTokenService
 	if cfg.PATSecret != "" {
 		pats, err = pat.New(querier, cfg.PATSecret, cfg.AdminGroup)
 		if err != nil {
 			return fmt.Errorf("configure personal access tokens: %w", err)
 		}
+		patService = pats
 		verifiers = append(verifiers, pats)
 		// Team tokens share the PAT secret, as upstream does.
 		teamTokens, err = teamtoken.New(querier, cfg.PATSecret, cfg.AdminGroup)
 		if err != nil {
 			return fmt.Errorf("configure team tokens: %w", err)
 		}
+		teamTokenService = teamTokens
 		verifiers = append(verifiers, teamTokens)
 		logger.Info("personal and team access tokens enabled")
 	}
@@ -195,7 +199,7 @@ func run() error {
 		PublicURL:         cfg.PublicURL,
 		AuthToken:         cfg.AuthToken,
 		Verifiers:         verifiers,
-		PATs:              pats,
+		PATs:              patService,
 		AdminGroup:        cfg.AdminGroup,
 		CORSOrigins:       cfg.CORSOrigins,
 		VCSAllowLocal:     cfg.VCSAllowLocal,
@@ -209,7 +213,7 @@ func run() error {
 		Logger:    logger,
 		AuthToken: cfg.AuthToken,
 		Verifiers: verifiers,
-		PATs:      pats,
+		PATs:      patService,
 	}))
 	handler.Mount("/access-token/v1", api.NewAccessToken(api.Deps{
 		Logger:       logger,
@@ -218,7 +222,7 @@ func run() error {
 		CORSOrigins:  cfg.CORSOrigins,
 		AdminGroup:   cfg.AdminGroup,
 		AccessTokens: querier,
-		TeamTokens:   teamTokens,
+		TeamTokens:   teamTokenService,
 	}))
 	handler.Mount("/notification/v1", api.NewNotification(api.Deps{
 		Store:       querier,
