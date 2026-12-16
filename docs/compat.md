@@ -269,8 +269,8 @@ length (HS256, HS384, HS512). Missing or invalid credentials return `401`;
 wrong organization/workspace scope or a non-executor token returns `403`.
 Writes additionally require an active step. The configured
 `TERRAKUBE_AUTH_TOKEN` (the development user token) is accepted for state reads
-because the CLI downloads hosted state with its own credentials; it is never
-accepted for backend writes.
+and rollback because the CLI downloads hosted state and the console rolls it
+back with its own credentials; it is never accepted for backend writes.
 
 A runner token may read another workspace's state in the same organization when
 that workspace shares it: `globalRemoteState` opens it to the whole

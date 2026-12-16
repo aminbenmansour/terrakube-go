@@ -293,13 +293,15 @@ func (h *Handler) uploadJSONHostedState(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *Handler) rollback(w http.ResponseWriter, r *http.Request) {
-	claims, ok := h.requestClaims(w, r)
-	if !ok {
-		return
-	}
 	organizationID, workspaceID := pathIDs(r)
-	if !h.authorizeManageState(w, claims, organizationID, workspaceID) {
-		return
+	if !isExternalUser(r.Context()) {
+		claims, ok := h.requestClaims(w, r)
+		if !ok {
+			return
+		}
+		if !h.authorizeManageState(w, claims, organizationID, workspaceID) {
+			return
+		}
 	}
 
 	filename := chi.URLParam(r, "stateFilename")

@@ -219,6 +219,7 @@ func newFixture(t *testing.T, maxSize int64) *fixture {
 		Logger:            slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Layout:            NewLayout("local"),
 		Auth:              validator,
+		AuthToken:         "user-token",
 		MaxStateSizeBytes: maxSize,
 		PublicURL:         "https://terrakube.test",
 	})
@@ -533,6 +534,10 @@ func TestRollback(t *testing.T) {
 	})
 	if rec := f.requestAs(t, otherWSToken, http.MethodPut, path, nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("cross-workspace rollback = %d, want 403", rec.Code)
+	}
+
+	if rec := f.requestAs(t, "user-token", http.MethodPut, path, nil); rec.Code != http.StatusCreated {
+		t.Fatalf("rollback with a user token = %d, want 201", rec.Code)
 	}
 }
 
