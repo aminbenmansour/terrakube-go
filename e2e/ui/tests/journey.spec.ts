@@ -170,6 +170,9 @@ test("browser journey: organization, project, workspace, variable, live run", as
       page.locator(".log-viewport-line, [role='log']").filter({ hasText: text });
 
     await expect(logLine("e2e-plan-starting plan")).toBeVisible({ timeout: 90_000 });
+    // A reload mid-run replays what was already written and keeps following.
+    await page.reload();
+    await expect(logLine("e2e-plan-starting plan")).toBeVisible({ timeout: 30_000 });
     // Still running: the live view must not already show the final line.
     await expect(logLine("e2e-plan-finished plan")).toHaveCount(0);
     // Afterwards the UI reads the archived log with the signed-in user's token.
