@@ -267,6 +267,24 @@ func (a *API) getWorkspace(w http.ResponseWriter, r *http.Request) {
 		included = append(included, agentResource(agent))
 	}
 
+	// The States tab lists the state versions archived for the workspace; each
+	// history row carries the URL of its archived JSON state.
+	if want["history"] {
+		history, err := a.deps.Store.ListHistoryByWorkspace(r.Context(), ws.ID)
+		if err != nil {
+			if !a.writeStoreError(w, "list state history", err) {
+				a.internalError(w, "list state history", err)
+			}
+			return
+		}
+		ids := make([]string, 0, len(history))
+		for _, entry := range history {
+			ids = append(ids, entry.ID)
+			included = append(included, historyResource(entry))
+		}
+		resource.Relationships["history"] = jsonapi.LinkList("history", ids...)
+	}
+
 	// The workspace page reads its collection references and then asks each
 	// one for its collection items (workspaceDataUtils.ts, include.REFERENCE).
 	if want["reference"] {
@@ -736,6 +754,29 @@ func (a *API) workspaceInOrganization(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r.WithContext(withAuthorization(r.Context(), access)))
 	})
+}
+
+// historyResource mirrors upstream's History entity: one archived state
+// version, with the URL of its JSON state in `output`.
+func historyResource(entry store.History) jsonapi.Resource {
+	return jsonapi.Resource{
+		Type: "history",
+		ID:   entry.ID,
+		Attributes: map[string]any{
+			"jobReference": strValue(entry.JobReference),
+			"output":       strValue(entry.Output),
+			"serial":       entry.Serial,
+			"md5":          entry.Md5,
+			"lineage":      entry.Lineage,
+			"createdBy":    entry.CreatedBy,
+			"createdDate":  timestamp(entry.CreatedDate),
+			"updatedBy":    entry.UpdatedBy,
+			"updatedDate":  timestamp(entry.UpdatedDate),
+		},
+		Relationships: map[string]jsonapi.Relationship{
+			"workspace": jsonapi.Link("workspace", entry.WorkspaceID),
+		},
+	}
 }
 
 func workspaceResource(ws store.Workspace) jsonapi.Resource {

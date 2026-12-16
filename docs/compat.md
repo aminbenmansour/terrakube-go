@@ -255,6 +255,9 @@ Notes:
 - `GET` on the `/state/...` and plan-artifact paths returns an empty `200`
   response when the object is missing, because the controller returns the
   storage byte slice directly.
+- `GET /organization/:org/workspace/:ws?include=history` adds
+  `relationships.history` and the workspace's `history` resources in `included`,
+  newest first; the States screen reads state versions from that include.
 
 Auth for executor calls is HTTP Basic with username `terraform` and an
 internal JWT as the password (bearer tokens are also accepted). The JWT is
