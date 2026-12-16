@@ -29,6 +29,11 @@ WHERE workspace_id = $1
 ORDER BY created_date DESC, id DESC
 LIMIT 1;
 
+-- name: ListHistoryByWorkspace :many
+SELECT * FROM history
+WHERE workspace_id = $1
+ORDER BY created_date DESC, id DESC;
+
 -- name: GetHistoryByJobReference :one
 SELECT * FROM history
 WHERE workspace_id = $1 AND job_reference = $2
