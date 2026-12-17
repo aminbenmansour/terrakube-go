@@ -49,6 +49,14 @@ A security default may tighten within a minor release (the 1.0 default rate
 limit is an example); it is called out in the release notes with the setting
 that restores the previous behavior.
 
+## Upgrade from v1.4.0
+
+v1.4.0 → v1.4.1 adds no migration, configuration or endpoint. CLI runs now
+reject malformed run variable HCL literals with `400` at creation, string
+literals are decoded for the executor's `-var` arguments, and structured
+values are written to `terrakube-run-variables.tfvars` (`0600`, excluded from
+artifacts) and passed with `-var-file` on plan, destroy and fresh apply.
+
 ## Upgrade from v1.3.0
 
 v1.3.0 → v1.4.0 adds one migration (`0031_policy_scope_cascade.sql`) and ships
