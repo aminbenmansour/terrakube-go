@@ -78,6 +78,7 @@ const createModuleVersion = `-- name: CreateModuleVersion :one
 INSERT INTO module_version (id, module_id, version, commit_info, git_tag,
                             status, deprecation_message)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (module_id, version) DO UPDATE SET version = EXCLUDED.version
 RETURNING id, module_id, version, commit_info, git_tag, status, deprecation_message
 `
 
