@@ -49,6 +49,26 @@ A security default may tighten within a minor release (the 1.0 default rate
 limit is an example); it is called out in the release notes with the setting
 that restores the previous behavior.
 
+## Upgrade from v1.3.0
+
+v1.3.0 → v1.4.0 adds one migration (`0031_policy_scope_cascade.sql`) and ships
+the console UI inside the API image at `/ui` (`TERRAKUBE_UI_DIR=/ui` is set in
+the image). The migration runs automatically and adds `ON DELETE CASCADE` to
+policy attachment and exemption scope foreign keys without rewriting data.
+
+- The API image is larger because it embeds the console build. A deployment
+  that wants the upstream UI can build it and point `TERRAKUBE_UI_DIR` at that
+  directory; the compose `ui` profile was removed.
+- `TERRAKUBE_HOSTNAME` (alias `TerrakubeHostname`) overrides the host used in
+  imported state history URLs; empty keeps the host of
+  `TERRAKUBE_PUBLIC_URL`.
+- `TERRAKUBE_IMPORTER_ALLOWED_URL` (alias `ImporterAllowedUrl`) is the
+  comma-separated allowlist for `/importer/tfcloud` (default
+  `https://app.terraform.io`).
+- New endpoints `/doc`, `/policy/v1` and `/importer/tfcloud` use the normal API
+  authentication; PAT and team-token endpoints answer 503 when
+  `TERRAKUBE_PAT_SECRET` is not configured.
+
 ## Upgrade from v1.0.0
 
 v1.0.0 → v1.1.0 adds no migration, endpoint or attribute. Both are optional:
