@@ -74,6 +74,12 @@ func TestProviderModuleQueries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create module version: %v", err)
 	}
+	again, err := q.CreateModuleVersion(ctx, CreateModuleVersionParams{
+		ID: uuid.NewString(), ModuleID: module.ID, Version: "1.0.0", CommitInfo: "def", Status: "removed",
+	})
+	if err != nil || again.ID != moduleVersion.ID || again.CommitInfo != "abc" || again.Status != "active" {
+		t.Fatalf("duplicate module version = %+v/%v, want the existing row", again, err)
+	}
 	if updated, err := q.UpdateModuleVersion(ctx, UpdateModuleVersionParams{
 		ID: moduleVersion.ID, Version: "1.0.0", CommitInfo: "abc", Status: "deprecated",
 		DeprecationMessage: strPtr("use 2.x"),
