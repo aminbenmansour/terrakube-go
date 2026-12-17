@@ -8,8 +8,12 @@ Terraform/OpenTofu CLI (`cloud` block and remote backend), the Terrakube
 Terraform provider and the API clients should keep working while the backend is
 replaced.
 
-> Status: `v1.4.0` ships the new console as the default UI, embedded in the API
-> image at `/ui`, and closes workspace import with `/importer/tfcloud`. It adds
+> Status: `v1.4.1` validates CLI run variable HCL literals at run creation,
+> decodes string and heredoc literals for `-var`, and passes numbers,
+> booleans, lists and objects through `terrakube-run-variables.tfvars` so
+> untyped variables keep their type. `v1.4.0` ships the new console as the
+> default UI, embedded in the API image at `/ui`, and closes workspace import
+> with `/importer/tfcloud`. It adds
 > `/doc` for the OpenAPI document, `POST /policy/v1` workspace evaluation,
 > archived-plan policy checks, workspace state history, cascading policy scope
 > deletes, and 503 responses from token services that are not configured.
@@ -277,6 +281,7 @@ sealed with a key you removed cannot be recovered.
 | v1.2.0 | Tools repository for the built-in templates, organization relationships, GitLab rename fallback, paged changed files, Azure base ref, approval wake sweep, pinned SSRF dialers | done — [v1.2.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v1.2.0) |
 | v1.3.0 | Audit fixes: scheduler lease, OIDC key cache, one RSQL renderer, bounded downloads, shutdown hand-back, pool size, v1 webhook secret, live log publishing, status-bus cancels, backup and rotatekeys images | done — [v1.3.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v1.3.0) |
 | v1.4.0 | New console cutover: embedded console UI, workspace import, policy evaluation, `/doc` OpenAPI, workspace state history, policy scope cascades, token-service 503s (covers milestones v1.4.0–v1.6.0) | done — [v1.4.0](https://github.com/aminbenmansour/terrakube-go/releases/tag/v1.4.0) |
+| v1.4.1 | CLI run variables: HCL literal validation at creation, decoded string `-var` arguments, typed values in `terrakube-run-variables.tfvars` | done — [v1.4.1](https://github.com/aminbenmansour/terrakube-go/releases/tag/v1.4.1) |
 
 The template flow is complete: `artifacts` (#318), `importCommands` (#322),
 Groovy `customScripts` (#311) and approval-step `commands`/`onReject` (#315)
