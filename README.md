@@ -97,10 +97,12 @@ Configuration upload tickets and log-read URLs are signed with
 them explicitly when running more than one API replica: without a shared
 secret each process invents its own key and rejects URLs minted by another.
 
-The upstream React UI is served from the API when you point it at a build:
+The API serves either the upstream React UI build or the new console build when
+you point it at one:
 
 ```bash
-TERRAKUBE_UI_DIR=/path/to/terrakube/ui/build make run-api   # http://localhost:8080/
+TERRAKUBE_UI_DIR=/path/to/terrakube/ui/build make run-api     # upstream UI
+TERRAKUBE_UI_DIR=/path/to/terrakube-ui/dist make run-api      # console
 ```
 
 `index.html` is returned for deep links, `/env-config.js` is generated from
