@@ -85,7 +85,7 @@ func TestBitbucketRepositoryPermissionReadsOnlyTheAuthor(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	connection := Connection{Type: TypeBitbucket, APIURL: server.URL, AccessToken: "token", AllowLocal: true}
+	connection := Connection{Type: TypeBitbucket, APIURL: server.URL + "/api.bitbucket.org/2.0", AccessToken: "token", AllowLocal: true}
 	permission, err := Permission(context.Background(), connection, "https://bitbucket.org/acme/infra.git", "Alice", authorUUID)
 	if err != nil || permission != "read" {
 		t.Fatalf("permission = %q, err = %v, want read", permission, err)
@@ -98,7 +98,7 @@ func TestBitbucketRepositoryPermissionRefusesAnUnfilteredPage(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	connection := Connection{Type: TypeBitbucket, APIURL: server.URL, AccessToken: "token", AllowLocal: true}
+	connection := Connection{Type: TypeBitbucket, APIURL: server.URL + "/api.bitbucket.org/2.0", AccessToken: "token", AllowLocal: true}
 	if _, err := Permission(context.Background(), connection,
 		"https://bitbucket.org/acme/infra", "Alice", "{11111111-2222-3333-4444-555555555555}"); err == nil {
 		t.Fatal("an unfiltered page with a next link was accepted")

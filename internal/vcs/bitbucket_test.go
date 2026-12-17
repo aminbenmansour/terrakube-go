@@ -10,23 +10,28 @@ import (
 	"testing"
 )
 
+// bitbucketCloudPath makes a local test server's URL look like Cloud's
+// apiUrl; the provider's Cloud/Server check looks for that host, as upstream.
+const bitbucketCloudPath = "/api.bitbucket.org/2.0"
+
 func TestBitbucketCloudDiscovery(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.URL.Path = strings.TrimPrefix(r.URL.Path, bitbucketCloudPath)
 		if r.Header.Get("Authorization") != "Bearer bb-token" {
 			t.Errorf("authorization = %q", r.Header.Get("Authorization"))
 		}
 		switch r.URL.Path {
-		case "/2.0/workspaces":
+		case "/workspaces":
 			if r.URL.Query().Get("role") != "member" {
 				t.Errorf("role = %q", r.URL.Query().Get("role"))
 			}
 			_, _ = io.WriteString(w, `{"values":[{"slug":"acme","name":"Acme"}]}`)
-		case "/2.0/repositories/acme":
+		case "/repositories/acme":
 			if r.URL.Query().Get("sort") != "name" || r.URL.Query().Get("page") != "2" {
 				t.Errorf("query = %s", r.URL.RawQuery)
 			}
 			_, _ = io.WriteString(w, `{"values":[{"name":"infra","full_name":"acme/infra","is_private":true,"mainbranch":{"name":"main"},"links":{"clone":[{"name":"https","href":"https://bitbucket.org/acme/infra.git"}],"html":{"href":"https://bitbucket.org/acme/infra"}}}],"next":"x"}`)
-		case "/2.0/repositories/acme/infra/refs/branches":
+		case "/repositories/acme/infra/refs/branches":
 			_, _ = io.WriteString(w, `{"values":[{"name":"main"},{"name":"dev"}],"next":"x"}`)
 		default:
 			t.Errorf("unexpected request %s", r.URL.Path)
@@ -35,7 +40,7 @@ func TestBitbucketCloudDiscovery(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	connection := Connection{Type: TypeBitbucket, APIURL: server.URL + "/2.0", AccessToken: "bb-token", AllowLocal: true}
+	connection := Connection{Type: TypeBitbucket, APIURL: server.URL + bitbucketCloudPath, AccessToken: "bb-token", AllowLocal: true}
 	groups, err := Groups(context.Background(), connection)
 	if err != nil || len(groups) != 1 || groups[0].ID != "acme" {
 		t.Fatalf("groups = %v, error = %v", groups, err)
@@ -88,17 +93,37 @@ func TestBitbucketServerDiscovery(t *testing.T) {
 	}
 }
 
+// A Server apiUrl without a /rest/api/1.0 suffix is still Server, as upstream
+// only treats api.bitbucket.org as Cloud.
+func TestBitbucketServerWithoutRESTPath(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/context/projects" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, `{"values":[{"key":"ACME","name":"Acme"}]}`)
+	}))
+	t.Cleanup(server.Close)
+
+	connection := Connection{Type: TypeBitbucket, APIURL: server.URL + "/context", AccessToken: "bb-token", AllowLocal: true}
+	groups, err := Groups(context.Background(), connection)
+	if err != nil || len(groups) != 1 || groups[0].ID != "ACME" {
+		t.Fatalf("groups = %v, error = %v", groups, err)
+	}
+}
+
 func TestBitbucketWebhookRegistration(t *testing.T) {
 	var body map[string]any
 	var method, path string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.URL.Path = strings.TrimPrefix(r.URL.Path, bitbucketCloudPath)
 		method, path = r.Method, r.URL.Path
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		_, _ = io.WriteString(w, `{"uuid":"{hook-1}"}`)
 	}))
 	t.Cleanup(server.Close)
 
-	connection := Connection{Type: TypeBitbucket, APIURL: server.URL, AccessToken: "bb-token", AllowLocal: true}
+	connection := Connection{Type: TypeBitbucket, APIURL: server.URL + bitbucketCloudPath, AccessToken: "bb-token", AllowLocal: true}
 	spec := WebhookSpec{
 		SourceURL: "https://bitbucket.org/acme/infra.git", CallbackURL: "https://tb.example.com/webhook/v1/x",
 		Secret: "s3cr3t", Events: []string{"PUSH", "PULL_REQUEST"}, PullRequestWorkflow: true,
@@ -175,7 +200,7 @@ func TestBitbucketPullRequestReadsBranchAndDiff(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	connection := Connection{Type: TypeBitbucket, APIURL: server.URL, AccessToken: "bb-token", AllowLocal: true}
+	connection := Connection{Type: TypeBitbucket, APIURL: server.URL + bitbucketCloudPath, AccessToken: "bb-token", AllowLocal: true}
 	info, err := PullRequest(context.Background(), connection, "https://bitbucket.org/acme/infra.git", 7)
 	if err != nil {
 		t.Fatalf("pull request: %v", err)
@@ -204,7 +229,7 @@ func TestBitbucketPullRequestComments(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	connection := Connection{Type: TypeBitbucket, APIURL: server.URL, AccessToken: "bb-token", AllowLocal: true}
+	connection := Connection{Type: TypeBitbucket, APIURL: server.URL + bitbucketCloudPath, AccessToken: "bb-token", AllowLocal: true}
 	id, err := PostPullRequestComment(context.Background(), connection,
 		"https://bitbucket.org/acme/infra.git", 3, "## Terrakube Plan")
 	if err != nil || id != "11" {

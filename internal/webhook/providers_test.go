@@ -80,7 +80,7 @@ func TestBitbucketCommentStartsPlan(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	stub := newStubStore("BITBUCKET")
-	stub.apiURL = server.URL
+	stub.apiURL = server.URL + "/api.bitbucket.org/2.0"
 	stub.events = []store.WebhookEvent{prTrigger(true, true)}
 	queue := &stubQueue{}
 	handler := New(Deps{Store: stub, Queue: queue})
@@ -200,7 +200,7 @@ func TestBitbucketApplyCommentChecksTheAuthorPermission(t *testing.T) {
 			t.Cleanup(server.Close)
 
 			stub := newStubStore("BITBUCKET")
-			stub.apiURL = server.URL
+			stub.apiURL = server.URL + "/api.bitbucket.org/2.0"
 			stub.events = []store.WebhookEvent{prTrigger(true, true)}
 			stub.workspace.DefaultTemplate = stringPtr(testTplID)
 			queue := &stubQueue{}
@@ -237,7 +237,7 @@ func TestBitbucketApplyCommentWithoutAUserUUIDIsRefused(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	stub := newStubStore("BITBUCKET")
-	stub.apiURL = server.URL
+	stub.apiURL = server.URL + "/api.bitbucket.org/2.0"
 	stub.events = []store.WebhookEvent{prTrigger(true, true)}
 	stub.workspace.DefaultTemplate = stringPtr(testTplID)
 	queue := &stubQueue{}
