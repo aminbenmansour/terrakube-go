@@ -154,17 +154,20 @@ A run may carry the variables the CLI collected from `-var`, `-var-file` and
 `{"key","value"}` pairs whose values are HCL literals (#3767). Up to 100 valid
 Terraform names are accepted, `TF_VAR_`-prefixed names and duplicates are
 rejected (`400`), a blank value is rejected and the literal `null` leaves the
-workspace value in place. The values are stored as one encrypted JSON map on
-the job (`job.encrypted_variables`) with the names in `job.variable_names` and
-`job.variables_as_arguments=true`; the job resource lists `variableNames` and
-`variablesAsArguments` without the values. At dispatch they outrank the
-workspace variable of the same name: a CLI run's literals become `-var`
-arguments on plan/destroy (and on a fresh apply, never over a saved plan,
-where Terraform refuses them), other runs replace the `TF_VAR_` entry.
-Divergence: the literal itself is not parsed here; a malformed literal fails
-the run inside Terraform instead of answering `400` at run creation, and the
-TFE layer relies on token scoping rather than upstream's workspace-manage
-check.
+workspace value in place. A malformed HCL literal or one decoding to a NUL is
+rejected (`400`) without echoing its value. The values are stored as one
+encrypted JSON map on the job (`job.encrypted_variables`) with the names in
+`job.variable_names` and `job.variables_as_arguments=true`; the job resource
+lists `variableNames` and `variablesAsArguments` without the values. At
+dispatch they outrank the workspace variable of the same name: a string or
+heredoc literal is decoded and passed as a `-var` argument on plan/destroy (and
+on a fresh apply, never over a saved plan, where Terraform refuses variables),
+while numbers, booleans, lists and objects are written to
+`terrakube-run-variables.tfvars` and passed with `-var-file` through
+`TF_CLI_ARGS_plan`/`TF_CLI_ARGS_destroy` (and `TF_CLI_ARGS_apply` for a fresh
+apply), so untyped variables keep their type. Other runs replace the `TF_VAR_`
+entry. Divergence: the TFE layer relies on token scoping rather than upstream's
+workspace-manage check.
 
 A CLI run may also name `data.attributes.target-addrs` and
 `data.attributes.replace-addrs`, lists of resource addresses (#3433, #3700).

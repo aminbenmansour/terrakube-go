@@ -37,6 +37,9 @@ type preparedWorkspace struct {
 	// job without scripts never clones it.
 	tools      toolsPaths
 	toolsReady bool
+	// runVariablesFile holds the structured HCL literals of a CLI run when
+	// there are any; it is passed with -var-file through TF_CLI_ARGS_*.
+	runVariablesFile string
 }
 
 // prepareWorkspace downloads and extracts the run configuration, writes the
@@ -70,7 +73,23 @@ func (e *Executor) prepareWorkspace(ctx context.Context, job store.Job, ws store
 		_ = os.RemoveAll(workDir)
 		return nil, err
 	}
-	return &preparedWorkspace{workDir: workDir, runDir: runDir, env: env, secrets: secrets}, nil
+	prepared := &preparedWorkspace{workDir: workDir, runDir: runDir, env: env, secrets: secrets}
+	if job.VariablesAsArguments {
+		_, structured, err := jobRunVariables(job)
+		if err != nil {
+			_ = os.RemoveAll(workDir)
+			return nil, err
+		}
+		if len(structured) > 0 {
+			path, err := writeRunVariablesFile(workDir, structured)
+			if err != nil {
+				_ = os.RemoveAll(workDir)
+				return nil, fmt.Errorf("write run variables file: %w", err)
+			}
+			prepared.runVariablesFile = path
+		}
+	}
+	return prepared, nil
 }
 
 // gitConfig is a resolved Git source for a job.

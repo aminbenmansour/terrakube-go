@@ -1884,12 +1884,15 @@ func TestCreateRunRejectsBadVariables(t *testing.T) {
 		name      string
 		variables string
 		want      string
+		secret    string
 	}{
-		{"duplicate", `[{"key":"a","value":"1"},{"key":"a","value":"2"}]`, "more than once"},
-		{"empty value", `[{"key":"a","value":"  "}]`, "empty value"},
-		{"TF_VAR_ prefix", `[{"key":"TF_VAR_a","value":"1"}]`, "must not start with TF_VAR_"},
-		{"invalid name", `[{"key":"a.b","value":"1"}]`, "valid Terraform variable names"},
-		{"missing value", `[{"key":"a"}]`, "string key and a string value"},
+		{"duplicate", `[{"key":"a","value":"1"},{"key":"a","value":"2"}]`, "more than once", ""},
+		{"empty value", `[{"key":"a","value":"  "}]`, "empty value", ""},
+		{"TF_VAR_ prefix", `[{"key":"TF_VAR_a","value":"1"}]`, "must not start with TF_VAR_", ""},
+		{"invalid name", `[{"key":"a.b","value":"1"}]`, "valid Terraform variable names", ""},
+		{"missing value", `[{"key":"a"}]`, "string key and a string value", ""},
+		{"malformed literal", `[{"key":"a","value":"\"private-marker"}]`, "valid HCL literal", "private-marker"},
+		{"nul escape", `[{"key":"a","value":"\"nulmarker \\u0000\""}]`, "NUL characters", "nulmarker"},
 	}
 	for _, tc := range cases {
 		q := &stubQuerier{
@@ -1910,6 +1913,9 @@ func TestCreateRunRejectsBadVariables(t *testing.T) {
 			t.Errorf("%s: status = %d, want 400; body = %s", tc.name, rec.Code, rec.Body.String())
 		} else if !strings.Contains(rec.Body.String(), tc.want) {
 			t.Errorf("%s: body = %s, want %q", tc.name, rec.Body.String(), tc.want)
+		}
+		if tc.secret != "" && strings.Contains(rec.Body.String(), tc.secret) {
+			t.Errorf("%s: body echoes the value: %s", tc.name, rec.Body.String())
 		}
 		if q.jobVariables != nil {
 			t.Errorf("%s: variables were stored", tc.name)

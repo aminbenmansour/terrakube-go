@@ -81,7 +81,13 @@ func (e *Executor) runPlan(ctx context.Context, job store.Job, ws store.Workspac
 		return fmt.Errorf("load run addresses: %w", err)
 	}
 	args = append(args, addressArgs...)
-	err = e.runCommand(jobCtx, prepared.runDir, prepared.env, sink, binary, args...)
+	planEnv := prepared.env
+	if prepared.runVariablesFile != "" {
+		// TF_CLI_ARGS_plan and TF_CLI_ARGS_destroy carry the structured values
+		// Terraform cannot read from -var without losing their type.
+		planEnv = withRunVariablesFile(prepared.env, prepared.runVariablesFile, "plan", "destroy")
+	}
+	err = e.runCommand(jobCtx, prepared.runDir, planEnv, sink, binary, args...)
 	changes := false
 	failed := false
 	if err != nil {
@@ -232,7 +238,13 @@ func (e *Executor) runApply(ctx context.Context, job store.Job, ws store.Workspa
 			args = append(args, "-destroy")
 		}
 	}
-	if err := e.runCommand(jobCtx, prepared.runDir, prepared.env, sink, binary, args...); err != nil {
+	applyEnv := prepared.env
+	if !hasPlan && prepared.runVariablesFile != "" {
+		// An apply without a saved plan takes the variables again. With a
+		// saved plan Terraform refuses -var and -var-file.
+		applyEnv = withRunVariablesFile(prepared.env, prepared.runVariablesFile, "apply")
+	}
+	if err := e.runCommand(jobCtx, prepared.runDir, applyEnv, sink, binary, args...); err != nil {
 		e.runOnFailureScripts(ctx, jobCtx, job, ws, step, prepared, sink, flow.OnFailure)
 		if !flow.IgnoreError || e.timedOut(jobCtx) || jobCtx.Err() != nil {
 			return e.handleCommandError(ctx, jobCtx, job, step, sink, "terraform apply", err)

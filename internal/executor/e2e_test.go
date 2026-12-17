@@ -170,10 +170,24 @@ func TestExecutorEndToEnd(t *testing.T) {
 		}
 	}
 
+	variables := `{"E2E_STRING":"\"quoted value\"","E2E_NUMBER":"5"}`
+	names := `["E2E_NUMBER","E2E_STRING"]`
+	if _, err := st.SetJobVariables(ctx, store.SetJobVariablesParams{
+		ID:                   job.ID,
+		EncryptedVariables:   &variables,
+		VariableNames:        &names,
+		VariablesAsArguments: true,
+	}); err != nil {
+		t.Fatalf("set CLI run variables: %v", err)
+	}
+
 	binary := filepath.Join(t.TempDir(), "tofu")
 	script := "#!/bin/sh\n" +
 		"echo \"$1\" >> \"$E2E_CALLS_FILE\"\n" +
 		"echo \"fake tofu $*\"\n" +
+		"echo \"plan_args=$TF_CLI_ARGS_plan\"\n" +
+		"echo \"apply_args=$TF_CLI_ARGS_apply\"\n" +
+		"if [ -f terrakube-run-variables.tfvars ]; then echo \"vars_file=$(tr '\\n' ';' < terrakube-run-variables.tfvars)\"; fi\n" +
 		"echo \"env E2E_ENV=$E2E_ENV\"\n" +
 		"echo \"var E2E_VAR=$TF_VAR_E2E_VAR\"\n" +
 		"echo \"secret E2E_SECRET=$E2E_SECRET\"\n" +
@@ -237,6 +251,7 @@ func TestExecutorEndToEnd(t *testing.T) {
 	if len(steps) != 3 {
 		t.Fatalf("steps = %d, want 3", len(steps))
 	}
+	stepLogs := map[int32]string{}
 	for _, step := range steps {
 		if deref(step.Status) != "completed" {
 			t.Errorf("step %d status = %q, want completed", step.StepNumber, deref(step.Status))
@@ -257,12 +272,33 @@ func TestExecutorEndToEnd(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read archived log body: %v", err)
 		}
+		stepLogs[step.StepNumber] = string(data)
 		if !bytes.Contains(data, []byte("fake tofu")) {
 			t.Errorf("archived log for step %d = %q", step.StepNumber, data)
 		}
 		if bytes.Contains(data, []byte("super-secret-value")) {
 			t.Errorf("archived log for step %d leaked a sensitive variable", step.StepNumber)
 		}
+	}
+
+	planLog := stepLogs[planStepNumber]
+	for _, want := range []string{
+		"plan -input=false -no-color -detailed-exitcode -out=tfplan -var E2E_STRING=quoted value",
+		"-var-file=", "terrakube-run-variables.tfvars", "vars_file=E2E_NUMBER = 5;",
+	} {
+		if !strings.Contains(planLog, want) {
+			t.Errorf("plan log is missing %q:\n%s", want, planLog)
+		}
+	}
+	if strings.Contains(planLog, `E2E_STRING="quoted`) {
+		t.Errorf("the CLI string literal was not decoded for -var:\n%s", planLog)
+	}
+	if strings.Contains(planLog, "-var E2E_NUMBER") {
+		t.Errorf("structured values must travel in the variable file only:\n%s", planLog)
+	}
+	applyLog := stepLogs[applyStepNumber]
+	if strings.Contains(applyLog, "apply_args=-") || strings.Contains(applyLog, "-var E2E_STRING") {
+		t.Errorf("an apply over a saved plan must not receive variables:\n%s", applyLog)
 	}
 
 	if final.Output == nil || !bytes.Contains([]byte(*final.Output), []byte("fake tofu")) {
