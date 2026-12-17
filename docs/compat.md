@@ -577,11 +577,11 @@ answer every row for the parent, ordered by name then id; `page`, `sort` and
 `filter` parameters are not applied yet, as with the other in-memory lists.
 The GraphQL `access` and `projectAccess` relations read the same tables.
 
-Divergences: a duplicate `access.name` within a workspace violates upstream's
+Divergence: a duplicate `access.name` within a workspace violates upstream's
 `const_workspace_access` unique constraint (added to this schema by `0017`),
 which upstream lets surface as **500**; this API answers **409**. An unknown
-attribute in a PATCH is ignored
-here, while upstream answers **404 `Unknown attribute ...`**, as with templates.
+attribute in a create or PATCH answers **404
+`Unknown attribute <name> in access|project_access`**, as upstream Elide does.
 Writes are gated on the `manage workspace access` / `manage project access`
 permissions upstream annotates, which resolve to `manageWorkspace` here (see
 below). Captures are in `docs/upstream/rest/workspace-access-*.json` and
@@ -1134,8 +1134,9 @@ and an unknown template is `404`, as upstream. Deleting a configuration cascades
 its triggers and template links. Every configuration carries upstream's
 `organization`, `policySet`, `templates`, `triggers` and `workspace`
 relationships filled with resource identifiers, the last `data:null` for an
-organization-wide configuration. A divergence: an unknown attribute in a PATCH
-is ignored here (upstream `404 Unknown attribute`). Real delivery (#155) is driven by
+organization-wide configuration. An unknown attribute in a create or PATCH
+answers **404 `Unknown attribute <name> in notification_configuration`**, as
+upstream. Real delivery (#155) is driven by
 `notification_outbox`: every job status update
 writes one row per matching configuration in the same statement, so a crash
 cannot lose it. A configuration matches when it is active, is workspace-scoped
@@ -1205,8 +1206,8 @@ nothing else: upstream does not validate the id, so a nonexistent template is
 stored and echoed, and upstream has no template versions at all. This API
 behaves the same; changing the template is an ordinary workspace PATCH, never
 automatic. Upstream gates writes on a team's `manageTemplate` permission, and this
-API enforces the same one. One divergence: an unknown attribute in a PATCH is ignored
-here, while upstream answers `404 Unknown attribute`.
+API enforces the same one. An unknown attribute in a create or PATCH answers
+**404 `Unknown attribute <name> in template`**, as upstream.
 
 `provider` is the Settings > Registry provider list and the workspace
 provider picker: list, get, create, patch and delete under
