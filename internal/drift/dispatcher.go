@@ -32,6 +32,9 @@ const (
 	planStepNumber = 100
 )
 
+// PlanStepNumber is the step the policyEvaluation flow uses.
+const PlanStepNumber = planStepNumber
+
 // JobQueue is the slice of the queue the dispatcher publishes to.
 type JobQueue interface {
 	EnqueueJob(ctx context.Context, jobID int64, agentID *string) (string, error)
@@ -46,6 +49,92 @@ type Store interface {
 	CreateStep(ctx context.Context, arg store.CreateStepParams) (store.Step, error)
 	SetWorkspaceLastJob(ctx context.Context, arg store.SetWorkspaceLastJobParams) error
 	UpdateJobStatus(ctx context.Context, arg store.UpdateJobStatusParams) (store.Job, error)
+}
+
+// EvaluationStore is the part of the store needed to queue an evaluation.
+type EvaluationStore interface {
+	CreateJob(ctx context.Context, arg store.CreateJobParams) (store.Job, error)
+	CreateStep(ctx context.Context, arg store.CreateStepParams) (store.Step, error)
+	SetWorkspaceLastJob(ctx context.Context, arg store.SetWorkspaceLastJobParams) error
+	UpdateJobStatus(ctx context.Context, arg store.UpdateJobStatusParams) (store.Job, error)
+}
+
+// EvaluationRequest queues a policyEvaluation-only job that re-evaluates the
+// plan archived by SourceJobID. Via is DRIFT for the daily sweep and UI for a
+// user-triggered evaluation.
+type EvaluationRequest struct {
+	OrganizationID string
+	WorkspaceID    string
+	AgentID        *string
+	SourceJobID    int64
+	Via            string
+	CreatedBy      string
+}
+
+// DispatchEvaluation creates and queues the evaluation job. A failure after
+// the job row exists marks it failed so it never sits pending.
+func DispatchEvaluation(ctx context.Context, st EvaluationStore, q JobQueue, logger *slog.Logger, req EvaluationRequest) (store.Job, error) {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	via := req.Via
+	if via == "" {
+		via = "DRIFT"
+	}
+	createdBy := req.CreatedBy
+	if createdBy == "" {
+		createdBy = "serviceAccount"
+	}
+	tcl := base64.StdEncoding.EncodeToString([]byte(driftTCL))
+	sourceJobID := req.SourceJobID
+	job, err := st.CreateJob(ctx, store.CreateJobParams{
+		OrganizationID:   req.OrganizationID,
+		WorkspaceID:      req.WorkspaceID,
+		Status:           "pending",
+		Via:              via,
+		Refresh:          true,
+		PlanChanges:      true,
+		CreatedBy:        &createdBy,
+		Tcl:              &tcl,
+		TriggeredByJobID: &sourceJobID,
+	})
+	if err != nil {
+		return store.Job{}, fmt.Errorf("create job: %w", err)
+	}
+	if _, err := st.CreateStep(ctx, store.CreateStepParams{
+		ID:         uuid.NewString(),
+		JobID:      job.ID,
+		StepNumber: planStepNumber,
+		Name:       strptr("OPA Policy Drift Evaluation"),
+		Status:     strptr("pending"),
+		LogStatus:  strptr("pending"),
+	}); err != nil {
+		failEvaluationJob(ctx, st, logger, job.ID)
+		return store.Job{}, fmt.Errorf("create step: %w", err)
+	}
+	if err := st.SetWorkspaceLastJob(ctx, store.SetWorkspaceLastJobParams{
+		ID:            req.WorkspaceID,
+		LastJobStatus: "pending",
+	}); err != nil {
+		logger.Warn("could not update workspace last job", "workspace_id", req.WorkspaceID, "error", err)
+	}
+	if q == nil {
+		failEvaluationJob(ctx, st, logger, job.ID)
+		return store.Job{}, fmt.Errorf("run queue is not configured")
+	}
+	if _, err := q.EnqueueJob(ctx, job.ID, req.AgentID); err != nil {
+		failEvaluationJob(ctx, st, logger, job.ID)
+		return store.Job{}, fmt.Errorf("enqueue job: %w", err)
+	}
+	logger.Info("policy evaluation queued", "workspace_id", req.WorkspaceID,
+		"job_id", job.ID, "source_job_id", req.SourceJobID, "via", via)
+	return job, nil
+}
+
+func failEvaluationJob(ctx context.Context, st EvaluationStore, logger *slog.Logger, jobID int64) {
+	if _, err := st.UpdateJobStatus(ctx, store.UpdateJobStatusParams{ID: jobID, Status: "failed"}); err != nil {
+		logger.Error("could not mark evaluation job failed", "job_id", jobID, "error", err)
+	}
 }
 
 // Dispatcher scans workspaces and queues drift evaluations.
@@ -147,59 +236,17 @@ func (d *Dispatcher) eligible(ctx context.Context, candidate store.ListPolicyDri
 	return true
 }
 
-// dispatch creates the policyEvaluation-only job and queues it. A failure after
-// the job row exists marks it failed so it never sits pending.
+// dispatch creates the policyEvaluation-only job and queues it.
 func (d *Dispatcher) dispatch(ctx context.Context, candidate store.ListPolicyDriftCandidatesRow) error {
-	tcl := base64.StdEncoding.EncodeToString([]byte(driftTCL))
-	sourceJobID := candidate.JobID
-	job, err := d.Store.CreateJob(ctx, store.CreateJobParams{
-		OrganizationID:   candidate.OrganizationID,
-		WorkspaceID:      candidate.ID,
-		Status:           "pending",
-		Via:              "DRIFT",
-		Refresh:          true,
-		PlanChanges:      true,
-		CreatedBy:        strptr("serviceAccount"),
-		Tcl:              &tcl,
-		TriggeredByJobID: &sourceJobID,
+	_, err := DispatchEvaluation(ctx, d.Store, d.Queue, d.logger(), EvaluationRequest{
+		OrganizationID: candidate.OrganizationID,
+		WorkspaceID:    candidate.ID,
+		AgentID:        candidate.AgentID,
+		SourceJobID:    candidate.JobID,
+		Via:            "DRIFT",
+		CreatedBy:      "serviceAccount",
 	})
-	if err != nil {
-		return fmt.Errorf("create job: %w", err)
-	}
-	if _, err := d.Store.CreateStep(ctx, store.CreateStepParams{
-		ID:         uuid.NewString(),
-		JobID:      job.ID,
-		StepNumber: planStepNumber,
-		Name:       strptr("OPA Policy Drift Evaluation"),
-		Status:     strptr("pending"),
-		LogStatus:  strptr("pending"),
-	}); err != nil {
-		d.failJob(ctx, job.ID)
-		return fmt.Errorf("create step: %w", err)
-	}
-	if err := d.Store.SetWorkspaceLastJob(ctx, store.SetWorkspaceLastJobParams{
-		ID:            candidate.ID,
-		LastJobStatus: "pending",
-	}); err != nil {
-		d.warn("could not update workspace last job", "workspace_id", candidate.ID, "error", err)
-	}
-	if d.Queue == nil {
-		d.failJob(ctx, job.ID)
-		return fmt.Errorf("run queue is not configured")
-	}
-	if _, err := d.Queue.EnqueueJob(ctx, job.ID, candidate.AgentID); err != nil {
-		d.failJob(ctx, job.ID)
-		return fmt.Errorf("enqueue job: %w", err)
-	}
-	d.logger().Info("policy drift evaluation queued", "workspace_id", candidate.ID,
-		"job_id", job.ID, "source_job_id", candidate.JobID)
-	return nil
-}
-
-func (d *Dispatcher) failJob(ctx context.Context, jobID int64) {
-	if _, err := d.Store.UpdateJobStatus(ctx, store.UpdateJobStatusParams{ID: jobID, Status: "failed"}); err != nil {
-		d.logger().Error("could not mark drift job failed", "job_id", jobID, "error", err)
-	}
+	return err
 }
 
 func (d *Dispatcher) logger() *slog.Logger {

@@ -3,6 +3,7 @@ package executor
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"strings"
@@ -417,6 +418,7 @@ func TestExecutorPolicyDrift(t *testing.T) {
 		t.Fatalf("source job status = %q, want completed", source.Status)
 	}
 
+	tcl := base64.StdEncoding.EncodeToString([]byte("flow:\n  - type: policyEvaluation\n    step: 100\n    name: OPA Policy Drift Evaluation\n"))
 	driftJob, err := st.CreateJob(ctx, store.CreateJobParams{
 		OrganizationID:   orgID,
 		WorkspaceID:      wsID,
@@ -425,6 +427,7 @@ func TestExecutorPolicyDrift(t *testing.T) {
 		Refresh:          true,
 		PlanChanges:      true,
 		CreatedBy:        stringPointer("serviceAccount"),
+		Tcl:              &tcl,
 		TriggeredByJobID: &job.ID,
 	})
 	if err != nil {
