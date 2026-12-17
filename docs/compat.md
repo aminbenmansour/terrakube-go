@@ -2140,7 +2140,10 @@ Implemented so far (`internal/graphql`, backed by gqlgen):
   (`access`, `project_access`, `notification_configuration`,
   `notification_trigger`, `notification_configuration_template`).
 - **Static hosting.** Set `TERRAKUBE_UI_DIR` to an upstream UI build or the
-  console build (`terrakube-ui/dist`) and the API serves it at `/`:
+  console build (`terrakube-ui/dist`) and the API serves it at `/`. Published
+  API images embed the console build at `/ui` and set `TERRAKUBE_UI_DIR=/ui`;
+  setting the variable explicitly still selects the upstream build or any other
+  build. Either build is served the same way:
   `index.html` for `/` and every extensionless path (so deep
   links work), `/assets/*` immutable, a missing asset a real 404, and
   `/env-config.js` generated from `TERRAKUBE_PUBLIC_URL`,

@@ -25,8 +25,13 @@ RUN CGO_ENABLED=0 go build -trimpath \
 
 FROM gcr.io/distroless/static-debian12:nonroot
 
+# Release builds stage the console here; a plain build leaves the placeholder
+# and UI_DIR empty, so the API serves no UI.
+ARG UI_DIR=
 COPY --from=build /out/terrakube /usr/local/bin/terrakube
+COPY deploy/ui /ui
 
 USER nonroot:nonroot
+ENV TERRAKUBE_UI_DIR=${UI_DIR}
 
 ENTRYPOINT ["/usr/local/bin/terrakube"]
