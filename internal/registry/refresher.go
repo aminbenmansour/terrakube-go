@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 )
@@ -125,11 +124,6 @@ func (r *Refresher) refreshModule(ctx context.Context, module store.Module) erro
 			Status:     "active",
 		})
 		if err != nil {
-			// shortcut: a concurrent replica may have inserted the same
-			// version; the next tick recomputes the latest version.
-			if isUniqueViolation(err) {
-				continue
-			}
 			return fmt.Errorf("create version %s: %w", version, err)
 		}
 		all = append(all, created)
@@ -195,9 +189,4 @@ func (r *Refresher) logger() *slog.Logger {
 
 func redactURL(message string) string {
 	return urlUserInfo.ReplaceAllString(message, "$1")
-}
-
-func isUniqueViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
