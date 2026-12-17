@@ -25,8 +25,6 @@ here is expected to match upstream for a supported client.
 - **Error objects carry `status` and `title`** in addition to upstream's
   `detail`, and `organization` accepts paging where upstream answers `400
   Cannot paginate organization`. Both are additive.
-- **A run variable's HCL literal is not parsed at creation.** It is forwarded
-  to Terraform, whose error fails the run; upstream rejects it with `400`.
 
 ## Resource fields
 
