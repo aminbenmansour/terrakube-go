@@ -661,6 +661,17 @@ func (e *Executor) processJob(ctx context.Context, jobID int64) error {
 			}
 			continue
 		case jobflow.TypePolicyEvaluation:
+			if job.TriggeredByJobID != nil && (job.Via == "DRIFT" || job.Via == "UI") {
+				// Manual and scheduled evaluations reuse the archived plan
+				// instead of planning the workspace again.
+				if err := e.runDriftEvaluation(ctx, job, ws, step); err != nil {
+					if errors.Is(err, errJobCancelled) || ctx.Err() != nil || isTransient(err) {
+						return err
+					}
+					return e.failJob(ctx, job, ws, step, err)
+				}
+				return nil
+			}
 			// Go evaluates the policies inside the plan step, which stored the
 			// job's evaluations and gates its approval, so upstream's separate
 			// OPA step has nothing left to do.
