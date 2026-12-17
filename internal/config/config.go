@@ -9,6 +9,7 @@ package config
 import (
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -73,6 +74,14 @@ type Config struct {
 	RateLimit int
 	// RateBurst is the token bucket size; zero uses RateLimit.
 	RateBurst int
+	// Hostname is the public host (optionally with port) used in imported state
+	// output URLs, upstream's io.terrakube.hostname. Empty falls back to the
+	// host of PublicURL.
+	Hostname string
+	// ImporterAllowedURL is the comma-separated allowlist for the Terraform
+	// Cloud importer's X-TFC-Url header, upstream's
+	// io.terrakube.importer.allowedUrl.
+	ImporterAllowedURL string
 	// VCSAllowLocal permits VCS API URLs on loopback or link-local addresses.
 	// Off by default so a connection cannot reach cloud metadata or a service
 	// on the API host; development stacks with a local provider set it.
@@ -166,9 +175,19 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 
+	publicURL := strings.TrimRight(env("TERRAKUBE_PUBLIC_URL", "http://localhost:8080"), "/")
+	hostname := envFirst([]string{"TERRAKUBE_HOSTNAME", "TerrakubeHostname", "IO_TERRAKUBE_HOSTNAME"}, "")
+	if hostname == "" {
+		hostname = "localhost:8080"
+		if parsed, err := url.Parse(publicURL); err == nil && parsed.Host != "" {
+			hostname = parsed.Host
+		}
+	}
 	cfg := Config{
 		Env:                         env("TERRAKUBE_ENV", "dev"),
-		PublicURL:                   strings.TrimRight(env("TERRAKUBE_PUBLIC_URL", "http://localhost:8080"), "/"),
+		PublicURL:                   publicURL,
+		Hostname:                    hostname,
+		ImporterAllowedURL:          envFirst([]string{"TERRAKUBE_IMPORTER_ALLOWED_URL", "ImporterAllowedUrl", "IO_TERRAKUBE_IMPORTER_ALLOWEDURL"}, "https://app.terraform.io"),
 		LogLevel:                    level,
 		DatabaseURL:                 envFirst([]string{"TERRAKUBE_DATABASE_URL", "DATABASE_URL"}, "postgres://terrakube@localhost:5432/terrakube?sslmode=disable"),
 		AutoMigrate:                 envBool("TERRAKUBE_AUTO_MIGRATE", true),

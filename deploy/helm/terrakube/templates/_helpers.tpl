@@ -53,6 +53,10 @@ http://{{ include "terrakube.fullname" . }}-minio:9000
   value: {{ .Values.env.TERRAKUBE_LOG_LEVEL | quote }}
 - name: TERRAKUBE_PUBLIC_URL
   value: {{ .Values.env.TERRAKUBE_PUBLIC_URL | quote }}
+- name: TERRAKUBE_HOSTNAME
+  value: {{ .Values.env.TERRAKUBE_HOSTNAME | quote }}
+- name: TERRAKUBE_IMPORTER_ALLOWED_URL
+  value: {{ .Values.env.TERRAKUBE_IMPORTER_ALLOWED_URL | quote }}
 - name: TERRAKUBE_CORS_ORIGINS
   value: {{ .Values.env.TERRAKUBE_CORS_ORIGINS | quote }}
 - name: TERRAKUBE_OTLP_ENDPOINT

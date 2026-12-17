@@ -123,6 +123,11 @@ ingress:
 address the executor writes into the state backend configuration. Do not use
 `localhost` unless the API shares the pod.
 
+`env.TERRAKUBE_IMPORTER_ALLOWED_URL` is the comma-separated allowlist for the
+Terraform Cloud workspace importer (default `https://app.terraform.io`).
+`env.TERRAKUBE_HOSTNAME` overrides the host used in imported state history
+URLs; leaving it empty uses the host of `TERRAKUBE_PUBLIC_URL`.
+
 Set `storage.type: local` only for a single API replica: the volume is
 ReadWriteOnce and shared by the API, executor and registry.
 

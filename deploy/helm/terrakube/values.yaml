@@ -38,6 +38,10 @@ env:
   TERRAKUBE_ENV: production
   TERRAKUBE_LOG_LEVEL: info
   TERRAKUBE_PUBLIC_URL: http://terrakube.example.com
+  # Host (optionally with port) in imported state history URLs; empty uses
+  # the host of TERRAKUBE_PUBLIC_URL.
+  TERRAKUBE_HOSTNAME: ""
+  TERRAKUBE_IMPORTER_ALLOWED_URL: https://app.terraform.io
   TERRAKUBE_CORS_ORIGINS: ""
   TERRAKUBE_OTLP_ENDPOINT: ""
   TERRAKUBE_TERRAFORM_LOGIN_ENABLED: "false"
