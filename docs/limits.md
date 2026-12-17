@@ -74,8 +74,6 @@ here is expected to match upstream for a supported client.
   support lands.
 - **Module archives are built in the API process** and the inspector reads them
   from object storage per request rather than through upstream's Redis cache.
-  A concurrent replica may insert the same module version; the next tick
-  recomputes the latest version.
 
 ## Upgrade
 
