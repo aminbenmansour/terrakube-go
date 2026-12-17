@@ -867,9 +867,11 @@ guardrails table, and the console output in a `<details>` block truncated at
 key such as `grants["WH|ROLE"]` stays in its cell. `pr_comment_error` records
 the last failure. GitHub, GitLab
 and Bitbucket Cloud are supported; Azure DevOps result comments are not.
-Divergence: the
-command comment is not reacted to with 👀/✅/❌ as upstream's
-`acknowledgeReceipt`/`acknowledgeCompletion` do.
+GitHub and GitLab also react to the command comment with eyes when it is
+accepted and with a checkmark or cross when the run completes (`eyes`, then
+`+1`/`-1` on GitHub or `white_check_mark`/`x` on GitLab); a reaction failure
+is logged and never blocks the run or its result comment. Bitbucket Cloud has
+no comment-reaction API and ignores reactions, as upstream does.
 
 A finished run that a webhook started also publishes its state to the
 workspace's VCS, as upstream's `ScheduleJob.updateJobStatusOnVcs` does; runs

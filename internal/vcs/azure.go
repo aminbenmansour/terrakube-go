@@ -379,6 +379,11 @@ func (a *azure) updateComment(context.Context, string, int, string, string) erro
 		"Azure DevOps pull-request comments are not supported")
 }
 
+// Upstream's acknowledgeReceipt/acknowledgeCompletion ignore Azure DevOps.
+func (a *azure) reactComment(context.Context, string, int, string, string) error {
+	return nil
+}
+
 func (a *azure) resolveRepository(ctx context.Context, repo *azureRepo) (string, string, error) {
 	rawURL := fmt.Sprintf("%s/%s/_apis/git/repositories/%s?api-version=%s",
 		repo.orgBaseURL, url.PathEscape(repo.project), url.PathEscape(repo.repository), azureAPIVersion)

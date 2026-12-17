@@ -330,6 +330,11 @@ func (b *bitbucket) updateComment(ctx context.Context, sourceURL string, number 
 	return err
 }
 
+// Bitbucket Cloud has no comment-reaction API; upstream ignores reactions.
+func (b *bitbucket) reactComment(context.Context, string, int, string, string) error {
+	return nil
+}
+
 // DiffFiles reads the changed files of a Bitbucket diff URL carried by a
 // webhook payload. Only a URL on the connection's own API host is followed, so
 // a signed payload cannot make the API call an arbitrary address.

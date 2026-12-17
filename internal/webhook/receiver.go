@@ -308,6 +308,13 @@ func applyPRWorkflow(delivery Delivery, trigger store.WebhookEvent) Delivery {
 // pull-request trigger's template for a plan and the workspace's default
 // template for an apply, as upstream's handlePrCommentCommand does.
 func (r *Receiver) dispatch(ctx context.Context, workspace store.Workspace, provider string, trigger store.WebhookEvent, delivery Delivery, connection vcsprovider.Connection) (bool, error) {
+	if delivery.IsComment && delivery.CommentID != "" {
+		if err := vcsprovider.ReactToPullRequestComment(ctx, connection, strValue(workspace.Source),
+			delivery.PullRequestNumber, delivery.CommentID, vcsprovider.CommentReactionEyes); err != nil {
+			r.deps.Logger.Warn("acknowledge PR comment command",
+				"workspace_id", workspace.ID, "comment_id", delivery.CommentID, "error", err)
+		}
+	}
 	if !delivery.IsComment {
 		if refused, err := r.refuseBranchRestriction(ctx, workspace, connection, delivery, trigger.TemplateID); err != nil || refused {
 			return false, err

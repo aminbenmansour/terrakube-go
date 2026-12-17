@@ -16,6 +16,8 @@ import (
 type commentServer struct {
 	mu               sync.Mutex
 	comments         []string
+	reactions        []string
+	reactionPaths    []string
 	permission       string
 	permissionStatus int
 }
@@ -39,6 +41,13 @@ func newCommentServer(t *testing.T) (*commentServer, *httptest.Server) {
 				permission = "write"
 			}
 			_, _ = io.WriteString(w, `{"permission":"`+permission+`"}`)
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/reactions"):
+			body, _ := io.ReadAll(r.Body)
+			fake.mu.Lock()
+			fake.reactions = append(fake.reactions, string(body))
+			fake.reactionPaths = append(fake.reactionPaths, r.URL.Path)
+			fake.mu.Unlock()
+			_, _ = io.WriteString(w, `{"id":456}`)
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/comments"):
 			body, _ := io.ReadAll(r.Body)
 			fake.mu.Lock()
@@ -108,6 +117,34 @@ func TestGitHubPlanCommentStartsPRRun(t *testing.T) {
 	}
 	if !stub.prDetails.PrApplyEnabled {
 		t.Errorf("pr apply enabled = false, want true")
+	}
+}
+
+// A recognized command comment is reacted to with eyes even when the command
+// does not start a run, as upstream's acknowledgeReceipt does before its
+// workflow checks.
+func TestGitHubPlanCommentAcknowledgesReceipt(t *testing.T) {
+	fake, server := newCommentServer(t)
+	stub := newStubStore("GITHUB")
+	stub.apiURL = server.URL
+	stub.events = []store.WebhookEvent{prTrigger(true, false)}
+	queue := &stubQueue{}
+
+	body := strings.Replace(githubCommentBody, "terrakube plan", "terrakube apply", 1)
+	if status := postGitHubComment(t, stub, queue, body); status != http.StatusOK {
+		t.Fatalf("status = %d", status)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.reactions) != 1 || !strings.Contains(fake.reactions[0], `"content":"eyes"`) {
+		t.Errorf("reactions = %v, want one eyes reaction", fake.reactions)
+	}
+	if len(fake.reactionPaths) != 1 ||
+		fake.reactionPaths[0] != "/repos/acme/infra/issues/comments/987654321/reactions" {
+		t.Errorf("reaction paths = %v", fake.reactionPaths)
+	}
+	if len(queue.queued) != 0 {
+		t.Errorf("queued = %v, want no run when apply via PR comment is disabled", queue.queued)
 	}
 }
 

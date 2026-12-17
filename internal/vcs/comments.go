@@ -57,6 +57,24 @@ func UpdatePullRequestComment(ctx context.Context, connection Connection, source
 	return provider.updateComment(ctx, sourceURL, number, commentID, body)
 }
 
+// Comment reaction names passed to ReactToPullRequestComment.
+const (
+	CommentReactionEyes    = "eyes"
+	CommentReactionSuccess = "success"
+	CommentReactionFailure = "failure"
+)
+
+// ReactToPullRequestComment reacts to a pull request comment. GitHub and GitLab
+// support reactions; Bitbucket Cloud and Azure DevOps ignore them, as upstream
+// does.
+func ReactToPullRequestComment(ctx context.Context, connection Connection, sourceURL string, number int, commentID, reaction string) error {
+	provider, err := providerFor(connection)
+	if err != nil {
+		return err
+	}
+	return provider.reactComment(ctx, sourceURL, number, commentID, reaction)
+}
+
 func (g *github) pullRequest(ctx context.Context, sourceURL string, number int) (PullRequestInfo, error) {
 	owner, repo, err := githubOwnerAndRepo(sourceURL)
 	if err != nil {
@@ -150,6 +168,28 @@ func (g *github) updateComment(ctx context.Context, sourceURL string, number int
 	return err
 }
 
+func (g *github) reactComment(ctx context.Context, sourceURL string, _ int, commentID, reaction string) error {
+	owner, repo, err := githubOwnerAndRepo(sourceURL)
+	if err != nil {
+		return err
+	}
+	var content string
+	switch reaction {
+	case CommentReactionEyes:
+		content = "eyes"
+	case CommentReactionSuccess:
+		content = "+1"
+	case CommentReactionFailure:
+		content = "-1"
+	default:
+		return failed(http.StatusBadRequest, "Unsupported comment reaction %q", reaction)
+	}
+	rawURL := fmt.Sprintf("%s/repos/%s/%s/issues/comments/%s/reactions", g.base,
+		url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(commentID))
+	_, err = doJSON(ctx, http.MethodPost, rawURL, g.token, g.headers(), map[string]any{"content": content}, nil)
+	return err
+}
+
 func (g *gitlab) pullRequest(ctx context.Context, sourceURL string, number int) (PullRequestInfo, error) {
 	projectID, err := g.projectID(ctx, sourceURL)
 	if err != nil {
@@ -220,6 +260,28 @@ func (g *gitlab) updateComment(ctx context.Context, sourceURL string, number int
 	return err
 }
 
+func (g *gitlab) reactComment(ctx context.Context, sourceURL string, number int, commentID, reaction string) error {
+	projectID, err := g.projectID(ctx, sourceURL)
+	if err != nil {
+		return err
+	}
+	var name string
+	switch reaction {
+	case CommentReactionEyes:
+		name = "eyes"
+	case CommentReactionSuccess:
+		name = "white_check_mark"
+	case CommentReactionFailure:
+		name = "x"
+	default:
+		return failed(http.StatusBadRequest, "Unsupported comment reaction %q", reaction)
+	}
+	rawURL := fmt.Sprintf("%s/projects/%s/merge_requests/%d/notes/%s/award_emoji", g.base,
+		url.PathEscape(projectID), number, url.PathEscape(commentID))
+	_, err = doJSON(ctx, http.MethodPost, rawURL, g.token, g.headers(), map[string]any{"name": name}, nil)
+	return err
+}
+
 func (a *githubApp) pullRequest(ctx context.Context, sourceURL string, number int) (PullRequestInfo, error) {
 	token, err := a.repositoryToken(ctx, sourceURL)
 	if err != nil {
@@ -242,6 +304,14 @@ func (a *githubApp) updateComment(ctx context.Context, sourceURL string, number 
 		return err
 	}
 	return (&github{base: a.base, token: token}).updateComment(ctx, sourceURL, number, commentID, body)
+}
+
+func (a *githubApp) reactComment(ctx context.Context, sourceURL string, number int, commentID, reaction string) error {
+	token, err := a.repositoryToken(ctx, sourceURL)
+	if err != nil {
+		return err
+	}
+	return (&github{base: a.base, token: token}).reactComment(ctx, sourceURL, number, commentID, reaction)
 }
 
 func (a *githubApp) commitStatus(ctx context.Context, sourceURL string, status RunStatus) error {

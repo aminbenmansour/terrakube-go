@@ -164,6 +164,7 @@ type provider interface {
 	pullRequest(context.Context, string, int) (PullRequestInfo, error)
 	postComment(context.Context, string, int, string) (string, error)
 	updateComment(context.Context, string, int, string, string) error
+	reactComment(context.Context, string, int, string, string) error
 	commitStatus(context.Context, string, RunStatus) error
 	repositoryPermission(context.Context, string, string, string) (string, error)
 }

@@ -53,6 +53,12 @@ type commentAPI struct {
 	posted   []string
 	updated  []string
 	postPath []string
+	reaction []reactionPost
+}
+
+type reactionPost struct {
+	path string
+	body string
 }
 
 func newCommentAPI(t *testing.T) (*commentAPI, *httptest.Server) {
@@ -62,12 +68,15 @@ func newCommentAPI(t *testing.T) (*commentAPI, *httptest.Server) {
 		body, _ := io.ReadAll(r.Body)
 		api.mu.Lock()
 		defer api.mu.Unlock()
-		switch r.Method {
-		case http.MethodPost:
+		switch {
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/reactions"):
+			api.reaction = append(api.reaction, reactionPost{path: r.URL.Path, body: string(body)})
+			_, _ = io.WriteString(w, `{}`)
+		case r.Method == http.MethodPost:
 			api.posted = append(api.posted, string(body))
 			api.postPath = append(api.postPath, r.URL.Path)
 			_, _ = io.WriteString(w, `{"id":123}`)
-		case http.MethodPatch:
+		case r.Method == http.MethodPatch:
 			api.updated = append(api.updated, string(body))
 			_, _ = io.WriteString(w, `{}`)
 		default:
@@ -205,6 +214,51 @@ func TestPublishPlanComment(t *testing.T) {
 	}
 	if stub.recordID == nil || *stub.recordID != "123" || stub.recordErr != nil {
 		t.Errorf("recorded id = %v, error = %v", stub.recordID, stub.recordErr)
+	}
+}
+
+// The command comment gets a checkmark when the run completed and a cross for
+// every other terminal status, matching upstream's acknowledgeCompletion.
+func TestCompletionReactionForCommandComment(t *testing.T) {
+	for _, tc := range []struct {
+		status string
+		want   string
+	}{
+		{status: "completed", want: "+1"},
+		{status: "failed", want: "-1"},
+		{status: "cancelled", want: "-1"},
+	} {
+		t.Run(tc.status, func(t *testing.T) {
+			stub, backend, layout, api := commentFixture(t, tc.status, false)
+			commandComment := "55"
+			stub.job.CommandCommentID = &commandComment
+			backend.objects[layout.Output("org-1", 7, "step-1")] = []byte("some output\n")
+
+			runTick(t, stub, backend, layout)
+
+			api.mu.Lock()
+			defer api.mu.Unlock()
+			if len(api.reaction) != 1 ||
+				api.reaction[0].path != "/repos/acme/infra/issues/comments/55/reactions" {
+				t.Fatalf("reactions = %+v", api.reaction)
+			}
+			if !strings.Contains(api.reaction[0].body, `"content":"`+tc.want+`"`) {
+				t.Errorf("reaction body = %s, want %s", api.reaction[0].body, tc.want)
+			}
+		})
+	}
+}
+
+func TestNoCompletionReactionWithoutCommandComment(t *testing.T) {
+	stub, backend, layout, api := commentFixture(t, "completed", false)
+	backend.objects[layout.Output("org-1", 7, "step-1")] = []byte("some output\n")
+
+	runTick(t, stub, backend, layout)
+
+	api.mu.Lock()
+	defer api.mu.Unlock()
+	if len(api.reaction) != 0 {
+		t.Errorf("reactions = %+v, want none without a command comment", api.reaction)
 	}
 }
 
