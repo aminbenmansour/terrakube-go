@@ -123,6 +123,20 @@ func TestUpgradeFromV050(t *testing.T) {
 	if applied != 2 {
 		t.Errorf("new migrations applied = %d, want 2", applied)
 	}
+
+	var tokenTable, tokenColumn bool
+	if err := pool.QueryRow(ctx, `
+		SELECT to_regclass('github_app_token') IS NOT NULL,
+		       EXISTS (SELECT 1 FROM information_schema.columns
+		               WHERE table_schema = current_schema()
+		                 AND table_name = 'module'
+		                 AND column_name = 'github_app_token_id')`).
+		Scan(&tokenTable, &tokenColumn); err != nil {
+		t.Fatalf("check github app token schema: %v", err)
+	}
+	if !tokenTable || !tokenColumn {
+		t.Errorf("github app token schema = table %v, module column %v; want both", tokenTable, tokenColumn)
+	}
 }
 
 // migrationsUpTo copies the migrations embedded today up to and including last,
