@@ -1507,7 +1507,19 @@ no approval step for a soft violation to wait on), and notifies as a normal
 evaluation does. Because the job table has no `terraform_plan` column, the
 drift job points at its source run with `triggered_by_job_id` and the executor
 reads that run's plan JSON; upstream copies the plan URL onto the drift job
-instead. Policy evaluations (`policy_override` cascades)
+instead. The executor runs OPA for a `policyEvaluation` step when the job has a
+source run and `via` is `DRIFT` or `UI`; other flows still treat the step as
+already handled by the plan.
+
+`POST /policy/v1/organization/:org/workspace/:ws/evaluation` queues the same
+evaluation manually from the console. It answers `application/json` with
+upstream's `{"message": ...}` errors: 400 for a malformed id, a deleted
+workspace, or no completed non-drift run with archived plan JSON; 404 for an
+unknown workspace or one in another organization; 409 for a locked workspace;
+403 without `manageWorkspace` or `planJob` (owners excepted). Otherwise it
+creates a `via=UI` `policyEvaluation` job pointing at the last completed run's
+plan, queues it, and answers 202 with `{"jobId": "<id>", "status": "pending"}`.
+Policy evaluations (`policy_override` cascades)
 and their archived violations JSON are pruned after 90 days by the same daily
 leader sweep as the notification outbox.
 
@@ -1853,9 +1865,10 @@ running.
   the job to `waitingApproval` and records the team it names in
   `job.approval_team`; `auto-apply` jobs approve themselves and
   continue, and a policy violation still waits for a person. A
-  `policyEvaluation` step completes: Go evaluates a workspace's policies
-  inside the plan step, which stores the job's evaluations and gates its
-  approval, so upstream's separate OPA step has nothing to add. A
+  `policyEvaluation` step re-evaluates the source run's archived plan when the
+  job has a `triggered_by_job_id` and `via` is `DRIFT` or `UI`; in every other
+  flow it completes, because Go evaluates a workspace's policies inside the
+  plan step, which stores the job's evaluations and gates its approval. A
   `disableWorkspace` step finishes the run, disables the workspace's
   schedules, cancels its other active runs and soft deletes the workspace, as
   upstream's API-side step does. A `scheduleTemplates` step creates one

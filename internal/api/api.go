@@ -25,6 +25,7 @@ import (
 	"github.com/aminbenmansour/terrakube-go/internal/rsql"
 	"github.com/aminbenmansour/terrakube-go/internal/storage"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
+	"github.com/aminbenmansour/terrakube-go/internal/tfstate"
 )
 
 // Deps are the collaborators the management API needs.
@@ -74,6 +75,9 @@ type Deps struct {
 	RegistryURL string
 	// Queue starts a run the API created. Nil refuses run creation with 503.
 	Queue JobQueue
+	// Layout builds object-store keys for archived plans read by policy
+	// evaluation.
+	Layout tfstate.Layout
 	// RunTriggerLocker serializes an organization's run-trigger graph edits
 	// across API replicas. Nil keeps the per-replica checks only.
 	RunTriggerLocker interface {

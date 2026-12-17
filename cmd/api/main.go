@@ -197,6 +197,7 @@ func run() error {
 		Lists:             base,
 		Logger:            logger,
 		PublicURL:         cfg.PublicURL,
+		Storage:           storeBackend,
 		AuthToken:         cfg.AuthToken,
 		Verifiers:         verifiers,
 		PATs:              patService,
@@ -206,6 +207,7 @@ func run() error {
 		WebhookV1Disabled: cfg.WebhookV1Disabled,
 		WebhookV1Secret:   cfg.WebhookV1Secret,
 		Queue:             q,
+		Layout:            tfstate.NewLayout(cfg.Storage.Type),
 		RunTriggerLocker:  db.NewLocker(pool),
 	}
 	handler.Mount(api.MountPrefix, api.New(apiDeps))
@@ -253,6 +255,17 @@ func run() error {
 		AuthToken:   cfg.AuthToken,
 		Verifiers:   verifiers,
 		CORSOrigins: cfg.CORSOrigins,
+	}))
+	handler.Mount("/policy/v1", api.NewPolicyEvaluation(api.Deps{
+		Store:       querier,
+		Storage:     storeBackend,
+		Layout:      tfstate.NewLayout(cfg.Storage.Type),
+		Queue:       q,
+		Logger:      logger,
+		AuthToken:   cfg.AuthToken,
+		Verifiers:   verifiers,
+		CORSOrigins: cfg.CORSOrigins,
+		AdminGroup:  cfg.AdminGroup,
 	}))
 	handler.Mount("/registry/v1", api.NewPublicRegistry(api.Deps{
 		Logger:      logger,

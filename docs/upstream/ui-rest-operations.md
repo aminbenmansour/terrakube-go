@@ -36,6 +36,7 @@ returns 404, and the page that calls it shows an error or an empty state.
 | `action` | list, get, create, patch, delete | implemented |
 | `/organization/:id/operations` | 1 | **missing** — the vocabulary endpoint the filter builder reads |
 | `/doc` | 1 | implemented — upstream's OpenAPI spec served as JSON |
+| `/policy/v1/.../workspace/:id/evaluation` | 1 | implemented — queues a manual policy evaluation against the last archived plan |
 
 Consequence: the UI can load and browse organizations, projects, workspaces and
 the workspace page's GraphQL data, but the variable editor and run details do

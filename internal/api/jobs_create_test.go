@@ -77,14 +77,18 @@ func (s *stubQuerier) CreateJob(_ context.Context, arg store.CreateJobParams) (s
 		ID: int64(len(s.jobs) + 1), OrganizationID: arg.OrganizationID, WorkspaceID: arg.WorkspaceID,
 		Status: arg.Status, Via: arg.Via, CreatedBy: arg.CreatedBy, Tcl: arg.Tcl,
 		TemplateReference: arg.TemplateReference, CommitID: arg.CommitID, OverrideBranch: arg.OverrideBranch,
-		PlanChanges: arg.PlanChanges, Refresh: arg.Refresh,
+		PlanChanges: arg.PlanChanges, Refresh: arg.Refresh, TriggeredByJobID: arg.TriggeredByJobID,
 	}
 	s.jobs = append(s.jobs, job)
 	return job, nil
 }
 
 func (s *stubQuerier) CreateStep(_ context.Context, arg store.CreateStepParams) (store.Step, error) {
-	return store.Step{ID: arg.ID, JobID: arg.JobID, StepNumber: arg.StepNumber, Name: arg.Name, Status: arg.Status}, s.err
+	step := store.Step{ID: arg.ID, JobID: arg.JobID, StepNumber: arg.StepNumber, Name: arg.Name, Status: arg.Status}
+	if s.err == nil {
+		s.steps = append(s.steps, step)
+	}
+	return step, s.err
 }
 
 func (s *stubQuerier) CreateAddress(context.Context, store.CreateAddressParams) (store.Address, error) {
