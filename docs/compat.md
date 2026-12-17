@@ -1129,10 +1129,11 @@ required (`409`) and is upstream's `JobStatus` enum (`400 Invalid value: x`).
 `PATCH /notification_configuration/:id/relationships/templates` replaces the
 "applies to these templates" set wholesale; an empty list means every template,
 and an unknown template is `404`, as upstream. Deleting a configuration cascades
-its triggers and template links. Two divergences: an unknown attribute in a
-PATCH is ignored here (upstream `404 Unknown attribute`) and the workspace
-relationship is emitted as JSON null (upstream emits `data:null` plus empty
-`triggers`/`templates`/`policySet` arrays). Real delivery (#155) is driven by
+its triggers and template links. Every configuration carries upstream's
+`organization`, `policySet`, `templates`, `triggers` and `workspace`
+relationships filled with resource identifiers, the last `data:null` for an
+organization-wide configuration. A divergence: an unknown attribute in a PATCH
+is ignored here (upstream `404 Unknown attribute`). Real delivery (#155) is driven by
 `notification_outbox`: every job status update
 writes one row per matching configuration in the same statement, so a crash
 cannot lose it. A configuration matches when it is active, is workspace-scoped

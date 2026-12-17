@@ -30,9 +30,6 @@ here is expected to match upstream for a supported client.
 
 - **`module.github_app_token_id` is omitted.** There is no GitHub App credential
   table; nothing in the UI or the registry reads the column.
-- **A notification configuration's `workspace` relationship is `null`**, where
-  upstream emits `data:null` plus empty `triggers`/`templates`/`policySet`
-  arrays.
 - **Duplicate `access.name` in one workspace answers `409`**; upstream's unique
   constraint surfaces as `500`.
 
