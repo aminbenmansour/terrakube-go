@@ -224,6 +224,12 @@ Terrakube uses an environment variable, the Go services accept it as an alias
 Storage defaults to the local filesystem (`TERRAKUBE_STORAGE_LOCAL_PATH`).
 Set `TERRAKUBE_STORAGE_TYPE=s3` for S3/MinIO.
 
+The Terraform Cloud workspace importer at `/importer/tfcloud` only talks to
+sites in `TERRAKUBE_IMPORTER_ALLOWED_URL` (comma-separated, default
+`https://app.terraform.io`; upstream alias `ImporterAllowedUrl`). Imported state
+history links use `TERRAKUBE_HOSTNAME` (upstream alias `TerrakubeHostname`),
+which defaults to the host of `TERRAKUBE_PUBLIC_URL`.
+
 `TERRAKUBE_ENCRYPTION_KEYS` is a comma-separated `id:base64key` keyring
 (32-byte keys) used to encrypt variable values, VCS/SSH credentials and
 notification signing secrets at rest. `TERRAKUBE_ENCRYPTION_ACTIVE_KEY`

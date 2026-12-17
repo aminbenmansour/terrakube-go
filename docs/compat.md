@@ -1750,6 +1750,76 @@ Two extensions the wizard's issue (#156) asked for, absent upstream:
 status). The access token is decrypted by the store for the provider call and
 never returned or logged.
 
+## Terraform Cloud importer — `/importer/tfcloud`
+
+Implemented in `internal/api/importer*.go` from upstream's `TfCloudController`
+and `WorkspaceService`. The route requires bearer authentication like the rest
+of the authenticated surface; upstream has no controller `@PreAuthorize`, so
+there is no organization/role check beyond authentication. Requests require
+both `X-TFC-Url` and `X-TFC-Token` headers (`400` if either is absent);
+`GET /workspaces` also requires `organization` (`400` if absent). Outbound
+requests carry `Authorization: Bearer <token>` and
+`Content-Type: application/vnd.api+json`. API metadata requests (`429`) are
+retried up to three attempts, honouring a numeric `Retry-After` or otherwise
+backing off 1s then 2s capped at 5s. A final `429` answers `429` with
+`Retry-After` when upstream sent one and the plain body `Terraform Cloud API
+rate limit exceeded. Please wait a moment and try again.`. Hosted state
+downloads are not retried, matching upstream: a raw-state `429` answers `429`,
+while a JSON-state `429` becomes the JSON warning below.
+
+| Method | Path | Behaviour |
+| --- | --- | --- |
+| GET | `/workspaces?organization={org}` | Paginates upstream `GET {apiUrl}/organizations/{org}/workspaces?page[size]=50&page[number]=N` until `meta.pagination.next-page` is null. A disallowed `X-TFC-Url` answers `403` `[]` as `application/json`. |
+| GET | `/workspaces/{workspaceId}/varsets` | Paginates `GET {apiUrl}/workspaces/{id}/varsets?page[size]=50&page[number]=N`, skips null entries/attributes, and maps blank names to `Unnamed variable collection (<id>)` or `Unnamed variable collection`. Returns `[{id,name}]`. A disallowed URL answers `403` plain text `Invalid Importer URL, only approved URL are allowed please check with your Terrakube admin`. |
+| GET | `/workspaces/{workspaceId}/sensitive-variables` | Reads `GET {apiUrl}/workspaces/{id}/vars`, keeps `sensitive=true` entries and returns `id`, `key`, `description`, `category` and `hcl`. Same plain `403` message. |
+| POST | `/workspaces` | Creates the workspace, links collections, imports variables, tags and state as below. Success is `200 text/plain` with an HTML `<li>` list, not JSON. Same plain `403` message. |
+
+`X-TFC-Url` must match an entry in the comma-separated
+`TERRAKUBE_IMPORTER_ALLOWED_URL` allowlist (default
+`https://app.terraform.io`; upstream alias `ImporterAllowedUrl`) by scheme,
+hostname, effective port and path prefix (when the allowlist entry has one).
+URLs with userinfo, blank/missing hosts, non-HTTP(S) schemes or malformed
+syntax are refused, as are hosts that do not resolve or resolve to loopback,
+link-local, unspecified, multicast or `169.254.0.0/16` addresses. Outbound
+connections dial the address that was validated (DNS rebinding guard); every
+redirect target is validated the same way and `Authorization` is dropped on a
+cross-origin redirect.
+
+POST import semantics mirror upstream:
+
+- The workspace is created first with `iacType: terraform`, `globalRemoteState:
+  true`, remote-only-project defaults, and `executionMode: local` only when the
+  request says exactly `"local"` (otherwise `remote`). With a VCS id the VCS is
+  looked up and linked, with branch defaulting to `main` when null; without a
+  VCS the branch is `remote-content` and source is `empty`. Workspace creation
+  failures return early as `<li>There was an error creating the workspace:…</li>`.
+- Collection ids are deduplicated in order; blank/non-UUID ids, missing
+  collections, collections in another organization, and already-linked
+  collections are skipped with upstream's warning `<li>` entries. New links get
+  description `Reference created during Terraform Cloud import for collection
+  <name>`.
+- Variables use the upstream `vars` response. Non-sensitive variables keep
+  their value; a selected sensitive variable uses the request's
+  `sourceVariableId` match (first duplicate wins), an unselected sensitive
+  variable is discarded and counted, and a selected blank sensitive value is
+  stored `incomplete=true`. Category `env` maps to `ENV`, anything else to
+  `TERRAFORM`.
+- Workspace tags are read from `relationships/tags`; each is found by
+  destination organization and name, created when absent, then attached as a
+  workspace tag.
+- State comes from `current-state-version`; `404` or null attributes produces
+  `<li>No state to import.</li>`. A history row (`serial=1`, `md5="0"`,
+  `lineage="0"`, null job reference) is created and its output set to
+  `https://<hostname>/tfstate/v1/organization/<org>/workspace/<ws>/state/<history>.json`.
+  The raw state is written through `tfstate.Layout` to both current state and
+  `state/<history>.raw.json` (`backend/` current-state prefix for local,
+  `tfstate/` for S3); the JSON state is written to `state/<history>.json`. A
+  JSON-state failure is a warning and leaves the successfully imported raw
+  state; a raw-state failure returns an error `<li>` without claiming success.
+- `<hostname>` comes from `TERRAKUBE_HOSTNAME` (upstream alias
+  `TerrakubeHostname`), falling back to the host of `TERRAKUBE_PUBLIC_URL` and
+  finally `localhost:8080`.
+
 ## Compatibility tests
 
 - `internal/tfe/contract_test.go` pins the JSON:API media type, success and
