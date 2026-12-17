@@ -9,6 +9,9 @@ SELECT * FROM policy_set
 WHERE organization_id = ANY(sqlc.arg(organization_ids)::text[])
 ORDER BY name, id;
 
+-- name: ListPolicySetIDsByNotificationConfiguration :many
+SELECT id FROM policy_set WHERE notification_configuration_id = $1 ORDER BY id;
+
 -- name: GetPolicySet :one
 SELECT * FROM policy_set WHERE id = $1;
 

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -144,6 +146,98 @@ func TestNotificationConfigurationJSONAPI(t *testing.T) {
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Invalid value: not-a-uuid") {
 		t.Errorf("bad id = %d; body = %s", rec.Code, rec.Body.String())
 	}
+}
+
+func TestNotificationConfigurationRelationships(t *testing.T) {
+	const policySetID = "58585858-5858-4858-8858-585858585858"
+	configID := notificationConfigID
+	q := newNotificationStub()
+	q.policySets = []store.PolicySet{{
+		ID: policySetID, Name: "set", OrganizationID: notificationOrgID,
+		NotificationConfigurationID: &configID,
+	}}
+	h := notificationTestAPI(q)
+	root := "/notification_configuration/" + notificationConfigID
+
+	var wantPolicySets = []string{policySetID}
+	check := func(t *testing.T, body []byte, wantTemplates []string) {
+		t.Helper()
+		var doc struct {
+			Data struct {
+				Relationships map[string]struct {
+					Data any `json:"data"`
+				} `json:"relationships"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(body, &doc); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		ids := func(name, typ string) []string {
+			t.Helper()
+			rel, ok := doc.Data.Relationships[name]
+			if !ok {
+				t.Fatalf("relationship %q is missing: %s", name, body)
+			}
+			items, ok := rel.Data.([]any)
+			if !ok {
+				t.Fatalf("relationship %q data = %#v, want an array", name, rel.Data)
+			}
+			out := make([]string, 0, len(items))
+			for _, item := range items {
+				node, _ := item.(map[string]any)
+				if node["type"] != typ {
+					t.Errorf("relationship %q type = %v, want %s", name, node["type"], typ)
+				}
+				out = append(out, node["id"].(string))
+			}
+			return out
+		}
+		if got := ids("policySet", "policy_set"); !reflect.DeepEqual(got, wantPolicySets) {
+			t.Errorf("policySet = %v, want %v", got, wantPolicySets)
+		}
+		if got := ids("templates", "template"); !slices.Equal(got, wantTemplates) {
+			t.Errorf("templates = %v, want %v", got, wantTemplates)
+		}
+		if got := ids("triggers", "notification_trigger"); !reflect.DeepEqual(got, []string{notificationTriggerID}) {
+			t.Errorf("triggers = %v, want [%s]", got, notificationTriggerID)
+		}
+		if ws, ok := doc.Data.Relationships["workspace"]; !ok || ws.Data != nil {
+			t.Errorf("workspace = %+v, want data:null", ws)
+		}
+	}
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, root, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get = %d; body = %s", rec.Code, rec.Body.String())
+	}
+	check(t, rec.Body.Bytes(), nil)
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/organization/"+notificationOrgID+"/notificationConfiguration", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list = %d; body = %s", rec.Code, rec.Body.String())
+	}
+	var list struct {
+		Data []json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list.Data) != 1 {
+		t.Fatalf("list body = %s", rec.Body.String())
+	}
+	check(t, []byte(`{"data":`+string(list.Data[0])+`}`), nil)
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPatch, root+"/relationships/templates",
+		strings.NewReader(`{"data":[{"type":"template","id":"`+notificationTemplateID+`"}]}`)))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("templates patch = %d; body = %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, root, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get after patch = %d; body = %s", rec.Code, rec.Body.String())
+	}
+	check(t, rec.Body.Bytes(), []string{notificationTemplateID})
 }
 
 func TestNotificationTriggersAndTemplates(t *testing.T) {

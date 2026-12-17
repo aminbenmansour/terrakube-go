@@ -2416,6 +2416,16 @@ func (s *stubQuerier) DeleteNotificationConfiguration(_ context.Context, id stri
 	return s.err
 }
 
+func (s *stubQuerier) ListPolicySetIDsByNotificationConfiguration(_ context.Context, configurationID *string) ([]string, error) {
+	var out []string
+	for _, set := range s.policySets {
+		if configurationID != nil && set.NotificationConfigurationID != nil && *set.NotificationConfigurationID == *configurationID {
+			out = append(out, set.ID)
+		}
+	}
+	return out, s.err
+}
+
 func (s *stubQuerier) ListNotificationTriggersByConfiguration(_ context.Context, configurationID string) ([]store.NotificationTrigger, error) {
 	var out []store.NotificationTrigger
 	for _, trigger := range s.triggers {

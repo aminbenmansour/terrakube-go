@@ -279,7 +279,14 @@ func (a *API) policySetDocument(w http.ResponseWriter, r *http.Request, set stor
 			}
 			return jsonapi.Resource{}, nil, false
 		}
-		included = append(included, notificationConfigurationResource(config))
+		rels, err := a.notificationConfigurationRelationships(r.Context(), config.ID)
+		if err != nil {
+			if !a.writeStoreError(w, "load notification relationships", err) {
+				a.internalError(w, "load notification relationships", err)
+			}
+			return jsonapi.Resource{}, nil, false
+		}
+		included = append(included, notificationConfigurationResource(config, rels))
 	}
 	return policySetResource(set, children), included, true
 }
