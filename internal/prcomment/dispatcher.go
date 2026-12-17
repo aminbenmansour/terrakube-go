@@ -121,6 +121,17 @@ func (d *Dispatcher) publish(ctx context.Context, job store.Job) {
 	}
 	connection := connectionFor(vcsRow, d.VCSAllowLocal)
 	sourceURL := strValue(workspace.Source)
+	if job.CommandCommentID != nil && *job.CommandCommentID != "" {
+		reaction := vcsprovider.CommentReactionFailure
+		if strings.EqualFold(job.Status, "completed") {
+			reaction = vcsprovider.CommentReactionSuccess
+		}
+		if err := vcsprovider.ReactToPullRequestComment(ctx, connection, sourceURL,
+			int(*job.PrNumber), *job.CommandCommentID, reaction); err != nil {
+			d.logger().Warn("acknowledge PR comment completion",
+				"job_id", job.ID, "comment_id", *job.CommandCommentID, "error", err)
+		}
+	}
 	body, err := d.render(ctx, job, workspace)
 	if err != nil {
 		d.record(ctx, job.ID, nil, err.Error())
