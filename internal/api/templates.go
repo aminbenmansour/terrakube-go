@@ -16,6 +16,11 @@ type templateAttrs struct {
 	Tcl         *string `json:"tcl"`
 }
 
+var templateAttributes = map[string]bool{
+	"name": true, "description": true, "version": true, "tcl": true,
+	"createdBy": true, "createdDate": true, "updatedBy": true, "updatedDate": true,
+}
+
 func templateResource(template store.Template) jsonapi.Resource {
 	return jsonapi.Resource{
 		Type: "template",
@@ -161,6 +166,9 @@ func decodeTemplateAttrs(w http.ResponseWriter, r *http.Request) (templateAttrs,
 		return templateAttrs{}, nil, false
 	}
 	if !requireType(w, data, "template") {
+		return templateAttrs{}, nil, false
+	}
+	if !requireKnownAttributes(w, data, "template", templateAttributes) {
 		return templateAttrs{}, nil, false
 	}
 	attrs, err := jsonapi.DecodeAttributes[templateAttrs](data)

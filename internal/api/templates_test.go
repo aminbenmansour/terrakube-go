@@ -165,3 +165,35 @@ func TestTemplateJSONAPI(t *testing.T) {
 		t.Errorf("bad id = %d; body = %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestTemplateRejectsUnknownAttributes(t *testing.T) {
+	for _, tc := range []struct {
+		name, method, path, body string
+	}{
+		{
+			name: "create", method: http.MethodPost,
+			path: "/organization/" + templateOrgID + "/template",
+			body: `{"data":{"type":"template","attributes":{"name":"Apply","bogus":true}}}`,
+		},
+		{
+			name: "patch", method: http.MethodPatch,
+			path: "/organization/" + templateOrgID + "/template/" + templateID,
+			body: `{"data":{"type":"template","id":"` + templateID + `","attributes":{"description":"renamed","bogus":true}}}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := newTemplateStub()
+			rec := httptest.NewRecorder()
+			templateTestAPI(q).ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body)))
+			if rec.Code != http.StatusNotFound {
+				t.Fatalf("status = %d, want 404: %s", rec.Code, rec.Body.String())
+			}
+			if !strings.Contains(rec.Body.String(), "Unknown attribute bogus in template") {
+				t.Errorf("body = %s, want unknown attribute detail", rec.Body.String())
+			}
+			if q.created != nil || q.updated != nil {
+				t.Error("write was applied despite an unknown attribute")
+			}
+		})
+	}
+}

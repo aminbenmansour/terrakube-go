@@ -39,6 +39,12 @@ type notificationConfigurationAttrs struct {
 	MessageStyle   *string `json:"messageStyle"`
 }
 
+var notificationConfigurationAttributes = map[string]bool{
+	"name": true, "description": true, "channelType": true, "destinationUrl": true,
+	"signingSecret": true, "active": true, "messageStyle": true,
+	"createdBy": true, "createdDate": true, "updatedBy": true, "updatedDate": true,
+}
+
 type notificationTriggerAttrs struct {
 	JobStatus *string `json:"jobStatus"`
 }
@@ -452,6 +458,9 @@ func decodeNotificationConfigurationAttrs(w http.ResponseWriter, r *http.Request
 		return notificationConfigurationAttrs{}, nil, false
 	}
 	if !requireType(w, data, "notification_configuration") {
+		return notificationConfigurationAttrs{}, nil, false
+	}
+	if !requireKnownAttributes(w, data, "notification_configuration", notificationConfigurationAttributes) {
 		return notificationConfigurationAttrs{}, nil, false
 	}
 	attrs, err := jsonapi.DecodeAttributes[notificationConfigurationAttrs](data)

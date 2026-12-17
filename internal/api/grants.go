@@ -23,6 +23,11 @@ type grantAttrs struct {
 	DestroyJob      *bool   `json:"destroyJob"`
 }
 
+var grantAttributes = map[string]bool{
+	"name": true, "role": true, "manageWorkspace": true, "manageState": true,
+	"manageJob": true, "planJob": true, "approveJob": true, "destroyJob": true,
+}
+
 func accessResource(access store.Access) jsonapi.Resource {
 	return jsonapi.Resource{
 		Type: "access",
@@ -127,6 +132,9 @@ func (a *API) createWorkspaceAccess(w http.ResponseWriter, r *http.Request) {
 	if !requireType(w, data, "access") {
 		return
 	}
+	if !requireKnownAttributes(w, data, "access", grantAttributes) {
+		return
+	}
 	attrs, err := jsonapi.DecodeAttributes[grantAttrs](data)
 	if err != nil {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attributes", err.Error())
@@ -172,6 +180,9 @@ func (a *API) updateWorkspaceAccess(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !requireType(w, data, "access") {
+		return
+	}
+	if !requireKnownAttributes(w, data, "access", grantAttributes) {
 		return
 	}
 	attrs, err := jsonapi.DecodeAttributes[grantAttrs](data)
@@ -268,6 +279,9 @@ func (a *API) createProjectAccess(w http.ResponseWriter, r *http.Request) {
 	if !requireType(w, data, "project_access") {
 		return
 	}
+	if !requireKnownAttributes(w, data, "project_access", grantAttributes) {
+		return
+	}
 	attrs, err := jsonapi.DecodeAttributes[grantAttrs](data)
 	if err != nil {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attributes", err.Error())
@@ -309,6 +323,9 @@ func (a *API) updateProjectAccess(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !requireType(w, data, "project_access") {
+		return
+	}
+	if !requireKnownAttributes(w, data, "project_access", grantAttributes) {
 		return
 	}
 	attrs, err := jsonapi.DecodeAttributes[grantAttrs](data)

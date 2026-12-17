@@ -683,3 +683,15 @@ func requireType(w http.ResponseWriter, data *jsonapi.RequestData, want string) 
 	}
 	return true
 }
+
+// requireKnownAttributes mirrors Elide's 404 when a request names an attribute
+// the resource does not have.
+func requireKnownAttributes(w http.ResponseWriter, data *jsonapi.RequestData, resourceType string, allowed map[string]bool) bool {
+	for name := range data.Attributes {
+		if !allowed[name] {
+			jsonapi.WriteError(w, http.StatusNotFound, "Not Found", "Unknown attribute "+name+" in "+resourceType)
+			return false
+		}
+	}
+	return true
+}
