@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 #
-# Browser end-to-end journey against a real upstream UI build:
+# Browser end-to-end journey against a built UI, upstream or the console:
 # Dex login, organization, project, CLI-driven workspace, variable, a run with
 # live and archived logs, and a duplicate-name failure.
 #
 #   TERRAKUBE_E2E_UI_DIR=/path/to/ui/build ./scripts/ui-e2e.sh
 #
-# The build is the upstream React UI (`yarn build` in terrakube/ui). The script
+# The build is either the upstream React UI (`yarn build` in terrakube/ui) or
+# the console (`bun run build` in terrakube-ui). The script
 # starts Postgres/Redis/MinIO if needed, migrates, then runs Dex, a fixture
 # release index, the API (serving the UI), and the executor with a fake
 # Terraform. It refuses to start when something already listens on its ports,

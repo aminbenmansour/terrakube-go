@@ -2091,6 +2091,10 @@ The React UI talks REST/JSON:API plus:
   updates (`ui/src/modules/api/subscriptionClient.ts`).
 - **SSE** event streams for run logs (`eventStream.ts`, `Last-Event-ID`
   support).
+- **OpenAPI document** at `GET /doc`, which upstream Elide generates for the
+  `/api/v1` surface and the UI's API reference (`/api-docs`) reads. The API
+  serves upstream's published spec (`openapi-spec/v2_27_0.yml`, Apache-2.0)
+  as JSON behind the same bearer-token authentication as `/api/v1`.
 
 Consequence: M5 needs a GraphQL query surface for ten operations over ten entity
 types, not the whole Elide schema. The schema only has to cover the entities and

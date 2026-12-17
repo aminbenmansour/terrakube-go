@@ -141,7 +141,7 @@ tfe-smoke: ## Run the TFE v2 API smoke test against a running server
 executor-e2e: ## Run a real OpenTofu plan/apply through the executor
 	./scripts/executor-e2e.sh
 
-ui-e2e: ## Run the browser journey against an upstream UI build (TERRAKUBE_E2E_UI_DIR)
+ui-e2e: ## Run the browser journey against a built UI (TERRAKUBE_E2E_UI_DIR)
 	./scripts/ui-e2e.sh
 
 tofu-state-conformance: ## Run the OpenTofu HTTP backend conformance test
