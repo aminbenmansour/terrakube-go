@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -42,7 +43,13 @@ type notificationTriggerAttrs struct {
 	JobStatus *string `json:"jobStatus"`
 }
 
-func notificationConfigurationResource(config store.NotificationConfiguration) jsonapi.Resource {
+type notificationConfigurationRelationships struct {
+	policySets []string
+	templates  []string
+	triggers   []string
+}
+
+func notificationConfigurationResource(config store.NotificationConfiguration, rels notificationConfigurationRelationships) jsonapi.Resource {
 	workspace := jsonapi.NullLink()
 	if config.WorkspaceID != nil {
 		workspace = jsonapi.Link("workspace", *config.WorkspaceID)
@@ -64,9 +71,34 @@ func notificationConfigurationResource(config store.NotificationConfiguration) j
 		},
 		Relationships: map[string]jsonapi.Relationship{
 			"organization": jsonapi.Link("organization", config.OrganizationID),
+			"policySet":    jsonapi.LinkList("policy_set", rels.policySets...),
+			"templates":    jsonapi.LinkList("template", rels.templates...),
+			"triggers":     jsonapi.LinkList("notification_trigger", rels.triggers...),
 			"workspace":    workspace,
 		},
 	}
+}
+
+// notificationConfigurationRelationships loads the to-many relationships
+// Elide emits as resource identifiers on every configuration.
+func (a *API) notificationConfigurationRelationships(ctx context.Context, configID string) (notificationConfigurationRelationships, error) {
+	var rels notificationConfigurationRelationships
+	var err error
+	if rels.policySets, err = a.deps.Store.ListPolicySetIDsByNotificationConfiguration(ctx, &configID); err != nil {
+		return rels, err
+	}
+	if rels.templates, err = a.deps.Store.ListNotificationConfigurationTemplateIDs(ctx, configID); err != nil {
+		return rels, err
+	}
+	triggers, err := a.deps.Store.ListNotificationTriggersByConfiguration(ctx, configID)
+	if err != nil {
+		return rels, err
+	}
+	rels.triggers = make([]string, 0, len(triggers))
+	for _, trigger := range triggers {
+		rels.triggers = append(rels.triggers, trigger.ID)
+	}
+	return rels, nil
 }
 
 func notificationTriggerResource(trigger store.NotificationTrigger) jsonapi.Resource {
@@ -139,7 +171,14 @@ func (a *API) notificationWorkspace(w http.ResponseWriter, r *http.Request) (sto
 func (a *API) writeNotificationConfigurations(w http.ResponseWriter, r *http.Request, configs []store.NotificationConfiguration) {
 	resources := make([]jsonapi.Resource, 0, len(configs))
 	for _, config := range configs {
-		resources = append(resources, notificationConfigurationResource(config))
+		rels, err := a.notificationConfigurationRelationships(r.Context(), config.ID)
+		if err != nil {
+			if !a.writeStoreError(w, "load notification relationships", err) {
+				a.internalError(w, "load notification relationships", err)
+			}
+			return
+		}
+		resources = append(resources, notificationConfigurationResource(config, rels))
 	}
 	jsonapi.WriteCollection(w, http.StatusOK, resources, len(resources), jsonapi.Page{}, jsonapi.ParseFieldsets(r))
 }
@@ -149,7 +188,14 @@ func (a *API) getNotificationConfiguration(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
-	jsonapi.WriteResource(w, http.StatusOK, notificationConfigurationResource(config), jsonapi.ParseFieldsets(r))
+	rels, err := a.notificationConfigurationRelationships(r.Context(), config.ID)
+	if err != nil {
+		if !a.writeStoreError(w, "load notification relationships", err) {
+			a.internalError(w, "load notification relationships", err)
+		}
+		return
+	}
+	jsonapi.WriteResource(w, http.StatusOK, notificationConfigurationResource(config, rels), jsonapi.ParseFieldsets(r))
 }
 
 func (a *API) createNotificationConfiguration(w http.ResponseWriter, r *http.Request) {
@@ -212,7 +258,7 @@ func (a *API) createNotificationConfigurationIn(w http.ResponseWriter, r *http.R
 		}
 		return
 	}
-	jsonapi.WriteResource(w, http.StatusCreated, notificationConfigurationResource(config), jsonapi.ParseFieldsets(r))
+	jsonapi.WriteResource(w, http.StatusCreated, notificationConfigurationResource(config, notificationConfigurationRelationships{}), jsonapi.ParseFieldsets(r))
 }
 
 func (a *API) updateNotificationConfiguration(w http.ResponseWriter, r *http.Request) {

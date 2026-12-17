@@ -49,6 +49,7 @@ type stubQuerier struct {
 	webhookEvents         []store.WebhookEvent
 	repoWebhooks          []store.RepoWebhook
 	notifications         []store.NotificationConfiguration
+	policySets            []store.PolicySet
 	triggers              []store.NotificationTrigger
 	notificationTemplates map[string][]string
 	deliveries            []store.ListNotificationDeliveriesByWorkspaceRow
