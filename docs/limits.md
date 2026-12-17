@@ -28,8 +28,6 @@ here is expected to match upstream for a supported client.
 
 ## Resource fields
 
-- **`module.github_app_token_id` is omitted.** There is no GitHub App credential
-  table; nothing in the UI or the registry reads the column.
 - **Duplicate `access.name` in one workspace answers `409`**; upstream's unique
   constraint surfaces as `500`.
 

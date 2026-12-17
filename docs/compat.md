@@ -1237,10 +1237,8 @@ import wizard makes before offering to import a module that already exists. The 
 match upstream's `^[A-Za-z0-9]{1,64}$`, with its exact `400` message; missing
 required attributes answer `409`, and an invalid module-version status answers
 `400 Invalid value: x`. Deleting a module cascades its version rows. Writes need
-a team's `manageModule` permission, as upstream. Divergence: upstream's
-`module.github_app_token_id` column is omitted because this implementation has
-no GitHub App credentials table; nothing in the UI or the registry service reads
-it.
+a team's `manageModule` permission, as upstream. The module row carries
+upstream's nullable `github_app_token_id` link to `github_app_token`.
 
 The refresh poller runs inside the API process every
 `TERRAKUBE_MODULE_REFRESH_INTERVAL` (default `15m`; `0` disables it). It runs
@@ -2126,8 +2124,9 @@ data can be imported and the UI's assumptions hold. Core tables implemented in
 (`id`, `type`, `history_id`) used by the hosted-state and rollback flows.
 
 `migrations/0029_provider_module.sql` adds upstream's `provider`, `version`,
-`implementation`, `module` and `module_version` tables. `module` omits
-`github_app_token_id` (no GitHub App credentials in this implementation).
+`implementation`, `module` and `module_version` tables. `migrations/0045_github_app_token.sql`
+adds upstream's `github_app_token` table and `module.github_app_token_id`
+foreign key for schema parity; the API does not cache tokens there.
 
 `migrations/0035_repo_webhook.sql` adds upstream's shared repository hook
 tables `repo_webhook` and `repo_webhook_delivery` (the latter is an internal
