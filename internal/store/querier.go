@@ -237,6 +237,7 @@ type Querier interface {
 	ListGlobalVariableSecrets(ctx context.Context) ([]ListGlobalVariableSecretsRow, error)
 	ListGlobalVariableSecretsAfter(ctx context.Context, arg ListGlobalVariableSecretsAfterParams) ([]ListGlobalVariableSecretsAfterRow, error)
 	ListGlobalVariablesByOrganization(ctx context.Context, organizationID string) ([]Globalvar, error)
+	ListHistoryByWorkspace(ctx context.Context, workspaceID string) ([]History, error)
 	ListImplementations(ctx context.Context, versionID string) ([]Implementation, error)
 	ListImplementationsByOrganization(ctx context.Context, organizationID string) ([]Implementation, error)
 	ListItemsByCollection(ctx context.Context, collectionID string) ([]Item, error)

@@ -1072,6 +1072,44 @@ func (q *Queries) ListDecidedJobsToWake(ctx context.Context) ([]Job, error) {
 	return items, nil
 }
 
+const listHistoryByWorkspace = `-- name: ListHistoryByWorkspace :many
+SELECT id, workspace_id, job_reference, output, serial, md5, lineage, created_date, created_by, updated_date, updated_by FROM history
+WHERE workspace_id = $1
+ORDER BY created_date DESC, id DESC
+`
+
+func (q *Queries) ListHistoryByWorkspace(ctx context.Context, workspaceID string) ([]History, error) {
+	rows, err := q.db.Query(ctx, listHistoryByWorkspace, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []History{}
+	for rows.Next() {
+		var i History
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.JobReference,
+			&i.Output,
+			&i.Serial,
+			&i.Md5,
+			&i.Lineage,
+			&i.CreatedDate,
+			&i.CreatedBy,
+			&i.UpdatedDate,
+			&i.UpdatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listJobsByOrganization = `-- name: ListJobsByOrganization :many
 SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments, target_addrs, replace_addrs, approval_team, terraform_plan_artifacts, terraform_plan_artifacts_checksum FROM job
 WHERE organization_id = $1 AND deleted = false

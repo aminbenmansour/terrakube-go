@@ -255,6 +255,9 @@ Notes:
 - `GET` on the `/state/...` and plan-artifact paths returns an empty `200`
   response when the object is missing, because the controller returns the
   storage byte slice directly.
+- `GET /organization/:org/workspace/:ws?include=history` adds
+  `relationships.history` and the workspace's `history` resources in `included`,
+  newest first; the States screen reads state versions from that include.
 
 Auth for executor calls is HTTP Basic with username `terraform` and an
 internal JWT as the password (bearer tokens are also accepted). The JWT is
@@ -266,8 +269,8 @@ length (HS256, HS384, HS512). Missing or invalid credentials return `401`;
 wrong organization/workspace scope or a non-executor token returns `403`.
 Writes additionally require an active step. The configured
 `TERRAKUBE_AUTH_TOKEN` (the development user token) is accepted for state reads
-because the CLI downloads hosted state with its own credentials; it is never
-accepted for backend writes.
+and rollback because the CLI downloads hosted state and the console rolls it
+back with its own credentials; it is never accepted for backend writes.
 
 A runner token may read another workspace's state in the same organization when
 that workspace shares it: `globalRemoteState` opens it to the whole
