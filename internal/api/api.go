@@ -78,6 +78,12 @@ type Deps struct {
 	// Layout builds object-store keys for archived plans read by policy
 	// evaluation.
 	Layout tfstate.Layout
+	// Hostname is the public host (optionally with port) used in imported
+	// Terraform Cloud state output URLs, upstream's io.terrakube.hostname.
+	Hostname string
+	// ImporterAllowedURL is the comma-separated allowlist for the Terraform
+	// Cloud importer's X-TFC-Url header.
+	ImporterAllowedURL string
 	// RunTriggerLocker serializes an organization's run-trigger graph edits
 	// across API replicas. Nil keeps the per-replica checks only.
 	RunTriggerLocker interface {

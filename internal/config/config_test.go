@@ -9,6 +9,12 @@ import (
 var allKeys = []string{
 	"TERRAKUBE_ENV",
 	"TERRAKUBE_PUBLIC_URL",
+	"TERRAKUBE_HOSTNAME",
+	"TerrakubeHostname",
+	"IO_TERRAKUBE_HOSTNAME",
+	"TERRAKUBE_IMPORTER_ALLOWED_URL",
+	"ImporterAllowedUrl",
+	"IO_TERRAKUBE_IMPORTER_ALLOWEDURL",
 	"TERRAKUBE_LOG_LEVEL",
 	"TERRAKUBE_DATABASE_URL",
 	"DATABASE_URL",
@@ -98,6 +104,12 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.PublicURL != "http://localhost:8080" {
 		t.Errorf("PublicURL = %q, want http://localhost:8080", cfg.PublicURL)
 	}
+	if cfg.Hostname != "localhost:8080" {
+		t.Errorf("Hostname = %q, want localhost:8080", cfg.Hostname)
+	}
+	if cfg.ImporterAllowedURL != "https://app.terraform.io" {
+		t.Errorf("ImporterAllowedURL = %q, want https://app.terraform.io", cfg.ImporterAllowedURL)
+	}
 	if cfg.StateMaxSizeBytes != 104857600 {
 		t.Errorf("StateMaxSizeBytes = %d, want 104857600", cfg.StateMaxSizeBytes)
 	}
@@ -145,6 +157,8 @@ func TestLoadOverrides(t *testing.T) {
 	t.Setenv("TERRAKUBE_STORAGE_TYPE", "s3")
 	t.Setenv("TERRAKUBE_STORAGE_S3_BUCKET", "state")
 	t.Setenv("TERRAKUBE_PUBLIC_URL", "https://terrakube.example.com/")
+	t.Setenv("TerrakubeHostname", "terrakube.example.com:8443")
+	t.Setenv("ImporterAllowedUrl", "https://app.terraform.io,https://tfe.example.com/api/v2")
 	t.Setenv("TERRAKUBE_EXECUTOR_JOB_TIMEOUT", "45m")
 	t.Setenv("TERRAKUBE_MODULE_REFRESH_INTERVAL", "90s")
 	t.Setenv("TERRAKUBE_DEX_ENABLED", "true")
@@ -176,6 +190,12 @@ func TestLoadOverrides(t *testing.T) {
 	}
 	if cfg.PublicURL != "https://terrakube.example.com" {
 		t.Errorf("PublicURL = %q, want trailing slash trimmed", cfg.PublicURL)
+	}
+	if cfg.Hostname != "terrakube.example.com:8443" {
+		t.Errorf("Hostname = %q, want terrakube.example.com:8443", cfg.Hostname)
+	}
+	if cfg.ImporterAllowedURL != "https://app.terraform.io,https://tfe.example.com/api/v2" {
+		t.Errorf("ImporterAllowedURL = %q, want both entries", cfg.ImporterAllowedURL)
 	}
 	if cfg.ExecutorJobTimeout != 45*time.Minute {
 		t.Errorf("ExecutorJobTimeout = %v, want 45m", cfg.ExecutorJobTimeout)
@@ -311,5 +331,29 @@ func TestDatabaseURLFallback(t *testing.T) {
 	}
 	if cfg.DatabaseURL != "postgres://new@db/terrakube" {
 		t.Errorf("DatabaseURL = %q, want TERRAKUBE_DATABASE_URL to win", cfg.DatabaseURL)
+	}
+}
+
+func TestHostnameAndImporterDefaultsFromPublicURL(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("TERRAKUBE_PUBLIC_URL", "https://terrakube.example.com:9443/")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.Hostname != "terrakube.example.com:9443" {
+		t.Errorf("Hostname = %q, want host from PublicURL", cfg.Hostname)
+	}
+	t.Setenv("TERRAKUBE_HOSTNAME", "override.example.com")
+	t.Setenv("TERRAKUBE_IMPORTER_ALLOWED_URL", "https://tfe.example.com")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.Hostname != "override.example.com" {
+		t.Errorf("Hostname = %q, want TERRAKUBE_HOSTNAME", cfg.Hostname)
+	}
+	if cfg.ImporterAllowedURL != "https://tfe.example.com" {
+		t.Errorf("ImporterAllowedURL = %q, want TERRAKUBE_IMPORTER_ALLOWED_URL", cfg.ImporterAllowedURL)
 	}
 }
