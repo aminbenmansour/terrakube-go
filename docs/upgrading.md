@@ -7,6 +7,7 @@
 | Terraform CLI | 1.5.7, 1.9.8, 1.13.5 | `cloud` block, remote backend, `terraform login`. The API speaks the TFE v2 contract those releases use; older releases are untested, not blocked. |
 | OpenTofu CLI | 1.13.9 | Same protocol as Terraform and the same provider via its explicit `registry.terraform.io` address; `scripts/tofu-state-conformance.sh` and `scripts/executor-e2e.sh` drive it. |
 | Upstream UI | a build of `terrakube/ui`; REST/GraphQL surface audited at `c460c84` (2026-11-19) | Built with `yarn build` and served from `TERRAKUBE_UI_DIR`; the GraphQL operations are captured in `docs/upstream/ui-operations.md`. |
+| Console | `terrakube-ui`, embedded in published API images at `/ui` | Built with `bun run build`; falls back to an upstream build when `TERRAKUBE_UI_DIR` points at one. |
 | Terrakube provider | `terrakube-io/terrakube` 0.35.1 | `scripts/provider-acceptance.sh` creates an organization, project, CLI workspace and variable with it, and CI runs the script on the three Terraform releases above. |
 | PostgreSQL | 16 | What CI runs and what the Helm chart deploys. |
 | Redis | 7 | The queue and live log fan-out. |

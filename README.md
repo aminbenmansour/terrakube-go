@@ -114,7 +114,13 @@ endpoints. Audience validation is opt-in via
 `TERRAKUBE_AUTH_TOKEN` and Dex disabled the API accepts everything, which is the
 current way to browse the UI locally.
 
-The build is upstream's, unmodified, and it comes from
+The API image published by the release workflow embeds the console build from
+`terrakube-ui` at `/ui` and sets `TERRAKUBE_UI_DIR=/ui`; the release workflow
+builds it from the private repository's `main` with Bun. An explicit
+`TERRAKUBE_UI_DIR` still selects another build, so the upstream build remains a
+fallback.
+
+The upstream build is unmodified, and it comes from
 [terraform-ui-build](https://github.com/aminbenmansour/terraform-ui-build): a pinned pipeline
 that clones `terrakube-io/terrakube` at a tag, builds it with upstream's own
 Node/Yarn, and publishes an nginx image plus a tarball of the static build.
