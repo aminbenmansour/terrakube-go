@@ -58,12 +58,6 @@ here is expected to match upstream for a supported client.
   `path_with_namespace`, as upstream does; a renamed project is found again
   once the workspace source URL names the new path.
 
-## Security
-
-- **Bitbucket Server is told apart from Cloud by `/rest/api/1.0` in `apiUrl`**;
-  a Server URL without that path is read as Cloud. Webhook registration is
-  Cloud-only.
-
 ## Operations
 
 - **Single-writer background work.** One API replica runs schedules, run-trigger
