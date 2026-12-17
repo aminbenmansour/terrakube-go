@@ -5,20 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/aminbenmansour/terrakube-go/internal/hclliteral"
 )
 
 // Run variables arrive as {"key": "name", "value": "<HCL literal>"}, the shape
 // the Terraform/OpenTofu CLI sends for its -var, -var-file and TF_VAR_ inputs.
-// Upstream's CliRunVariables validates them; the literal is kept as received and
-// parsed by Terraform when the run executes.
-//
-// shortcut: only the name, the emptiness, the NUL and the size are checked, not
-// the HCL literal itself. A malformed literal reaches Terraform, which refuses
-// the run with its own error; upgrade to a literal parser if the API must reject
-// it before dispatch.
+// Upstream's CliRunVariables validates the literal at creation; the literal is
+// kept as received and decoded or written to a variable file by the executor.
 type runVariable struct {
 	Key   string  `json:"key"`
 	Value *string `json:"value"`
@@ -29,12 +25,10 @@ const (
 	maxRunVariablesBytes = 64 << 10
 )
 
-var runVariableName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*$`)
-
 // parseRunVariables validates the run's variables and returns the non-null
-// literals in request order. An empty value, a duplicate or an invalid name is
-// an error; a literal "null" leaves the workspace value in place, as upstream
-// does.
+// literals in request order. An empty value, a duplicate, an invalid name or a
+// malformed HCL literal is an error; a literal "null" leaves the workspace
+// value in place, as upstream does.
 func parseRunVariables(entries []runVariable) (map[string]string, error) {
 	if len(entries) == 0 {
 		return nil, nil
@@ -47,7 +41,7 @@ func parseRunVariables(entries []runVariable) (map[string]string, error) {
 		if entry.Value == nil {
 			return nil, errors.New("each run variable needs a string key and a string value")
 		}
-		if !runVariableName.MatchString(entry.Key) {
+		if !hclliteral.ValidName(entry.Key) {
 			return nil, errors.New("run variable names must be valid Terraform variable names")
 		}
 		if strings.HasPrefix(entry.Key, "TF_VAR_") {
@@ -65,6 +59,13 @@ func parseRunVariables(entries []runVariable) (map[string]string, error) {
 		}
 		if literal == "null" {
 			continue
+		}
+		parsed, err := hclliteral.Parse(literal)
+		if err != nil {
+			return nil, fmt.Errorf("Run variable '%s' does not have a valid HCL literal value", entry.Key)
+		}
+		if strings.ContainsRune(parsed.Decoded, 0) {
+			return nil, fmt.Errorf("run variable %q must not contain NUL characters", entry.Key)
 		}
 		variables[entry.Key] = literal
 	}
