@@ -47,7 +47,9 @@ TERRAKUBE_E2E_UI_DIR=$PWD/../terrakube-ui/dist make ui-e2e
 ```
 
 CI runs the same journey on every push, building upstream `2.34.3` from source
-and installing Chromium.
+and installing Chromium. A second job, `console-e2e`, builds this console from
+the private `terrakube-ui` repository through the read-only
+`TERRAKUBE_UI_DEPLOY_KEY` deploy key and runs the same journey against it.
 
 `npx playwright install chromium` is needed on a machine without Google Chrome;
 the config uses the bundled Chromium in CI and the installed Chrome elsewhere

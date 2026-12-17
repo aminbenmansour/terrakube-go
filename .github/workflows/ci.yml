@@ -314,3 +314,59 @@ jobs:
           name: ui-e2e-report
           path: e2e/ui/test-results
           retention-days: 7
+
+  console-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      # The console is private until it replaces upstream, so CI reads it with a
+      # read-only deploy key stored as TERRAKUBE_UI_DEPLOY_KEY.
+      - name: Build the console UI
+        env:
+          SSH_KEY: ${{ secrets.TERRAKUBE_UI_DEPLOY_KEY }}
+        run: |
+          set -eu
+          mkdir -p ~/.ssh
+          ssh-keyscan github.com >> ~/.ssh/known_hosts
+          eval "$(ssh-agent -s)"
+          echo "$SSH_KEY" | ssh-add -
+          git clone --depth 1 git@github.com:aminbenmansour/terrakube-ui.git "$RUNNER_TEMP/terrakube-ui"
+          cd "$RUNNER_TEMP/terrakube-ui"
+          bun install --frozen-lockfile
+          bun run build
+          cp -a dist "$RUNNER_TEMP/ui-build"
+
+      - name: Install podman
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman
+
+      - name: Install the browser
+        working-directory: e2e/ui
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run the browser journey
+        env:
+          TERRAKUBE_E2E_UI_DIR: ${{ runner.temp }}/ui-build
+        run: ./scripts/ui-e2e.sh
+
+      - name: Upload the failure report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: console-e2e-report
+          path: e2e/ui/test-results
+          retention-days: 7
