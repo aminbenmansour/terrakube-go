@@ -26,10 +26,9 @@ func newBitbucket(base string, connection Connection) (*bitbucket, error) {
 		return nil, failed(http.StatusBadRequest,
 			"This Bitbucket connection has no access token; connect it with OAuth or store a token")
 	}
-	// Both flavours are stored as BITBUCKET and told apart by apiUrl: the UI
-	// always points Server at .../rest/api/1.0 and Cloud at api.bitbucket.org.
-	// shortcut: a Server URL without that path is read as Cloud.
-	cloud := !strings.Contains(strings.ToLower(connection.APIURL), "/rest/api/1.0")
+	// Both flavours are stored as BITBUCKET; upstream tells them apart by
+	// api.bitbucket.org in apiUrl and treats everything else as Server.
+	cloud := strings.Contains(base, "api.bitbucket.org")
 	return &bitbucket{
 		base: base, token: connection.AccessToken, cloud: cloud, allowLocal: connection.AllowLocal,
 	}, nil

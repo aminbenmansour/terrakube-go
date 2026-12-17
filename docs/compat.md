@@ -1721,8 +1721,9 @@ account names from the profile and accounts APIs, repositories read
 `/:org/_apis/git/repositories?api-version=7.0` (search and paging run client
 side, as upstream does), and branches read `/:org/:project/refs?filter=heads/`
 for a `organization/project/repository` full name. Bitbucket Cloud and
-Bitbucket Server are both stored as `BITBUCKET` and told apart by `apiUrl`
-(`/rest/api/1.0` means Server); their webhook registration is Cloud-only.
+Bitbucket Server are both stored as `BITBUCKET` and told apart by `apiUrl`:
+`api.bitbucket.org` means Cloud and any other host is Server, as upstream's
+`isCloud`; their webhook registration is Cloud-only.
 
 A `GITHUB` connection with a private key and no access token is a GitHub App:
 the stored client id is the App id and the private key signs a new RS256 app JWT
