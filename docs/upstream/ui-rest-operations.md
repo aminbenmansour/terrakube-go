@@ -34,7 +34,8 @@ returns 404, and the page that calls it shows an error or an empty state.
 | `/organization/:id/globalvar` | 4 | implemented |
 | `POST /operations` (atomic extension) | 2 (`add`, `update` workspace) | implemented |
 | `action` | list, get, create, patch, delete | implemented |
-| `/organization/:id/operations`, `/doc` | 2 | **missing** — the vocabulary endpoint the filter builder reads |
+| `/organization/:id/operations` | 1 | **missing** — the vocabulary endpoint the filter builder reads |
+| `/doc` | 1 | implemented — upstream's OpenAPI spec served as JSON |
 
 Consequence: the UI can load and browse organizations, projects, workspaces and
 the workspace page's GraphQL data, but the variable editor and run details do
