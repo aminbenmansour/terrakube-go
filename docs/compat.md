@@ -2123,8 +2123,9 @@ Implemented so far (`internal/graphql`, backed by gqlgen):
 - Missing tables the UI reads were added in migration `0005_graphql_entities.sql`
   (`access`, `project_access`, `notification_configuration`,
   `notification_trigger`, `notification_configuration_template`).
-- **Static hosting.** Set `TERRAKUBE_UI_DIR` to an upstream UI build and the API
-  serves it at `/`: `index.html` for `/` and every extensionless path (so deep
+- **Static hosting.** Set `TERRAKUBE_UI_DIR` to an upstream UI build or the
+  console build (`terrakube-ui/dist`) and the API serves it at `/`:
+  `index.html` for `/` and every extensionless path (so deep
   links work), `/assets/*` immutable, a missing asset a real 404, and
   `/env-config.js` generated from `TERRAKUBE_PUBLIC_URL`,
   `TERRAKUBE_DEX_CLIENT_ID`, `TERRAKUBE_DEX_ISSUER_URL` and the build version
