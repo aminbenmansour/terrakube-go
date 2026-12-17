@@ -717,6 +717,30 @@ func (q *Queries) ListPolicyExemptionsByPolicySet(ctx context.Context, policySet
 	return items, nil
 }
 
+const listPolicySetIDsByNotificationConfiguration = `-- name: ListPolicySetIDsByNotificationConfiguration :many
+SELECT id FROM policy_set WHERE notification_configuration_id = $1 ORDER BY id
+`
+
+func (q *Queries) ListPolicySetIDsByNotificationConfiguration(ctx context.Context, notificationConfigurationID *string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listPolicySetIDsByNotificationConfiguration, notificationConfigurationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPolicySetParameters = `-- name: ListPolicySetParameters :many
 SELECT id, policy_set_id, parameter_key, parameter_value, description, created_date, updated_date, created_by, updated_by FROM policy_set_parameter WHERE policy_set_id = $1 ORDER BY parameter_key, id
 `

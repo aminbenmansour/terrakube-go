@@ -277,6 +277,7 @@ type Querier interface {
 	ListPolicyEvaluationsByJob(ctx context.Context, jobID int64) ([]ListPolicyEvaluationsByJobRow, error)
 	ListPolicyExemptionsByOrganization(ctx context.Context, organizationID string) ([]PolicyExemption, error)
 	ListPolicyExemptionsByPolicySet(ctx context.Context, policySetID string) ([]PolicyExemption, error)
+	ListPolicySetIDsByNotificationConfiguration(ctx context.Context, notificationConfigurationID *string) ([]string, error)
 	ListPolicySetParameters(ctx context.Context, policySetID string) ([]PolicySetParameter, error)
 	ListPolicySets(ctx context.Context) ([]PolicySet, error)
 	ListPolicySetsByOrganization(ctx context.Context, organizationID string) ([]PolicySet, error)
