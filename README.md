@@ -128,18 +128,11 @@ Nothing is forked, and never run `yarn build` against a patched checkout — a U
 that only works with our patches would hide exactly the API gaps this project is
 about.
 
-For the split-origin deployment, run the UI as its own container instead of
-setting `TERRAKUBE_UI_DIR`:
-
-```bash
-docker compose -f deploy/compose/compose.yaml --profile app --profile ui up
-```
-
-That pulls `ghcr.io/aminbenmansour/terraform-ui-build`, a private package: log in to
-`ghcr.io` first, or set `TERRAKUBE_UI_IMAGE` to a local build of
-[terraform-ui-build](https://github.com/aminbenmansour/terraform-ui-build). The image takes
-its configuration from `REACT_APP_*` environment variables, so the same image
-serves any stack.
+The upstream build remains a fallback: download a tarball from
+[terraform-ui-build](https://github.com/aminbenmansour/terraform-ui-build) or
+build upstream with its own `yarn build`, then point `TERRAKUBE_UI_DIR` at it.
+There is no separate UI container in the compose stack; the API serves whichever
+build is configured.
 
 `TERRAKUBE_CORS_ORIGINS` (comma-separated) restricts browser access to
 `/api/v1`, `/graphql/api/v1` and `/subscriptions`; leaving it empty keeps the
