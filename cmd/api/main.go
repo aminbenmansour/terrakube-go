@@ -248,6 +248,12 @@ func run() error {
 		VCSAllowLocal:      cfg.VCSAllowLocal,
 		PRBaseBranchFilter: cfg.WebhookPRBaseBranchFilter,
 	}))
+	handler.Mount("/doc", api.NewDoc(api.Deps{
+		Logger:      logger,
+		AuthToken:   cfg.AuthToken,
+		Verifiers:   verifiers,
+		CORSOrigins: cfg.CORSOrigins,
+	}))
 	handler.Mount("/registry/v1", api.NewPublicRegistry(api.Deps{
 		Logger:      logger,
 		AuthToken:   cfg.AuthToken,
