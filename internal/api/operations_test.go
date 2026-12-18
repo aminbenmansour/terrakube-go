@@ -179,6 +179,31 @@ func TestAtomicOperationFailureMatchesUpstreamEnvelope(t *testing.T) {
 	}
 }
 
+// The duplicate-name check is a precommit lifecycle hook upstream, so its
+// exception comes from outside the atomic processor: a single JSON:API error
+// document with the hook's status rather than the per-operation array.
+func TestAtomicOperationWorkspaceNameConflictIsASingleError(t *testing.T) {
+	s := newWorkspaceStub()
+	s.nameTaken = true
+	rec := serveAtomic(t, s, `{"atomic:operations":[{"op":"add","href":"/organization/`+relOrgID+`/workspace",
+		"data":{"type":"workspace","lid":"11111111-1111-4111-8111-111111111111",
+		"attributes":{"name":"from-ui","source":"https://github.com/x/y.git","branch":"main","terraformVersion":"1.9.0"}}}]}`, true)
+
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409; body = %s", rec.Code, rec.Body.String())
+	}
+	if strings.HasPrefix(strings.TrimSpace(rec.Body.String()), "[") ||
+		strings.Contains(rec.Body.String(), "Subsequent operation failed.") {
+		t.Fatalf("body = %s, want a single JSON:API error document", rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "A workspace named from-ui already exists in this organization.") {
+		t.Errorf("body = %s, want the duplicate-name detail", rec.Body.String())
+	}
+	if s.created != nil {
+		t.Error("workspace was created despite the duplicate name")
+	}
+}
+
 func TestAtomicOperationOnAnotherOrganizationsWorkspaceIsNotFound(t *testing.T) {
 	rec := serveAtomic(t, newWorkspaceStub(),
 		`{"atomic:operations":[{"op":"update","href":"/organization/`+foreignOrg+`/workspace/`+relWorkspace+`",

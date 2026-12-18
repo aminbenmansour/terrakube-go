@@ -34,6 +34,10 @@ type atomicErrorWriter struct {
 	header http.Header
 	status int
 	body   bytes.Buffer
+
+	// precommit marks errors upstream raises from a precommit lifecycle hook
+	// (workspace name conflicts); those bypass the per-operation failure array.
+	precommit bool
 }
 
 func newAtomicErrorWriter() *atomicErrorWriter {
@@ -69,6 +73,16 @@ type atomicErrorItem struct {
 // a later one failed, the failed one carries its detail and status, and later
 // operations never ran.
 func writeAtomicFailure(w http.ResponseWriter, operations, failedAt int, failure *atomicErrorWriter) {
+	if failure.precommit {
+		w.Header().Set("Content-Type", jsonapi.MediaType+"; charset=utf-8")
+		status := failure.status
+		if status == 0 {
+			status = http.StatusInternalServerError
+		}
+		w.WriteHeader(status)
+		_, _ = w.Write(failure.body.Bytes())
+		return
+	}
 	detail, status := atomicErrorDetails(failure)
 	containers := make([]atomicErrorContainer, operations)
 	for i := range containers {
@@ -219,6 +233,9 @@ func (a *API) atomicWorkspace(w http.ResponseWriter, r *http.Request, operation 
 		}
 		ws, ok := a.createWorkspaceFromData(w, r, orgID, operation.Data)
 		if !ok {
+			if out, isWriter := w.(*atomicErrorWriter); isWriter && out.status == http.StatusConflict {
+				out.precommit = true
+			}
 			return nil, false
 		}
 		return workspaceResource(ws), true
@@ -237,6 +254,9 @@ func (a *API) atomicWorkspace(w http.ResponseWriter, r *http.Request, operation 
 			return nil, false
 		}
 		if !a.applyWorkspaceUpdate(w, r, ws, operation.Data) {
+			if out, isWriter := w.(*atomicErrorWriter); isWriter && out.status == http.StatusConflict {
+				out.precommit = true
+			}
 			return nil, false
 		}
 		return nil, true
