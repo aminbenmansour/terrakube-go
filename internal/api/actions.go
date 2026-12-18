@@ -24,6 +24,12 @@ type actionAttrs struct {
 	Active          *bool   `json:"active"`
 }
 
+var actionAttributes = map[string]bool{
+	"name": true, "label": true, "category": true, "description": true,
+	"type": true, "action": true, "displayCriteria": true, "version": true, "active": true,
+	"createdBy": true, "createdDate": true, "updatedBy": true, "updatedDate": true,
+}
+
 func actionResource(action store.Action) jsonapi.Resource {
 	return jsonapi.Resource{
 		Type: "action",
@@ -137,6 +143,9 @@ func (a *API) createAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !requireKnownAttributes(w, data, "action", actionAttributes) {
+		return
+	}
 	attrs, ok := decodeActionAttrs(w, data)
 	if !ok {
 		return
@@ -179,6 +188,9 @@ func (a *API) updateAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !requireType(w, data, "action") {
+		return
+	}
+	if !requireKnownAttributes(w, data, "action", actionAttributes) {
 		return
 	}
 
