@@ -26,6 +26,13 @@ type vcsAttrs struct {
 	PrivateKey     *string `json:"privateKey"`
 }
 
+var vcsAttributes = map[string]bool{
+	"name": true, "description": true, "vcsType": true, "clientId": true, "clientSecret": true,
+	"accessToken": true, "callback": true, "redirectUrl": true, "endpoint": true, "apiUrl": true,
+	"connectionType": true, "status": true, "privateKey": true,
+	"createdBy": true, "createdDate": true, "updatedBy": true, "updatedDate": true,
+}
+
 var (
 	vcsTypes = map[string]bool{
 		"GITHUB": true, "GITLAB": true, "BITBUCKET": true,
@@ -282,6 +289,9 @@ func decodeVCSAttrs(w http.ResponseWriter, r *http.Request) (vcsAttrs, *jsonapi.
 		return vcsAttrs{}, nil, false
 	}
 	if !requireType(w, data, "vcs") {
+		return vcsAttrs{}, nil, false
+	}
+	if !requireKnownAttributes(w, data, "vcs", vcsAttributes) {
 		return vcsAttrs{}, nil, false
 	}
 	attrs, err := jsonapi.DecodeAttributes[vcsAttrs](data)

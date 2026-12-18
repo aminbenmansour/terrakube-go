@@ -24,6 +24,9 @@ const (
 	unknownAttrItemID    = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 	unknownAttrTriggerID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 	unknownAttrSSHID     = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+	unknownAttrVCSID     = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+	unknownAttrWebhookID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+	unknownAttrEventID   = "ffffffff-ffff-4fff-8fff-ffffffffffff"
 )
 
 const unknownAttrActionID = "terrakube.test"
@@ -44,6 +47,10 @@ type unknownAttrStub struct {
 	item       store.Item
 	trigger    store.WorkspaceRunTrigger
 	sshKey     store.Ssh
+	vcs        store.Vc
+	webhook    store.Webhook
+	event      store.WebhookEvent
+	job        store.Job
 	writes     []string
 }
 
@@ -143,6 +150,22 @@ func (s *unknownAttrStub) GetSSHKey(context.Context, string) (store.Ssh, error) 
 	return s.sshKey, nil
 }
 
+func (s *unknownAttrStub) GetVCS(context.Context, string) (store.Vc, error) {
+	return s.vcs, nil
+}
+
+func (s *unknownAttrStub) GetWebhook(context.Context, string) (store.Webhook, error) {
+	return s.webhook, nil
+}
+
+func (s *unknownAttrStub) GetWebhookEvent(context.Context, string) (store.WebhookEvent, error) {
+	return s.event, nil
+}
+
+func (s *unknownAttrStub) GetJob(context.Context, int64) (store.Job, error) {
+	return s.job, nil
+}
+
 func TestUnknownAttributesAreRejected(t *testing.T) {
 	base := func() *unknownAttrStub {
 		return &unknownAttrStub{
@@ -164,7 +187,11 @@ func TestUnknownAttributesAreRejected(t *testing.T) {
 				DestinationWorkspaceID: unknownAttrWSID,
 				OrganizationID:         unknownAttrOrgID,
 			},
-			sshKey: store.Ssh{ID: unknownAttrSSHID, Name: strPtr("deploy"), OrganizationID: unknownAttrOrgID},
+			sshKey:  store.Ssh{ID: unknownAttrSSHID, Name: strPtr("deploy"), OrganizationID: unknownAttrOrgID},
+			vcs:     store.Vc{ID: unknownAttrVCSID, Name: "gh", OrganizationID: unknownAttrOrgID},
+			webhook: store.Webhook{ID: unknownAttrWebhookID, WorkspaceID: unknownAttrWSID},
+			event:   store.WebhookEvent{ID: unknownAttrEventID, WebhookID: unknownAttrWebhookID},
+			job:     store.Job{ID: 10, OrganizationID: unknownAttrOrgID},
 		}
 	}
 
@@ -321,6 +348,51 @@ func TestUnknownAttributesAreRejected(t *testing.T) {
 			name: "agent create", method: http.MethodPost, path: "/organization/" + unknownAttrOrgID + "/agent",
 			resourceType: "agent",
 			body:         `{"data":{"type":"agent","attributes":{"name":"pool","bogus":true}}}`,
+		},
+		{
+			name: "vcs create", method: http.MethodPost, path: "/organization/" + unknownAttrOrgID + "/vcs",
+			resourceType: "vcs",
+			body:         `{"data":{"type":"vcs","attributes":{"name":"gh","bogus":true}}}`,
+		},
+		{
+			name: "vcs patch", method: http.MethodPatch,
+			path:         "/organization/" + unknownAttrOrgID + "/vcs/" + unknownAttrVCSID,
+			resourceType: "vcs",
+			body:         `{"data":{"type":"vcs","id":"` + unknownAttrVCSID + `","attributes":{"description":"x","bogus":true}}}`,
+		},
+		{
+			name: "webhook create", method: http.MethodPost,
+			path:         "/organization/" + unknownAttrOrgID + "/workspace/" + unknownAttrWSID + "/webhook",
+			resourceType: "webhook",
+			body:         `{"data":{"type":"webhook","attributes":{"migratedV2":true,"bogus":true}}}`,
+		},
+		{
+			name: "webhook patch", method: http.MethodPatch,
+			path:         "/organization/" + unknownAttrOrgID + "/workspace/" + unknownAttrWSID + "/webhook/" + unknownAttrWebhookID,
+			resourceType: "webhook",
+			body:         `{"data":{"type":"webhook","id":"` + unknownAttrWebhookID + `","attributes":{"migratedV2":true,"bogus":true}}}`,
+		},
+		{
+			name: "webhook event create", method: http.MethodPost,
+			path:         "/organization/" + unknownAttrOrgID + "/workspace/" + unknownAttrWSID + "/webhook/" + unknownAttrWebhookID + "/events",
+			resourceType: "webhook_event",
+			body:         `{"data":{"type":"webhook_event","attributes":{"branch":"main","bogus":true}}}`,
+		},
+		{
+			name: "webhook event patch", method: http.MethodPatch,
+			path:         "/organization/" + unknownAttrOrgID + "/workspace/" + unknownAttrWSID + "/webhook/" + unknownAttrWebhookID + "/events/" + unknownAttrEventID,
+			resourceType: "webhook_event",
+			body:         `{"data":{"type":"webhook_event","id":"` + unknownAttrEventID + `","attributes":{"branch":"main","bogus":true}}}`,
+		},
+		{
+			name: "job create", method: http.MethodPost, path: "/organization/" + unknownAttrOrgID + "/job",
+			resourceType: "job",
+			body:         `{"data":{"type":"job","attributes":{"comments":"x","bogus":true}}}`,
+		},
+		{
+			name: "job patch", method: http.MethodPatch, path: "/organization/" + unknownAttrOrgID + "/job/10",
+			resourceType: "job",
+			body:         `{"data":{"type":"job","id":"10","attributes":{"status":"approved","bogus":true}}}`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
