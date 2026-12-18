@@ -27,6 +27,17 @@ type moduleVersionAttrs struct {
 	DeprecationMessage *string `json:"deprecationMessage"`
 }
 
+var moduleAttributes = map[string]bool{
+	"name": true, "description": true, "provider": true, "source": true,
+	"tagPrefix": true, "folder": true, "downloadQuantity": true,
+	"latestVersion": true, "registryPath": true,
+	"createdBy": true, "createdDate": true, "updatedBy": true, "updatedDate": true,
+}
+
+var moduleVersionAttributes = map[string]bool{
+	"version": true, "commit": true, "gitTag": true, "status": true, "deprecationMessage": true,
+}
+
 func moduleResource(module store.Module, organizationName string, versions []store.ModuleVersion) jsonapi.Resource {
 	ids := make([]string, 0, len(versions))
 	for _, version := range versions {
@@ -340,6 +351,9 @@ func (a *API) updateModuleVersion(w http.ResponseWriter, r *http.Request) {
 	if !requireType(w, data, "module_version") {
 		return
 	}
+	if !requireKnownAttributes(w, data, "module_version", moduleVersionAttributes) {
+		return
+	}
 	attrs, err := jsonapi.DecodeAttributes[moduleVersionAttrs](data)
 	if err != nil {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attributes", err.Error())
@@ -473,6 +487,9 @@ func decodeModuleAttrs(w http.ResponseWriter, r *http.Request) (moduleAttrs, *js
 		return moduleAttrs{}, nil, false
 	}
 	if !requireType(w, data, "module") {
+		return moduleAttrs{}, nil, false
+	}
+	if !requireKnownAttributes(w, data, "module", moduleAttributes) {
 		return moduleAttrs{}, nil, false
 	}
 	attrs, err := jsonapi.DecodeAttributes[moduleAttrs](data)

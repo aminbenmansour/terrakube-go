@@ -33,6 +33,17 @@ type workspaceAttrs struct {
 	SharedIds                       *string `json:"sharedIds"`
 }
 
+var workspaceAttributes = map[string]bool{
+	"name": true, "description": true, "source": true, "branch": true, "folder": true,
+	"lastJobStatus": true, "lastJobDate": true, "locked": true, "deleted": true,
+	"allowRemoteApply": true, "globalRemoteState": true, "projectRemoteState": true,
+	"sharedIds": true, "defaultTemplate": true, "restrictApplyToConfiguredBranch": true,
+	"requireApproveToApply": true, "lockDescription": true, "iacType": true,
+	"moduleSshKey": true, "terraformVersion": true, "executionMode": true,
+	"policyComplianceStatus": true,
+	"createdBy":              true, "createdDate": true, "updatedBy": true, "updatedDate": true,
+}
+
 func (a *API) listWorkspaces(w http.ResponseWriter, r *http.Request) {
 	orgID := param(r, "organizationID")
 	if _, err := a.deps.Store.GetOrganization(r.Context(), orgID); err != nil {
@@ -334,6 +345,9 @@ func (a *API) createWorkspaceFromData(w http.ResponseWriter, r *http.Request, or
 		return store.Workspace{}, false
 	}
 
+	if !requireKnownAttributes(w, data, "workspace", workspaceAttributes) {
+		return store.Workspace{}, false
+	}
 	attrs, err := jsonapi.DecodeAttributes[workspaceAttrs](data)
 	if err != nil {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attributes", err.Error())
@@ -448,6 +462,9 @@ func (a *API) updateWorkspace(w http.ResponseWriter, r *http.Request) {
 // applyWorkspaceUpdate is shared by PATCH and the atomic operations endpoint;
 // it writes the error itself and reports whether the row was updated.
 func (a *API) applyWorkspaceUpdate(w http.ResponseWriter, r *http.Request, ws store.Workspace, data *jsonapi.RequestData) bool {
+	if !requireKnownAttributes(w, data, "workspace", workspaceAttributes) {
+		return false
+	}
 	attrs, err := jsonapi.DecodeAttributes[workspaceAttrs](data)
 	if err != nil {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attributes", err.Error())

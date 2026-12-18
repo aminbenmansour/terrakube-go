@@ -45,6 +45,27 @@ type policyExemptionAttrs struct {
 	ExpiresAt       *time.Time `json:"expiresAt"`
 }
 
+var policySetAttributes = map[string]bool{
+	"name": true, "description": true, "enforcementLevel": true,
+	"shadowEnforcementLevel": true, "overrideTeam": true, "global": true,
+	"repository": true, "branch": true, "folder": true, "opaVersion": true,
+	"createdBy": true, "createdDate": true, "updatedBy": true, "updatedDate": true,
+}
+
+var policyAttachmentAttributes = map[string]bool{
+	"createdBy": true, "createdDate": true, "updatedBy": true, "updatedDate": true,
+}
+
+var policySetParameterAttributes = map[string]bool{
+	"key": true, "value": true, "description": true,
+	"createdBy": true, "createdDate": true, "updatedBy": true, "updatedDate": true,
+}
+
+var policyExemptionAttributes = map[string]bool{
+	"ruleId": true, "ticketReference": true, "justification": true, "expiresAt": true,
+	"createdBy": true, "createdDate": true, "updatedBy": true, "updatedDate": true,
+}
+
 // policySetChildren are the rows upstream serialises as relationships on a
 // policy set, plus the rows an include asks for.
 type policySetChildren struct {
@@ -467,6 +488,9 @@ func (a *API) createPolicyAttachment(w http.ResponseWriter, r *http.Request) {
 	if !requireType(w, data, "policy_attachment") {
 		return
 	}
+	if !requireKnownAttributes(w, data, "policy_attachment", policyAttachmentAttributes) {
+		return
+	}
 	links, ok := policyLinks(w, data, map[string]*string{"workspace": nil, "project": nil, "tag": nil})
 	if !ok {
 		return
@@ -515,6 +539,9 @@ func (a *API) updatePolicyAttachment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !requireType(w, data, "policy_attachment") {
+		return
+	}
+	if !requireKnownAttributes(w, data, "policy_attachment", policyAttachmentAttributes) {
 		return
 	}
 	links, ok := policyLinks(w, data, map[string]*string{
@@ -1120,6 +1147,9 @@ func decodePolicySetAttrs(w http.ResponseWriter, r *http.Request) (policySetAttr
 	if !requireType(w, data, "policy_set") {
 		return policySetAttrs{}, nil, false
 	}
+	if !requireKnownAttributes(w, data, "policy_set", policySetAttributes) {
+		return policySetAttrs{}, nil, false
+	}
 	attrs, err := jsonapi.DecodeAttributes[policySetAttrs](data)
 	if err != nil {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attributes", err.Error())
@@ -1137,6 +1167,9 @@ func decodePolicySetParameterAttrs(w http.ResponseWriter, r *http.Request) (poli
 	if !requireType(w, data, "policy_set_parameter") {
 		return policySetParameterAttrs{}, nil, false
 	}
+	if !requireKnownAttributes(w, data, "policy_set_parameter", policySetParameterAttributes) {
+		return policySetParameterAttrs{}, nil, false
+	}
 	attrs, err := jsonapi.DecodeAttributes[policySetParameterAttrs](data)
 	if err != nil {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attributes", err.Error())
@@ -1152,6 +1185,9 @@ func decodePolicyExemptionAttrs(w http.ResponseWriter, r *http.Request) (policyE
 		return policyExemptionAttrs{}, nil, false
 	}
 	if !requireType(w, data, "policy_exemption") {
+		return policyExemptionAttrs{}, nil, false
+	}
+	if !requireKnownAttributes(w, data, "policy_exemption", policyExemptionAttributes) {
 		return policyExemptionAttrs{}, nil, false
 	}
 	attrs, err := jsonapi.DecodeAttributes[policyExemptionAttrs](data)

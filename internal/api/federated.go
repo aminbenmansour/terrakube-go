@@ -22,6 +22,10 @@ type federatedClaimAttrs struct {
 	ClaimValue *string `json:"claimValue"`
 }
 
+var federatedAttributes = map[string]bool{"name": true, "issuerUrl": true, "audience": true}
+
+var federatedClaimAttributes = map[string]bool{"claimKey": true, "claimValue": true}
+
 func federatedResource(federated store.Federated, claims []store.FederatedClaim) jsonapi.Resource {
 	claimIDs := make([]string, 0, len(claims))
 	for _, claim := range claims {
@@ -346,6 +350,9 @@ func decodeFederatedAttrs(w http.ResponseWriter, r *http.Request) (federatedAttr
 	if !requireType(w, data, "federated") {
 		return federatedAttrs{}, nil, false
 	}
+	if !requireKnownAttributes(w, data, "federated", federatedAttributes) {
+		return federatedAttrs{}, nil, false
+	}
 	attrs, err := jsonapi.DecodeAttributes[federatedAttrs](data)
 	if err != nil {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attributes", err.Error())
@@ -361,6 +368,9 @@ func decodeFederatedClaimAttrs(w http.ResponseWriter, r *http.Request) (federate
 		return federatedClaimAttrs{}, nil, false
 	}
 	if !requireType(w, data, "federated_claim") {
+		return federatedClaimAttrs{}, nil, false
+	}
+	if !requireKnownAttributes(w, data, "federated_claim", federatedClaimAttributes) {
 		return federatedClaimAttrs{}, nil, false
 	}
 	attrs, err := jsonapi.DecodeAttributes[federatedClaimAttrs](data)
