@@ -25,6 +25,19 @@ type itemAttrs struct {
 	Hcl         *bool   `json:"hcl"`
 }
 
+var collectionAttributes = map[string]bool{
+	"name": true, "description": true, "priority": true,
+	"createdBy": true, "createdDate": true, "updatedBy": true, "updatedDate": true,
+}
+
+var itemAttributes = map[string]bool{
+	"key": true, "value": true, "description": true, "category": true, "sensitive": true, "hcl": true,
+}
+
+var referenceAttributes = map[string]bool{
+	"description": true,
+}
+
 // collectionResource carries the audit attributes upstream's Elide serialises
 // even though the editor never sends them. itemIDs and referenceIDs are the
 // relationships the collection page and the workspace drawer read.
@@ -138,6 +151,9 @@ func (a *API) createCollection(w http.ResponseWriter, r *http.Request) {
 	if !requireType(w, data, "collection") {
 		return
 	}
+	if !requireKnownAttributes(w, data, "collection", collectionAttributes) {
+		return
+	}
 	attrs, err := jsonapi.DecodeAttributes[collectionAttrs](data)
 	if err != nil {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attributes", err.Error())
@@ -178,6 +194,9 @@ func (a *API) updateCollection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !requireType(w, data, "collection") {
+		return
+	}
+	if !requireKnownAttributes(w, data, "collection", collectionAttributes) {
 		return
 	}
 	attrs, err := jsonapi.DecodeAttributes[collectionAttrs](data)
@@ -286,6 +305,9 @@ func (a *API) updateCollectionItem(w http.ResponseWriter, r *http.Request) {
 	if !requireType(w, data, "item") {
 		return
 	}
+	if !requireKnownAttributes(w, data, "item", itemAttributes) {
+		return
+	}
 	attrs, err := jsonapi.DecodeAttributes[itemAttrs](data)
 	if err != nil {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attributes", err.Error())
@@ -364,6 +386,9 @@ func (a *API) createCollectionReference(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if !requireType(w, data, "reference") {
+		return
+	}
+	if !requireKnownAttributes(w, data, "reference", referenceAttributes) {
 		return
 	}
 	workspaceID, present, err := jsonapi.RelationshipID(data, "workspace")
@@ -541,6 +566,9 @@ func (a *API) collectionResource(ctx context.Context, w http.ResponseWriter, ope
 
 // decodeItemAttrs validates the NOT NULL columns on a new collection item.
 func decodeItemAttrs(w http.ResponseWriter, data *jsonapi.RequestData) (itemAttrs, bool) {
+	if !requireKnownAttributes(w, data, "item", itemAttributes) {
+		return itemAttrs{}, false
+	}
 	attrs, err := jsonapi.DecodeAttributes[itemAttrs](data)
 	if err != nil {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attributes", err.Error())
