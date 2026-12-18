@@ -1899,8 +1899,18 @@ running.
   repository and `job.commit_id`, `job.override_branch` or `workspace.branch`
   the revision. The synthetic `remote-content` branch is ignored. Clones are
   shallow (`--depth 1`), use `--no-checkout` plus a shallow fetch of the
-  revision, and disable interactive credential prompts. Embedded credentials
-  are stripped from error messages.
+  revision, and disable interactive credential prompts. A workspace VCS
+  connection authenticates the clone with its stored token (a GitHub App
+  connection without a token mints an installation token) through git's
+  environment config, `workspace.ssh` writes its key under `.ssh/` and clones
+  over SSH, and other repositories are cloned anonymously, as upstream's
+  `SetupWorkspaceImpl` does. Submodules are initialized recursively and later
+  origin fetches reuse the same credentials. For Terraform's module downloads
+  the executor sets `GIT_SSH_COMMAND` to the workspace's `module_ssh_key` when
+  set and otherwise to the workspace SSH key; key files stay in the job's
+  private working directory (`.ssh/`, `.sshModule/`), are excluded from
+  artifacts and removed with it. Embedded credentials are stripped from error
+  messages.
 - **Archive safety**: symlinks and hardlinks in an uploaded tarball are dropped.
   Extraction is capped at 128 MiB per file, 1 GiB per archive and 100 000
   entries so a malformed upload cannot exhaust the executor host.
