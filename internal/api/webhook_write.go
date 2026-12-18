@@ -21,6 +21,17 @@ type webhookAttrs struct {
 	MigratedV2 *bool `json:"migratedV2"`
 }
 
+var webhookAttributes = map[string]bool{
+	"remoteHookId": true, "migratedV2": true, "syncError": true,
+	"createdBy": true, "createdDate": true, "updatedBy": true, "updatedDate": true,
+}
+
+var webhookEventAttributes = map[string]bool{
+	"branch": true, "path": true, "templateId": true, "pathType": true, "event": true,
+	"priority": true, "prWorkflowEnabled": true, "prApplyEnabled": true,
+	"createdBy": true, "createdDate": true, "updatedBy": true, "updatedDate": true,
+}
+
 // webhookEventAttrs mirrors upstream's WebhookEvent fields the UI edits.
 type webhookEventAttrs struct {
 	Branch            *string `json:"branch"`
@@ -77,6 +88,9 @@ func (a *API) createWebhook(w http.ResponseWriter, r *http.Request) {
 // createWebhookRow stores the webhook and checks the one invariant upstream's
 // one-to-one relationship implies: a workspace has a single webhook.
 func (a *API) createWebhookRow(w http.ResponseWriter, r *http.Request, ws store.Workspace, data *jsonapi.RequestData, fallbackID string) (store.Webhook, bool) {
+	if !requireKnownAttributes(w, data, "webhook", webhookAttributes) {
+		return store.Webhook{}, false
+	}
 	id := data.ID
 	if id == "" {
 		id = fallbackID
@@ -162,6 +176,9 @@ func (a *API) applyWebhookUpdate(w http.ResponseWriter, r *http.Request, webhook
 }
 
 func (a *API) applyWebhookData(w http.ResponseWriter, r *http.Request, webhook store.Webhook, data *jsonapi.RequestData) (store.Webhook, bool) {
+	if !requireKnownAttributes(w, data, "webhook", webhookAttributes) {
+		return store.Webhook{}, false
+	}
 	attrs, err := jsonapi.DecodeAttributes[webhookAttrs](data)
 	if err != nil {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attributes", err.Error())
@@ -282,6 +299,9 @@ func (a *API) createWebhookEvent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) createWebhookEventRow(w http.ResponseWriter, r *http.Request, ws store.Workspace, webhook store.Webhook, data *jsonapi.RequestData, fallbackID string) (store.WebhookEvent, bool) {
+	if !requireKnownAttributes(w, data, "webhook_event", webhookEventAttributes) {
+		return store.WebhookEvent{}, false
+	}
 	id := data.ID
 	if id == "" {
 		id = fallbackID
@@ -348,6 +368,9 @@ func (a *API) applyWebhookEventUpdate(w http.ResponseWriter, r *http.Request, ws
 }
 
 func (a *API) applyWebhookEventData(w http.ResponseWriter, r *http.Request, ws store.Workspace, webhook store.Webhook, event store.WebhookEvent, data *jsonapi.RequestData) (store.WebhookEvent, bool) {
+	if !requireKnownAttributes(w, data, "webhook_event", webhookEventAttributes) {
+		return store.WebhookEvent{}, false
+	}
 	attrs, err := jsonapi.DecodeAttributes[webhookEventAttrs](data)
 	if err != nil {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attributes", err.Error())

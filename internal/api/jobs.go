@@ -55,6 +55,20 @@ type jobCreateAttrs struct {
 	Via               *string  `json:"via"`
 }
 
+var jobAttributes = map[string]bool{
+	"variables": true, "encryptedVariables": true, "variableNames": true, "variablesAsArguments": true,
+	"comments": true, "status": true, "approvedBy": true, "approvedAt": true, "output": true,
+	"commitId": true, "terraformPlan": true, "terraformPlanArtifacts": true,
+	"terraformPlanArtifactsChecksum": true, "approvalTeam": true, "overrideSource": true,
+	"overrideBranch": true, "templateReference": true, "via": true, "refresh": true,
+	"planChanges": true, "refreshOnly": true, "resolvedTerraformVersion": true, "prNumber": true,
+	"prCommentError": true, "triggeredByJobId": true, "cascadeDepth": true,
+	"dispatchFailureCount": true, "dispatchFirstFailureAt": true, "dispatchLastAttemptAt": true,
+	"dispatchNextRetryAt": true, "dispatchLastError": true, "targetAddrs": true,
+	"replaceAddrs": true,
+	"createdBy":    true, "createdDate": true, "updatedBy": true, "updatedDate": true,
+}
+
 // createJob serves the UI's new-run dialog. Upstream creates the job through
 // Elide and the scheduler fills in its steps; this API creates the row, seeds
 // the template's steps and hands the run to the queue.
@@ -65,6 +79,9 @@ func (a *API) createJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !requireType(w, data, "job") {
+		return
+	}
+	if !requireKnownAttributes(w, data, "job", jobAttributes) {
 		return
 	}
 	workspaceID, present, err := jsonapi.RelationshipID(data, "workspace")
@@ -263,6 +280,9 @@ func (a *API) updateJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !requireType(w, data, "job") {
+		return
+	}
+	if !requireKnownAttributes(w, data, "job", jobAttributes) {
 		return
 	}
 	if !jsonapi.HasAttribute(data, "status") {
