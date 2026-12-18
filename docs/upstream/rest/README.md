@@ -53,7 +53,7 @@ tools that produced them are in
 | `tag` | organization-scoped CRUD; optional name; duplicate name **500** | same routes and optional name; duplicate **409** (unique index) |
 | `workspacetag` | list/create/patch/delete under the workspace; missing/unknown `tagId` **409**; duplicate binding **500** | same routes and 409; duplicate binding **409** |
 | `collection` / `item` / `reference` | organization-scoped CRUD, `GET /reference/:id/collection?include=item`; writes gated on a team permission; missing required attribute **409**; no `priority` means **0** | same routes and statuses; writes need `manageCollection` |
-| `POST /operations` (atomic) | `add`/`update`/`remove`; `Content-Type` **and** `Accept` must be the atomic media type or **415**; a failed batch is **400** with an array of per-operation error containers; an unknown `op` fails parsing with one **400** error | same statuses, media-type check and failure array; workspace and webhook/webhook-event hrefs only |
+| `POST /operations` (atomic) | `add`/`update`/`remove`; `Content-Type` **and** `Accept` must be the atomic media type or **415**; an operation-time failure is **400** with an array of per-operation error containers; a precommit hook conflict (duplicate workspace name) is one **409** error; an unknown `op` fails parsing with one **400** error | same statuses, media-type check, failure array and precommit single error; workspace and webhook/webhook-event hrefs only |
 | Resources | `type`, `id`, `attributes`, `relationships` | `type`, `id`, `attributes`, and `relationships` for the links that exist |
 | Error objects | `detail` only | `detail`, `status`, `title` |
 | Non-member read | **403** `ReadPermission Denied`; the organization list is empty | same |

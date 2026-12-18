@@ -1652,8 +1652,10 @@ otherwise). The success shape is upstream's `{"atomic:results":[{"data":…}]}`.
 A failed batch answers `400` with upstream's array of per-operation containers:
 the failed operation carries `detail` and `status`, earlier operations carry
 "Subsequent operation failed.", and later ones carry "Operation not executed.
-Terminated by earlier failure.". An unknown `op` fails parsing with one `400`
-JSON:API error before any operation runs. Limit: other resource hrefs are not
+Terminated by earlier failure.". A workspace-name conflict is a precommit
+lifecycle hook upstream, so it answers one JSON:API error with `409` instead of
+the array. An unknown `op` fails parsing with one `400` JSON:API error before
+any operation runs. Limit: other resource hrefs are not
 modeled and answer a `400` container with `Unsupported href`; upstream would
 apply the operation to any Elide resource.
 
