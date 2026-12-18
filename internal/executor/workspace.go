@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -22,9 +23,14 @@ import (
 	"github.com/aminbenmansour/terrakube-go/internal/jobflow"
 	"github.com/aminbenmansour/terrakube-go/internal/storage"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
+	"github.com/aminbenmansour/terrakube-go/internal/vcs"
 )
 
-const backendOverrideFile = "terrakube_override.tf"
+const (
+	backendOverrideFile = "terrakube_override.tf"
+	workspaceSSHDir     = ".ssh"
+	moduleSSHDir        = ".sshModule"
+)
 
 // preparedWorkspace is a job's isolated working tree and the environment it
 // should run with. secrets are the values that must never reach a log.
@@ -37,6 +43,9 @@ type preparedWorkspace struct {
 	// job without scripts never clones it.
 	tools      toolsPaths
 	toolsReady bool
+	// cloneEnv is the git environment (with credentials) used for the workspace
+	// clone and later fetches against its origin.
+	cloneEnv []string
 	// runVariablesFile holds the structured HCL literals of a CLI run when
 	// there are any; it is passed with -var-file through TF_CLI_ARGS_*.
 	runVariablesFile string
@@ -50,7 +59,59 @@ func (e *Executor) prepareWorkspace(ctx context.Context, job store.Job, ws store
 		return nil, fmt.Errorf("create workspace: %w", err)
 	}
 
-	if err := e.acquireConfiguration(ctx, job, ws, workDir); err != nil {
+	cfg, isGit := gitSource(job, ws)
+	cloneEnv := gitEnv()
+	workspaceKey := ""
+	var workspacePrivateKey, tempSSHPath string
+	if isGit {
+		if strings.TrimSpace(stringValue(ws.VcsID)) == "" && ws.SshID != nil && strings.TrimSpace(*ws.SshID) != "" {
+			var err error
+			workspacePrivateKey, err = e.loadSSHKey(ctx, *ws.SshID)
+			if err != nil {
+				_ = os.RemoveAll(workDir)
+				return nil, err
+			}
+			tempSSHPath, err = writeTempSSHKey(e.deps.WorkDir, workspacePrivateKey)
+			if err != nil {
+				_ = os.RemoveAll(workDir)
+				return nil, err
+			}
+		}
+		var err error
+		cloneEnv, err = e.workspaceCloneEnv(ctx, ws, cloneEnv, tempSSHPath, cfg.URL)
+		if err != nil {
+			_ = os.Remove(tempSSHPath)
+			_ = os.RemoveAll(workDir)
+			return nil, err
+		}
+	}
+	if err := e.acquireConfiguration(ctx, job, ws, workDir, cloneEnv); err != nil {
+		_ = os.Remove(tempSSHPath)
+		_ = os.RemoveAll(workDir)
+		return nil, err
+	}
+	if tempSSHPath != "" {
+		// Move the clone key into the workspace so Terraform can reuse it and
+		// the job's directory cleanup removes it; the clone destination had to
+		// stay empty until git finished.
+		_ = os.Remove(tempSSHPath)
+		var err error
+		workspaceKey, err = writeSSHKeyContents(workspacePrivateKey, workDir, workspaceSSHDir)
+		if err != nil {
+			_ = os.RemoveAll(workDir)
+			return nil, err
+		}
+		cloneEnv = setEnvironment(cloneEnv, "GIT_SSH_COMMAND", sshGitCommand(workspaceKey))
+	} else if !isGit {
+		var err error
+		workspaceKey, err = e.prepareWorkspaceSSHKey(ctx, ws, workDir)
+		if err != nil {
+			_ = os.RemoveAll(workDir)
+			return nil, err
+		}
+	}
+	moduleKey, err := e.prepareModuleSSHKey(ctx, ws, workDir)
+	if err != nil {
 		_ = os.RemoveAll(workDir)
 		return nil, err
 	}
@@ -73,7 +134,10 @@ func (e *Executor) prepareWorkspace(ctx context.Context, job store.Job, ws store
 		_ = os.RemoveAll(workDir)
 		return nil, err
 	}
-	prepared := &preparedWorkspace{workDir: workDir, runDir: runDir, env: env, secrets: secrets}
+	if key := terraformSSHKey(workspaceKey, moduleKey); key != "" {
+		env = setEnvironment(env, "GIT_SSH_COMMAND", sshGitCommand(key))
+	}
+	prepared := &preparedWorkspace{workDir: workDir, runDir: runDir, env: env, secrets: secrets, cloneEnv: cloneEnv}
 	if job.VariablesAsArguments {
 		_, structured, err := jobRunVariables(job)
 		if err != nil {
@@ -100,11 +164,196 @@ type gitConfig struct {
 
 // acquireConfiguration populates dest from the job's Git source when it has
 // one, and otherwise falls back to the uploaded configuration tarball.
-func (e *Executor) acquireConfiguration(ctx context.Context, job store.Job, ws store.Workspace, dest string) error {
+func (e *Executor) acquireConfiguration(ctx context.Context, job store.Job, ws store.Workspace, dest string, cloneEnv []string) error {
 	if cfg, ok := gitSource(job, ws); ok {
-		return e.cloneConfiguration(ctx, cfg, dest)
+		return e.cloneConfiguration(ctx, cfg, dest, cloneEnv)
 	}
 	return e.downloadConfiguration(ctx, job, dest)
+}
+
+// prepareWorkspaceSSHKey writes the workspace's SSH private key into .ssh so
+// the clone and Terraform's module downloads can use it. A workspace with a
+// VCS connection uses that connection instead, as upstream does.
+func (e *Executor) prepareWorkspaceSSHKey(ctx context.Context, ws store.Workspace, workDir string) (string, error) {
+	if strings.TrimSpace(stringValue(ws.VcsID)) != "" || ws.SshID == nil || strings.TrimSpace(*ws.SshID) == "" {
+		return "", nil
+	}
+	return e.writeSSHKeyFile(ctx, *ws.SshID, workDir, workspaceSSHDir)
+}
+
+// prepareModuleSSHKey writes the workspace's module_ssh_key into .sshModule
+// for Terraform's module downloads.
+func (e *Executor) prepareModuleSSHKey(ctx context.Context, ws store.Workspace, workDir string) (string, error) {
+	if ws.ModuleSshKey == nil || strings.TrimSpace(*ws.ModuleSshKey) == "" {
+		return "", nil
+	}
+	return e.writeSSHKeyFile(ctx, *ws.ModuleSshKey, workDir, moduleSSHDir)
+}
+
+func (e *Executor) loadSSHKey(ctx context.Context, id string) (string, error) {
+	key, err := e.deps.Store.GetSSHKey(ctx, id)
+	if err != nil {
+		return "", transient(fmt.Errorf("load ssh key: %w", err))
+	}
+	privateKey := stringValue(key.PrivateKey)
+	if strings.TrimSpace(privateKey) == "" {
+		return "", errors.New("ssh key has no private key")
+	}
+	return privateKey, nil
+}
+
+func (e *Executor) writeSSHKeyFile(ctx context.Context, id, workDir, dir string) (string, error) {
+	privateKey, err := e.loadSSHKey(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	return writeSSHKeyContents(privateKey, workDir, dir)
+}
+
+func writeSSHKeyContents(privateKey, workDir, dir string) (string, error) {
+	name := "id_ed25519"
+	if strings.HasPrefix(privateKey, "-----BEGIN RSA PRIVATE KEY-----") {
+		name = "id_rsa"
+	}
+	keyDir := filepath.Join(workDir, dir)
+	if err := os.MkdirAll(keyDir, 0o700); err != nil {
+		return "", fmt.Errorf("create ssh key directory: %w", err)
+	}
+	path := filepath.Join(keyDir, name)
+	contents := privateKey
+	if !strings.HasSuffix(contents, "\n") {
+		contents += "\n"
+	}
+	if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+		return "", fmt.Errorf("write ssh key: %w", err)
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		return "", fmt.Errorf("protect ssh key: %w", err)
+	}
+	return path, nil
+}
+
+func writeTempSSHKey(dir, privateKey string) (string, error) {
+	if dir == "" {
+		dir = os.TempDir()
+	}
+	file, err := os.CreateTemp(dir, "terrakube-workspace-key-*")
+	if err != nil {
+		return "", fmt.Errorf("create ssh key file: %w", err)
+	}
+	path := file.Name()
+	cleanup := func() { _ = os.Remove(path) }
+	if err := file.Chmod(0o600); err != nil {
+		_ = file.Close()
+		cleanup()
+		return "", fmt.Errorf("protect ssh key file: %w", err)
+	}
+	contents := privateKey
+	if !strings.HasSuffix(contents, "\n") {
+		contents += "\n"
+	}
+	if _, err := file.WriteString(contents); err != nil {
+		_ = file.Close()
+		cleanup()
+		return "", fmt.Errorf("write ssh key file: %w", err)
+	}
+	if err := file.Close(); err != nil {
+		cleanup()
+		return "", fmt.Errorf("close ssh key file: %w", err)
+	}
+	return path, nil
+}
+
+// terraformSSHKey picks the key Terraform uses for module downloads: the
+// workspace's module SSH key when set, otherwise its workspace SSH key.
+func terraformSSHKey(workspaceKey, moduleKey string) string {
+	if moduleKey != "" {
+		return moduleKey
+	}
+	return workspaceKey
+}
+
+// workspaceCloneEnv authenticates the workspace clone with its VCS connection
+// or SSH key, and leaves a public repository anonymous.
+func (e *Executor) workspaceCloneEnv(ctx context.Context, ws store.Workspace, base []string, sshKey, repository string) ([]string, error) {
+	if vcsID := strings.TrimSpace(stringValue(ws.VcsID)); vcsID != "" {
+		row, err := e.deps.Store.GetVCS(ctx, vcsID)
+		if err != nil {
+			return nil, transient(fmt.Errorf("load workspace VCS connection: %w", err))
+		}
+		return e.vcsGitEnv(ctx, base, row, repository)
+	}
+	if sshKey != "" {
+		return setEnvironment(base, "GIT_SSH_COMMAND", sshGitCommand(sshKey)), nil
+	}
+	return base, nil
+}
+
+func (e *Executor) vcsGitEnv(ctx context.Context, base []string, row store.Vc, repository string) ([]string, error) {
+	kind := strings.ToUpper(strings.TrimSpace(row.VcsType))
+	token := stringValue(row.AccessToken)
+	if token == "" && kind == vcs.TypeGitHub && strings.TrimSpace(stringValue(row.PrivateKey)) != "" {
+		minted, err := vcs.RepositoryToken(ctx, vcsConnection(row, e.deps.VCSAllowLocal), repository)
+		if err != nil {
+			return nil, transient(fmt.Errorf("fetch the workspace repository token: %w", err))
+		}
+		token = minted
+	}
+	header := vcsAuthHeader(kind, stringValue(row.ConnectionType), token)
+	if header == "" {
+		return base, nil
+	}
+	return withGitConfig(base, "http.extraHeader", header), nil
+}
+
+func vcsAuthHeader(kind, connectionType, token string) string {
+	if token == "" {
+		return ""
+	}
+	var user, password string
+	switch strings.ToUpper(strings.TrimSpace(kind)) {
+	case vcs.TypeGitHub:
+		if strings.EqualFold(strings.TrimSpace(connectionType), "OAUTH") {
+			user, password = token, ""
+		} else {
+			user, password = "x-access-token", token
+		}
+	case vcs.TypeGitLab:
+		user, password = "oauth2", token
+	case vcs.TypeBitbucket:
+		user, password = "x-token-auth", token
+	case vcs.TypeAzureDevOps, "AZURE_SP_MI":
+		user, password = "dummy", token
+	default:
+		return ""
+	}
+	return "Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+password))
+}
+
+// withGitConfig passes a credential through git's environment instead of the
+// command line, where ps could read it.
+func withGitConfig(base []string, key, value string) []string {
+	trimmed := make([]string, 0, len(base)+3)
+	for _, entry := range base {
+		if !strings.HasPrefix(entry, "GIT_CONFIG_") {
+			trimmed = append(trimmed, entry)
+		}
+	}
+	return append(trimmed,
+		"GIT_CONFIG_COUNT=1",
+		"GIT_CONFIG_KEY_0="+key,
+		"GIT_CONFIG_VALUE_0="+value,
+	)
+}
+
+func sshGitCommand(path string) string {
+	return "ssh -i " + shellQuote(path) +
+		" -o IdentitiesOnly=yes -o PreferredAuthentications=publickey -o BatchMode=yes" +
+		" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
+}
+
+func shellQuote(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
 }
 
 // gitSource resolves the repository and revision a job should build from.
@@ -163,46 +412,65 @@ func sanitizeGitURL(raw string) string {
 	return parsed.String()
 }
 
-func (e *Executor) cloneConfiguration(ctx context.Context, cfg gitConfig, dest string) error {
+func (e *Executor) cloneConfiguration(ctx context.Context, cfg gitConfig, dest string, env []string) error {
+	if env == nil {
+		env = gitEnv()
+	}
 	clone := exec.CommandContext(ctx, "git", "clone", "--quiet", "--no-checkout", "--", cfg.URL, dest)
-	clone.Env = gitEnv()
+	clone.Env = env
 	if out, err := clone.CombinedOutput(); err != nil {
 		return transient(fmt.Errorf("clone %s: %w: %s", sanitizeGitURL(cfg.URL), err, strings.TrimSpace(string(out))))
 	}
 
 	ref := cfg.Ref
 	if ref == "" || ref == "HEAD" {
-		if out, err := runGit(ctx, dest, "checkout", "--quiet"); err != nil {
+		if out, err := runGit(ctx, dest, env, "checkout", "--quiet"); err != nil {
 			return fmt.Errorf("checkout default branch: %w: %s", err, out)
 		}
-		return nil
+		return e.checkoutSubmodules(ctx, dest, env)
 	}
 
 	// A commit id is not a ref name, but Git accepts it as a fetch refspec
 	// source. Shallow-fetch it first and fall back to a full fetch when the
 	// server refuses.
-	out, err := runGit(ctx, dest, "fetch", "--quiet", "--depth", "1", "origin", ref)
+	out, err := runGit(ctx, dest, env, "fetch", "--quiet", "--depth", "1", "origin", ref)
 	if err != nil {
-		fullOut, fullErr := runGit(ctx, dest, "fetch", "--quiet", "origin")
+		fullOut, fullErr := runGit(ctx, dest, env, "fetch", "--quiet", "origin")
 		if fullErr != nil {
 			return transient(fmt.Errorf("fetch %s from %s: %w: %s", ref, sanitizeGitURL(cfg.URL), err, strings.TrimSpace(out+fullOut)))
 		}
-		if checkoutOut, checkoutErr := runGit(ctx, dest, "checkout", "--quiet", "--detach", ref); checkoutErr != nil {
+		if checkoutOut, checkoutErr := runGit(ctx, dest, env, "checkout", "--quiet", "--detach", ref); checkoutErr != nil {
 			return fmt.Errorf("checkout %s: %w: %s", ref, checkoutErr, checkoutOut)
 		}
-		return nil
+		return e.checkoutSubmodules(ctx, dest, env)
 	}
-	if checkoutOut, checkoutErr := runGit(ctx, dest, "checkout", "--quiet", "--detach", "FETCH_HEAD"); checkoutErr != nil {
+	if checkoutOut, checkoutErr := runGit(ctx, dest, env, "checkout", "--quiet", "--detach", "FETCH_HEAD"); checkoutErr != nil {
 		return fmt.Errorf("checkout %s: %w: %s", ref, checkoutErr, checkoutOut)
+	}
+	return e.checkoutSubmodules(ctx, dest, env)
+}
+
+func (e *Executor) checkoutSubmodules(ctx context.Context, dir string, env []string) error {
+	if _, err := os.Stat(filepath.Join(dir, ".gitmodules")); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	if out, err := runGit(ctx, dir, env, "submodule", "update", "--init", "--recursive", "--quiet"); err != nil {
+		return transient(fmt.Errorf("update submodules: %w: %s", err, out))
 	}
 	return nil
 }
 
 // runGit runs a git command in dir and returns its combined output.
-func runGit(ctx context.Context, dir string, args ...string) (string, error) {
+func runGit(ctx context.Context, dir string, env []string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
-	cmd.Env = gitEnv()
+	if env == nil {
+		env = gitEnv()
+	}
+	cmd.Env = env
 	out, err := cmd.CombinedOutput()
 	return strings.TrimSpace(string(out)), err
 }

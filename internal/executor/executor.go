@@ -81,7 +81,10 @@ type Deps struct {
 	// ToolsBranch is the branch of ToolsRepository. Empty uses its default
 	// branch.
 	ToolsBranch string
-	WorkDir     string
+	// VCSAllowLocal permits loopback VCS API URLs, as the API's discovery
+	// setting does. GitHub App workspace tokens are minted over this API.
+	VCSAllowLocal bool
+	WorkDir       string
 	// TerraformReleasesURL and TofuReleasesURL are the release indexes used to
 	// resolve a workspace's version constraint. Empty disables resolution and
 	// the CLI on PATH is used, as before.

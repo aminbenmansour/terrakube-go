@@ -47,6 +47,10 @@ here is expected to match upstream for a supported client.
 
 ## Executor and VCS
 
+- **Azure DevOps managed identity (`AZURE_SP_MI`) is not implemented.** VCS
+  discovery answers `422` and the executor uses a stored access token when
+  present for workspace clones and module refresh; configure `AZURE_DEVOPS`
+  with a PAT or OAuth token instead.
 - **A self-hosted agent pulls jobs from Redis; its `url` is not dialled.**
   Upstream POSTs the job to `agent.url`. Here the agent runs the executor with
   `TERRAKUBE_EXECUTOR_AGENT_ID` and consumes `terrakube:jobs:agent:<id>`, so

@@ -28,7 +28,7 @@ func isWebhookVia(via string) bool {
 // a workspace that restricts apply to its configured branch unless the checked
 // out commit is on that branch (#3821). A release may point its tag at any
 // commit, so the API lets it start and the executor checks the commit here.
-func requireCommitOnBranch(ctx context.Context, job store.Job, ws store.Workspace, runDir string) error {
+func requireCommitOnBranch(ctx context.Context, job store.Job, ws store.Workspace, runDir string, env []string) error {
 	if !ws.RestrictApplyToConfiguredBranch || !isWebhookVia(job.Via) {
 		return nil
 	}
@@ -36,22 +36,22 @@ func requireCommitOnBranch(ctx context.Context, job store.Job, ws store.Workspac
 	if branch == "" || branch == remoteContentBranch {
 		return nil
 	}
-	head, err := runGit(ctx, runDir, "rev-parse", "HEAD")
+	head, err := runGit(ctx, runDir, env, "rev-parse", "HEAD")
 	if err != nil {
 		return fmt.Errorf("resolve the checked-out commit: %w: %s", err, head)
 	}
-	tip, found := branchTip(ctx, runDir, branch)
+	tip, found := branchTip(ctx, runDir, branch, env)
 	if !found {
 		// The run is on another ref, such as a release tag, so the branch and
 		// its history have to be fetched before the check can walk them.
-		if _, err := runGit(ctx, runDir, "fetch", "--quiet", "origin",
+		if _, err := runGit(ctx, runDir, env, "fetch", "--quiet", "origin",
 			"+refs/heads/"+branch+":refs/remotes/origin/"+branch); err != nil {
-			if _, tagErr := runGit(ctx, runDir, "fetch", "--quiet", "origin",
+			if _, tagErr := runGit(ctx, runDir, env, "fetch", "--quiet", "origin",
 				"+refs/tags/"+branch+":refs/tags/"+branch); tagErr != nil {
 				return fmt.Errorf("cannot check that commit %s is on branch %s because it was not fetched", head, branch)
 			}
 		}
-		if tip, found = branchTip(ctx, runDir, branch); !found {
+		if tip, found = branchTip(ctx, runDir, branch, env); !found {
 			return fmt.Errorf("cannot check that commit %s is on branch %s because it was not fetched", head, branch)
 		}
 	}
@@ -60,17 +60,17 @@ func requireCommitOnBranch(ctx context.Context, job store.Job, ws store.Workspac
 	}
 	// The configuration is fetched by ref with a depth of one, so the history
 	// between the commit and the tip is not there yet.
-	_, _ = runGit(ctx, runDir, "fetch", "--quiet", "--unshallow", "origin")
-	if _, err := runGit(ctx, runDir, "merge-base", "--is-ancestor", head, tip); err != nil {
+	_, _ = runGit(ctx, runDir, env, "fetch", "--quiet", "--unshallow", "origin")
+	if _, err := runGit(ctx, runDir, env, "merge-base", "--is-ancestor", head, tip); err != nil {
 		return fmt.Errorf("commit %s is not on branch %s; this workspace only runs apply and destroy from commits on that branch", head, branch)
 	}
 	return nil
 }
 
 // branchTip resolves a branch or tag to its commit.
-func branchTip(ctx context.Context, runDir, branch string) (string, bool) {
+func branchTip(ctx context.Context, runDir, branch string, env []string) (string, bool) {
 	for _, ref := range []string{"refs/remotes/origin/" + branch, "refs/tags/" + branch} {
-		if tip, err := runGit(ctx, runDir, "rev-parse", "--verify", ref+"^{commit}"); err == nil && tip != "" {
+		if tip, err := runGit(ctx, runDir, env, "rev-parse", "--verify", ref+"^{commit}"); err == nil && tip != "" {
 			return tip, true
 		}
 	}

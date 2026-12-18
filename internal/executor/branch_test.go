@@ -42,14 +42,14 @@ func TestRequireCommitOnBranch(t *testing.T) {
 	// A tag on another branch is refused when it would apply or destroy.
 	gitOutput(t, clone, "fetch", "--quiet", "--depth", "1", "origin", "v1")
 	gitOutput(t, clone, "checkout", "--quiet", "--detach", "FETCH_HEAD")
-	if err := requireCommitOnBranch(ctx, job, restricted, clone); err == nil ||
+	if err := requireCommitOnBranch(ctx, job, restricted, clone, nil); err == nil ||
 		!strings.Contains(err.Error(), "not on branch main") {
 		t.Errorf("tagged commit on another branch: error = %v, want a refusal", err)
 	}
 
 	// The tip of the branch is allowed.
 	gitOutput(t, clone, "checkout", "--quiet", "main")
-	if err := requireCommitOnBranch(ctx, job, restricted, clone); err != nil {
+	if err := requireCommitOnBranch(ctx, job, restricted, clone, nil); err != nil {
 		t.Errorf("branch tip: error = %v, want allowed", err)
 	}
 
@@ -57,23 +57,23 @@ func TestRequireCommitOnBranch(t *testing.T) {
 	// a shallow fetch does not carry.
 	gitOutput(t, clone, "fetch", "--quiet", "--depth", "1", "origin", initial)
 	gitOutput(t, clone, "checkout", "--quiet", "--detach", "FETCH_HEAD")
-	if err := requireCommitOnBranch(ctx, job, restricted, clone); err != nil {
+	if err := requireCommitOnBranch(ctx, job, restricted, clone, nil); err != nil {
 		t.Errorf("earlier commit on the branch: error = %v, want allowed", err)
 	}
 
 	// Only webhook runs and restricted workspaces are checked.
 	gitOutput(t, clone, "fetch", "--quiet", "--depth", "1", "origin", "v1")
 	gitOutput(t, clone, "checkout", "--quiet", "--detach", "FETCH_HEAD")
-	if err := requireCommitOnBranch(ctx, store.Job{Via: "CLI"}, restricted, clone); err != nil {
+	if err := requireCommitOnBranch(ctx, store.Job{Via: "CLI"}, restricted, clone, nil); err != nil {
 		t.Errorf("CLI run: error = %v, want skipped", err)
 	}
-	if err := requireCommitOnBranch(ctx, job, store.Workspace{Branch: ptr("main")}, clone); err != nil {
+	if err := requireCommitOnBranch(ctx, job, store.Workspace{Branch: ptr("main")}, clone, nil); err != nil {
 		t.Errorf("unrestricted workspace: error = %v, want skipped", err)
 	}
 
 	// A branch that cannot be fetched is a refusal, not a pass.
 	missing := store.Workspace{Name: "infra", Branch: ptr("release"), RestrictApplyToConfiguredBranch: true}
-	if err := requireCommitOnBranch(ctx, job, missing, clone); err == nil ||
+	if err := requireCommitOnBranch(ctx, job, missing, clone, nil); err == nil ||
 		!strings.Contains(err.Error(), "was not fetched") {
 		t.Errorf("missing branch: error = %v, want a refusal", err)
 	}
