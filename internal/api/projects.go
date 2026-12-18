@@ -15,6 +15,11 @@ type projectAttrs struct {
 	Description *string `json:"description"`
 }
 
+var projectAttributes = map[string]bool{
+	"name": true, "description": true,
+	"createdBy": true, "createdDate": true, "updatedBy": true, "updatedDate": true,
+}
+
 func (a *API) listProjects(w http.ResponseWriter, r *http.Request) {
 	orgID := param(r, "organizationID")
 	if _, err := a.deps.Store.GetOrganization(r.Context(), orgID); err != nil {
@@ -84,6 +89,9 @@ func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
 	if !requireType(w, data, "project") {
 		return
 	}
+	if !requireKnownAttributes(w, data, "project", projectAttributes) {
+		return
+	}
 
 	attrs, err := jsonapi.DecodeAttributes[projectAttrs](data)
 	if err != nil {
@@ -131,6 +139,9 @@ func (a *API) updateProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !requireType(w, data, "project") {
+		return
+	}
+	if !requireKnownAttributes(w, data, "project", projectAttributes) {
 		return
 	}
 
