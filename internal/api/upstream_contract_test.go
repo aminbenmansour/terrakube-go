@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -359,6 +360,13 @@ var replayedCaptures = map[string]replay{
 		target:  "resource-query",
 		method:  http.MethodPost,
 		body:    `{"atomic:operations":[{"op":"update","href":"/organization/` + capturedRelOrg + `/workspace/` + capturedRelWS + `","data":{"type":"workspace","id":"` + capturedRelWS + `","attributes":{"description":"atomic-after"}}}]}`,
+		accept:  atomicMedia,
+		querier: captureWorkspaceStore(),
+	},
+	"organization-atomic-unknown": {
+		target:  "resource-query",
+		method:  http.MethodPost,
+		body:    `{"atomic:operations":[{"op":"update","href":"/organization/` + capturedRelOrg + `/workspace/` + capturedRelUnknown + `","data":{"type":"workspace","id":"` + capturedRelUnknown + `","attributes":{"description":"x"}}}]}`,
 		accept:  atomicMedia,
 		querier: captureWorkspaceStore(),
 	},
@@ -1245,7 +1253,6 @@ var deferredCaptures = map[string]string{
 	"workspace-list-totals":            "same as workspace-list-paged",
 	"delete-method-not-allowed":        "upstream answers 500 with a servlet error page, which is not a contract worth copying",
 	"organization-globalvar-duplicate": "upstream's duplicate-key lifecycle hook throws and Spring answers 500; our unique constraint answers 409",
-	"organization-atomic-unknown":      "upstream answers 400 with an array of per-operation results; we answer one JSON:API error object",
 	"organization-tag-duplicate":       "upstream's unique-constraint violation surfaces as Spring's 500 page; our unique index answers 409",
 	"workspace-tag-duplicate":          "the same Spring 500 on the unique (tag, workspace) constraint; ours answers 409",
 	// /access-token/v1 is mounted outside /api/v1, which is all this harness
@@ -1860,6 +1867,37 @@ func assertSameDocumentShape(t *testing.T, capture upstreamCapture, ours []byte)
 
 	if len(strings.TrimSpace(string(capture.body))) == 0 {
 		// Upstream's 401 has an empty body; only the status is comparable.
+		return
+	}
+
+	if bytes.HasPrefix(bytes.TrimSpace(capture.body), []byte("[")) {
+		// Atomic operations failures are an array of per-operation containers,
+		// not a JSON:API document.
+		var theirs, mine []map[string]any
+		if err := json.Unmarshal(capture.body, &theirs); err != nil {
+			t.Fatalf("%s: captured body is not JSON: %v", capture.name, err)
+		}
+		if err := json.Unmarshal(ours, &mine); err != nil {
+			t.Fatalf("%s: our body is not a JSON array (%v): %s", capture.name, err, ours)
+		}
+		if len(mine) != len(theirs) {
+			t.Fatalf("%s: containers = %d, want %d", capture.name, len(mine), len(theirs))
+		}
+		for i, raw := range theirs {
+			theirErrors, _ := raw["errors"].([]any)
+			myErrors, _ := mine[i]["errors"].([]any)
+			if len(myErrors) != len(theirErrors) || len(myErrors) == 0 {
+				t.Fatalf("%s: container[%d].errors = %v, want %d error object(s)", capture.name, i, mine[i]["errors"], len(theirErrors))
+			}
+			theirsErr, _ := theirErrors[0].(map[string]any)
+			mineErr, _ := myErrors[0].(map[string]any)
+			if theirsErr["detail"] != nil && mineErr["detail"] == nil {
+				t.Errorf("%s: container[%d].errors[0] has no detail; upstream says %v", capture.name, i, theirsErr["detail"])
+			}
+			if theirsErr["status"] != nil && mineErr["status"] != theirsErr["status"] {
+				t.Errorf("%s: container[%d].errors[0].status = %v, want %v", capture.name, i, mineErr["status"], theirsErr["status"])
+			}
+		}
 		return
 	}
 
