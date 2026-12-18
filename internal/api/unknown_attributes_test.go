@@ -17,16 +17,26 @@ const (
 	unknownAttrTagID     = "33333333-3333-4333-8333-333333333333"
 	unknownAttrWSID      = "44444444-4444-4444-8444-444444444444"
 	unknownAttrBindingID = "55555555-5555-4555-8555-555555555555"
+	unknownAttrVarID     = "66666666-6666-4666-8666-666666666666"
+	unknownAttrSchedID   = "77777777-7777-4777-8777-777777777777"
+	unknownAttrTeamID    = "88888888-8888-4888-8888-888888888888"
 )
+
+const unknownAttrActionID = "terrakube.test"
 
 type unknownAttrStub struct {
 	store.Querier
-	org     store.Organization
-	project store.Project
-	tag     store.Tag
-	ws      store.Workspace
-	binding store.Workspacetag
-	writes  []string
+	org       store.Organization
+	project   store.Project
+	tag       store.Tag
+	ws        store.Workspace
+	binding   store.Workspacetag
+	variable  store.Variable
+	globalvar store.Globalvar
+	schedule  store.Schedule
+	team      store.Team
+	action    store.Action
+	writes    []string
 }
 
 func (s *unknownAttrStub) GetOrganization(context.Context, string) (store.Organization, error) {
@@ -89,14 +99,39 @@ func (s *unknownAttrStub) UpdateWorkspaceTagValue(context.Context, store.UpdateW
 	return s.binding, nil
 }
 
-func TestUnknownAttributesAreRejectedOnOrganizationProjectAndTags(t *testing.T) {
+func (s *unknownAttrStub) GetVariable(context.Context, string) (store.Variable, error) {
+	return s.variable, nil
+}
+
+func (s *unknownAttrStub) GetGlobalVariable(context.Context, string) (store.Globalvar, error) {
+	return s.globalvar, nil
+}
+
+func (s *unknownAttrStub) GetSchedule(context.Context, string) (store.Schedule, error) {
+	return s.schedule, nil
+}
+
+func (s *unknownAttrStub) GetTeam(context.Context, string) (store.Team, error) {
+	return s.team, nil
+}
+
+func (s *unknownAttrStub) GetAction(context.Context, string) (store.Action, error) {
+	return s.action, nil
+}
+
+func TestUnknownAttributesAreRejected(t *testing.T) {
 	base := func() *unknownAttrStub {
 		return &unknownAttrStub{
-			org:     store.Organization{ID: unknownAttrOrgID, Name: "acme", ExecutionMode: "remote"},
-			project: store.Project{ID: unknownAttrProjectID, Name: "infra", OrganizationID: unknownAttrOrgID},
-			tag:     store.Tag{ID: unknownAttrTagID, Name: strPtr("env"), OrganizationID: unknownAttrOrgID},
-			ws:      store.Workspace{ID: unknownAttrWSID, Name: "prod", OrganizationID: unknownAttrOrgID},
-			binding: store.Workspacetag{ID: unknownAttrBindingID, TagID: unknownAttrTagID, WorkspaceID: unknownAttrWSID},
+			org:       store.Organization{ID: unknownAttrOrgID, Name: "acme", ExecutionMode: "remote"},
+			project:   store.Project{ID: unknownAttrProjectID, Name: "infra", OrganizationID: unknownAttrOrgID},
+			tag:       store.Tag{ID: unknownAttrTagID, Name: strPtr("env"), OrganizationID: unknownAttrOrgID},
+			ws:        store.Workspace{ID: unknownAttrWSID, Name: "prod", OrganizationID: unknownAttrOrgID},
+			binding:   store.Workspacetag{ID: unknownAttrBindingID, TagID: unknownAttrTagID, WorkspaceID: unknownAttrWSID},
+			variable:  store.Variable{ID: unknownAttrVarID, VariableKey: "k", WorkspaceID: unknownAttrWSID},
+			globalvar: store.Globalvar{ID: unknownAttrVarID, VariableKey: "k", OrganizationID: unknownAttrOrgID},
+			schedule:  store.Schedule{ID: unknownAttrSchedID, WorkspaceID: unknownAttrWSID},
+			team:      store.Team{ID: unknownAttrTeamID, Name: "devs", OrganizationID: unknownAttrOrgID},
+			action:    store.Action{ID: unknownAttrActionID, Name: "test"},
 		}
 	}
 
@@ -144,6 +179,61 @@ func TestUnknownAttributesAreRejectedOnOrganizationProjectAndTags(t *testing.T) 
 			path:         "/organization/" + unknownAttrOrgID + "/workspace/" + unknownAttrWSID + "/workspaceTag/" + unknownAttrBindingID,
 			resourceType: "workspacetag",
 			body:         `{"data":{"type":"workspacetag","id":"` + unknownAttrBindingID + `","attributes":{"value":"prod","bogus":true}}}`,
+		},
+		{
+			name: "variable create", method: http.MethodPost,
+			path:         "/organization/" + unknownAttrOrgID + "/workspace/" + unknownAttrWSID + "/variable",
+			resourceType: "variable",
+			body:         `{"data":{"type":"variable","attributes":{"key":"k","bogus":true}}}`,
+		},
+		{
+			name: "variable patch", method: http.MethodPatch, path: "/variable/" + unknownAttrVarID,
+			resourceType: "variable",
+			body:         `{"data":{"type":"variable","id":"` + unknownAttrVarID + `","attributes":{"key":"k","bogus":true}}}`,
+		},
+		{
+			name: "globalvar create", method: http.MethodPost, path: "/organization/" + unknownAttrOrgID + "/globalvar",
+			resourceType: "globalvar",
+			body:         `{"data":{"type":"globalvar","attributes":{"key":"k","bogus":true}}}`,
+		},
+		{
+			name: "globalvar patch", method: http.MethodPatch,
+			path:         "/organization/" + unknownAttrOrgID + "/globalvar/" + unknownAttrVarID,
+			resourceType: "globalvar",
+			body:         `{"data":{"type":"globalvar","id":"` + unknownAttrVarID + `","attributes":{"key":"k","bogus":true}}}`,
+		},
+		{
+			name: "schedule create", method: http.MethodPost,
+			path:         "/organization/" + unknownAttrOrgID + "/workspace/" + unknownAttrWSID + "/schedule",
+			resourceType: "schedule",
+			body:         `{"data":{"type":"schedule","attributes":{"cron":"0 * * * * ?","bogus":true}}}`,
+		},
+		{
+			name: "schedule patch", method: http.MethodPatch,
+			path:         "/organization/" + unknownAttrOrgID + "/workspace/" + unknownAttrWSID + "/schedule/" + unknownAttrSchedID,
+			resourceType: "schedule",
+			body:         `{"data":{"type":"schedule","id":"` + unknownAttrSchedID + `","attributes":{"enabled":false,"bogus":true}}}`,
+		},
+		{
+			name: "team create", method: http.MethodPost, path: "/organization/" + unknownAttrOrgID + "/team",
+			resourceType: "team",
+			body:         `{"data":{"type":"team","attributes":{"name":"devs","bogus":true}}}`,
+		},
+		{
+			name: "team patch", method: http.MethodPatch,
+			path:         "/organization/" + unknownAttrOrgID + "/team/" + unknownAttrTeamID,
+			resourceType: "team",
+			body:         `{"data":{"type":"team","id":"` + unknownAttrTeamID + `","attributes":{"manageWorkspace":true,"bogus":true}}}`,
+		},
+		{
+			name: "action create", method: http.MethodPost, path: "/action",
+			resourceType: "action",
+			body:         `{"data":{"type":"action","id":"terrakube.test","attributes":{"name":"test","bogus":true}}}`,
+		},
+		{
+			name: "action patch", method: http.MethodPatch, path: "/action/" + unknownAttrActionID,
+			resourceType: "action",
+			body:         `{"data":{"type":"action","id":"terrakube.test","attributes":{"active":false,"bogus":true}}}`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

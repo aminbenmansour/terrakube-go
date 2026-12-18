@@ -26,6 +26,13 @@ type teamAttrs struct {
 	Role             *string `json:"role"`
 }
 
+var teamAttributes = map[string]bool{
+	"name": true, "manageWorkspace": true, "manageModule": true, "manageProvider": true,
+	"manageVcs": true, "manageTemplate": true, "manageState": true, "manageCollection": true,
+	"manageJob": true, "managePolicies": true, "planJob": true, "approveJob": true,
+	"destroyJob": true, "role": true,
+}
+
 func teamResource(team store.Team) jsonapi.Resource {
 	return jsonapi.Resource{
 		Type: "team",
@@ -208,6 +215,9 @@ func decodeTeamAttrs(w http.ResponseWriter, r *http.Request) (teamAttrs, *jsonap
 		return teamAttrs{}, nil, false
 	}
 	if !requireType(w, data, "team") {
+		return teamAttrs{}, nil, false
+	}
+	if !requireKnownAttributes(w, data, "team", teamAttributes) {
 		return teamAttrs{}, nil, false
 	}
 	attrs, err := jsonapi.DecodeAttributes[teamAttrs](data)

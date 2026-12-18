@@ -18,6 +18,11 @@ type scheduleAttrs struct {
 	Enabled           *bool   `json:"enabled"`
 }
 
+var scheduleAttributes = map[string]bool{
+	"cron": true, "description": true, "templateReference": true, "enabled": true,
+	"createdBy": true, "createdDate": true, "updatedBy": true, "updatedDate": true,
+}
+
 func scheduleResource(schedule store.Schedule) jsonapi.Resource {
 	return jsonapi.Resource{
 		Type: "schedule",
@@ -87,6 +92,9 @@ func (a *API) createSchedule(w http.ResponseWriter, r *http.Request) {
 	if !requireType(w, data, "schedule") {
 		return
 	}
+	if !requireKnownAttributes(w, data, "schedule", scheduleAttributes) {
+		return
+	}
 	attrs, err := jsonapi.DecodeAttributes[scheduleAttrs](data)
 	if err != nil {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attributes", err.Error())
@@ -139,6 +147,9 @@ func (a *API) updateSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !requireType(w, data, "schedule") {
+		return
+	}
+	if !requireKnownAttributes(w, data, "schedule", scheduleAttributes) {
 		return
 	}
 	attrs, err := jsonapi.DecodeAttributes[scheduleAttrs](data)

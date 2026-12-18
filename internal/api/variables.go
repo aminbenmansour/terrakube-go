@@ -20,6 +20,11 @@ type variableAttrs struct {
 	Incomplete  *bool   `json:"incomplete"`
 }
 
+var variableAttributes = map[string]bool{
+	"key": true, "value": true, "description": true, "category": true,
+	"sensitive": true, "hcl": true, "incomplete": true,
+}
+
 func (a *API) listVariables(w http.ResponseWriter, r *http.Request) {
 	wsID := param(r, "workspaceID")
 	if _, err := a.deps.Store.GetWorkspace(r.Context(), wsID); err != nil {
@@ -92,6 +97,9 @@ func (a *API) createVariable(w http.ResponseWriter, r *http.Request) {
 	if !requireType(w, data, "variable") {
 		return
 	}
+	if !requireKnownAttributes(w, data, "variable", variableAttributes) {
+		return
+	}
 
 	attrs, err := jsonapi.DecodeAttributes[variableAttrs](data)
 	if err != nil {
@@ -145,6 +153,9 @@ func (a *API) updateVariable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !requireType(w, data, "variable") {
+		return
+	}
+	if !requireKnownAttributes(w, data, "variable", variableAttributes) {
 		return
 	}
 

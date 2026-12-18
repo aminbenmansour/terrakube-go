@@ -24,8 +24,8 @@ here is expected to match upstream for a supported client.
   not rolled back.
 - **An unknown attribute in a create or PATCH is ignored on resources other
   than workspace/project access, templates, notification configurations,
-  organizations, projects, tags and workspace tags**; upstream answers
-  `404 Unknown attribute`.
+  organizations, projects, tags, workspace tags, variables, global variables,
+  schedules, teams and actions**; upstream answers `404 Unknown attribute`.
 - **Error objects carry `status` and `title`** in addition to upstream's
   `detail`, and `organization` accepts paging where upstream answers `400
   Cannot paginate organization`. Both are additive.

@@ -18,6 +18,11 @@ type globalVarAttrs struct {
 	Hcl         *bool   `json:"hcl"`
 }
 
+var globalVarAttributes = map[string]bool{
+	"key": true, "value": true, "description": true, "category": true,
+	"sensitive": true, "hcl": true,
+}
+
 func (a *API) listGlobalVariables(w http.ResponseWriter, r *http.Request) {
 	orgID := param(r, "organizationID")
 	if _, err := a.deps.Store.GetOrganization(r.Context(), orgID); err != nil {
@@ -65,6 +70,9 @@ func (a *API) createGlobalVariable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !requireType(w, data, "globalvar") {
+		return
+	}
+	if !requireKnownAttributes(w, data, "globalvar", globalVarAttributes) {
 		return
 	}
 
@@ -117,6 +125,9 @@ func (a *API) updateGlobalVariable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !requireType(w, data, "globalvar") {
+		return
+	}
+	if !requireKnownAttributes(w, data, "globalvar", globalVarAttributes) {
 		return
 	}
 
