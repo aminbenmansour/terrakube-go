@@ -211,6 +211,16 @@ func TestCreateRunEnforcesTheBranchPolicy(t *testing.T) {
 	}
 }
 
+func TestCreateRunAsInstanceOwner(t *testing.T) {
+	tcl := runTcl("flow:\n  - type: terraformPlan\n    step: 100\n")
+	q := createRunStub(store.Team{Role: strPtr("read")}, store.Workspace{}, tcl)
+	rec := authzRequest(t, createRunAPI(t, q, &stubJobQueue{}), "TERRAKUBE_ADMIN", http.MethodPost,
+		"/organization/"+authzOrg+"/job", runBody("main"))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201 for the instance owner: %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestCreateRunRejectsAnotherOrganizationsTemplate(t *testing.T) {
 	q := createRunStub(store.Team{Role: strPtr("write")}, store.Workspace{}, runTcl("flow:\n  - type: terraformPlan\n    step: 100\n"))
 	q.templates[0].OrganizationID = authzOther

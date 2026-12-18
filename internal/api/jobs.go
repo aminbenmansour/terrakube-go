@@ -115,7 +115,7 @@ func (a *API) createJob(w http.ResponseWriter, r *http.Request) {
 	}
 	// Creating a job needs plan rights; "manage job" would also match an
 	// approve-only grant, which must not queue runs.
-	if !access.Member || !access.Permissions.PlanJob {
+	if !access.Owner && !access.Permissions.PlanJob {
 		writePermissionDenied(w, http.MethodPost)
 		return
 	}
@@ -150,11 +150,11 @@ func (a *API) createJob(w http.ResponseWriter, r *http.Request) {
 	// The right to plan is not the right to change infrastructure with nobody
 	// in the loop: a destroy without approval needs destroyJob, and on a
 	// workspace that asks for approval an apply without one needs approveJob.
-	if jobflow.TemplateDestroys(tcl) == jobflow.DestructionWithoutApproval && !access.Permissions.DestroyJob {
+	if !access.Owner && jobflow.TemplateDestroys(tcl) == jobflow.DestructionWithoutApproval && !access.Permissions.DestroyJob {
 		jsonapi.WriteError(w, http.StatusForbidden, "Forbidden", destroyRefusal(ws))
 		return
 	}
-	if ws.RequireApproveToApply && jobflow.AppliesWithoutApproval(tcl) && !access.Permissions.ApproveJob {
+	if !access.Owner && ws.RequireApproveToApply && jobflow.AppliesWithoutApproval(tcl) && !access.Permissions.ApproveJob {
 		jsonapi.WriteError(w, http.StatusForbidden, "Forbidden", applyRefusal(ws))
 		return
 	}
