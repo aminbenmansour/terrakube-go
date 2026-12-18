@@ -101,6 +101,51 @@ func TestWorkspaceAccessUpdateKeepsUnspecifiedAttributes(t *testing.T) {
 	}
 }
 
+func TestGrantsRejectUnknownAttributes(t *testing.T) {
+	for _, tc := range []struct {
+		name, method, path, body, want string
+	}{
+		{
+			name: "workspace create", method: http.MethodPost,
+			path: "/organization/" + capturedRelOrg + "/workspace/" + capturedRelWS + "/access",
+			body: `{"data":{"type":"access","attributes":{"name":"new","bogus":true}}}`,
+			want: "Unknown attribute bogus in access",
+		},
+		{
+			name: "workspace patch", method: http.MethodPatch,
+			path: "/organization/" + capturedRelOrg + "/workspace/" + capturedRelWS + "/access/" + capturedAccessID,
+			body: `{"data":{"type":"access","id":"` + capturedAccessID + `","attributes":{"role":"read","bogus":true}}}`,
+			want: "Unknown attribute bogus in access",
+		},
+		{
+			name: "project create", method: http.MethodPost,
+			path: "/organization/" + capturedRelOrg + "/project/" + capturedRelP1 + "/projectAccess",
+			body: `{"data":{"type":"project_access","attributes":{"planJob":true,"bogus":true}}}`,
+			want: "Unknown attribute bogus in project_access",
+		},
+		{
+			name: "project patch", method: http.MethodPatch,
+			path: "/organization/" + capturedRelOrg + "/project/" + capturedRelP1 + "/projectAccess/" + capturedProjectAccess,
+			body: `{"data":{"type":"project_access","id":"` + capturedProjectAccess + `","attributes":{"role":"read","bogus":true}}}`,
+			want: "Unknown attribute bogus in project_access",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q, handler := grantsAPI(t)
+			rec := doGrant(t, handler, tc.method, tc.path, tc.body)
+			if rec.Code != http.StatusNotFound {
+				t.Fatalf("status = %d, want 404: %s", rec.Code, rec.Body.String())
+			}
+			if !strings.Contains(rec.Body.String(), tc.want) {
+				t.Errorf("body = %s, want %s", rec.Body.String(), tc.want)
+			}
+			if q.updatedAccess != nil {
+				t.Error("update was applied despite an unknown attribute")
+			}
+		})
+	}
+}
+
 // A grant may only be reached through its own workspace; the id alone is not
 // enough, and upstream answers the same 404.
 func TestWorkspaceAccessRejectsAnotherWorkspace(t *testing.T) {

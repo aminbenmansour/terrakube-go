@@ -148,6 +148,38 @@ func TestNotificationConfigurationJSONAPI(t *testing.T) {
 	}
 }
 
+func TestNotificationConfigurationRejectsUnknownAttributes(t *testing.T) {
+	for _, tc := range []struct {
+		name, method, path, body string
+	}{
+		{
+			name: "create", method: http.MethodPost,
+			path: "/organization/" + notificationOrgID + "/notificationConfiguration",
+			body: `{"data":{"type":"notification_configuration","attributes":{"name":"alerts","channelType":"WEBHOOK","destinationUrl":"https://x","bogus":true}}}`,
+		},
+		{
+			name: "patch", method: http.MethodPatch,
+			path: "/notification_configuration/" + notificationConfigID,
+			body: `{"data":{"type":"notification_configuration","id":"` + notificationConfigID + `","attributes":{"active":true,"bogus":true}}}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := newNotificationStub()
+			rec := httptest.NewRecorder()
+			notificationTestAPI(q).ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body)))
+			if rec.Code != http.StatusNotFound {
+				t.Fatalf("status = %d, want 404: %s", rec.Code, rec.Body.String())
+			}
+			if !strings.Contains(rec.Body.String(), "Unknown attribute bogus in notification_configuration") {
+				t.Errorf("body = %s, want unknown attribute detail", rec.Body.String())
+			}
+			if len(q.notifications) != 1 || !q.notifications[0].Active {
+				t.Errorf("configuration was changed despite an unknown attribute: %+v", q.notifications)
+			}
+		})
+	}
+}
+
 func TestNotificationConfigurationRelationships(t *testing.T) {
 	const policySetID = "58585858-5858-4858-8858-585858585858"
 	configID := notificationConfigID

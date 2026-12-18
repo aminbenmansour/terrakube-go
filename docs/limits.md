@@ -20,8 +20,9 @@ here is expected to match upstream for a supported client.
   unsupported `op` answers `400` where upstream silently no-ops it, and a
   failure returns one JSON:API error object where upstream returns per-op
   results.
-- **An unknown attribute in a `PATCH` is ignored** on the resources where Elide
-  answers `404 Unknown attribute`; the rest of the update still applies.
+- **An unknown attribute in a create or PATCH is ignored on resources other
+  than workspace/project access, templates and notification configurations**;
+  upstream answers `404 Unknown attribute`.
 - **Error objects carry `status` and `title`** in addition to upstream's
   `detail`, and `organization` accepts paging where upstream answers `400
   Cannot paginate organization`. Both are additive.
