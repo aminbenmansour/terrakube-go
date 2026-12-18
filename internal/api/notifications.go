@@ -49,6 +49,11 @@ type notificationTriggerAttrs struct {
 	JobStatus *string `json:"jobStatus"`
 }
 
+var notificationTriggerAttributes = map[string]bool{
+	"jobStatus": true,
+	"createdBy": true, "createdDate": true, "updatedBy": true, "updatedDate": true,
+}
+
 type notificationConfigurationRelationships struct {
 	policySets []string
 	templates  []string
@@ -339,6 +344,9 @@ func (a *API) createNotificationTrigger(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if !requireType(w, data, "notification_trigger") {
+		return
+	}
+	if !requireKnownAttributes(w, data, "notification_trigger", notificationTriggerAttributes) {
 		return
 	}
 	attrs, err := jsonapi.DecodeAttributes[notificationTriggerAttrs](data)

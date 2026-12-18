@@ -38,6 +38,20 @@ type implementationAttrs struct {
 	SourceURL           *string `json:"sourceUrl"`
 }
 
+var providerAttributes = map[string]bool{
+	"name": true, "description": true, "imported": true, "registryNamespace": true,
+}
+
+var providerVersionAttributes = map[string]bool{
+	"versionNumber": true, "protocols": true, "status": true, "deprecationMessage": true,
+}
+
+var implementationAttributes = map[string]bool{
+	"os": true, "arch": true, "filename": true, "downloadUrl": true, "shasumsUrl": true,
+	"shasumsSignatureUrl": true, "shasum": true, "keyId": true, "asciiArmor": true,
+	"trustSignature": true, "source": true, "sourceUrl": true,
+}
+
 func providerResource(provider store.Provider, versions []store.Version) jsonapi.Resource {
 	ids := make([]string, 0, len(versions))
 	for _, version := range versions {
@@ -642,6 +656,9 @@ func decodeProviderAttrs(w http.ResponseWriter, r *http.Request) (providerAttrs,
 	if !requireType(w, data, "provider") {
 		return providerAttrs{}, nil, false
 	}
+	if !requireKnownAttributes(w, data, "provider", providerAttributes) {
+		return providerAttrs{}, nil, false
+	}
 	attrs, err := jsonapi.DecodeAttributes[providerAttrs](data)
 	if err != nil {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attributes", err.Error())
@@ -659,6 +676,9 @@ func decodeProviderVersionAttrs(w http.ResponseWriter, r *http.Request) (provide
 	if !requireType(w, data, "version") {
 		return providerVersionAttrs{}, nil, false
 	}
+	if !requireKnownAttributes(w, data, "version", providerVersionAttributes) {
+		return providerVersionAttrs{}, nil, false
+	}
 	attrs, err := jsonapi.DecodeAttributes[providerVersionAttrs](data)
 	if err != nil {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attributes", err.Error())
@@ -674,6 +694,9 @@ func decodeImplementationAttrs(w http.ResponseWriter, r *http.Request) (implemen
 		return implementationAttrs{}, nil, false
 	}
 	if !requireType(w, data, "implementation") {
+		return implementationAttrs{}, nil, false
+	}
+	if !requireKnownAttributes(w, data, "implementation", implementationAttributes) {
 		return implementationAttrs{}, nil, false
 	}
 	attrs, err := jsonapi.DecodeAttributes[implementationAttrs](data)
