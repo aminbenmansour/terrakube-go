@@ -24,6 +24,15 @@ type agentAttrs struct {
 	URL         *string `json:"url"`
 }
 
+var sshAttributes = map[string]bool{
+	"name": true, "description": true, "sshType": true, "privateKey": true,
+	"createdBy": true, "createdDate": true, "updatedBy": true, "updatedDate": true,
+}
+
+var agentAttributes = map[string]bool{
+	"name": true, "description": true, "url": true,
+}
+
 // sshResource omits privateKey: upstream only reveals it to a registry service,
 // and the UI never reads it back.
 func sshResource(key store.Ssh) jsonapi.Resource {
@@ -106,6 +115,9 @@ func (a *API) createSSHKey(w http.ResponseWriter, r *http.Request) {
 	if !requireType(w, data, "ssh") {
 		return
 	}
+	if !requireKnownAttributes(w, data, "ssh", sshAttributes) {
+		return
+	}
 	attrs, err := jsonapi.DecodeAttributes[sshAttrs](data)
 	if err != nil {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attributes", err.Error())
@@ -140,6 +152,9 @@ func (a *API) updateSSHKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !requireType(w, data, "ssh") {
+		return
+	}
+	if !requireKnownAttributes(w, data, "ssh", sshAttributes) {
 		return
 	}
 	attrs, err := jsonapi.DecodeAttributes[sshAttrs](data)
@@ -224,6 +239,9 @@ func (a *API) createAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !requireType(w, data, "agent") {
+		return
+	}
+	if !requireKnownAttributes(w, data, "agent", agentAttributes) {
 		return
 	}
 	attrs, err := jsonapi.DecodeAttributes[agentAttrs](data)

@@ -20,23 +20,31 @@ const (
 	unknownAttrVarID     = "66666666-6666-4666-8666-666666666666"
 	unknownAttrSchedID   = "77777777-7777-4777-8777-777777777777"
 	unknownAttrTeamID    = "88888888-8888-4888-8888-888888888888"
+	unknownAttrCollID    = "99999999-9999-4999-8999-999999999999"
+	unknownAttrItemID    = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	unknownAttrTriggerID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	unknownAttrSSHID     = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
 )
 
 const unknownAttrActionID = "terrakube.test"
 
 type unknownAttrStub struct {
 	store.Querier
-	org       store.Organization
-	project   store.Project
-	tag       store.Tag
-	ws        store.Workspace
-	binding   store.Workspacetag
-	variable  store.Variable
-	globalvar store.Globalvar
-	schedule  store.Schedule
-	team      store.Team
-	action    store.Action
-	writes    []string
+	org        store.Organization
+	project    store.Project
+	tag        store.Tag
+	ws         store.Workspace
+	binding    store.Workspacetag
+	variable   store.Variable
+	globalvar  store.Globalvar
+	schedule   store.Schedule
+	team       store.Team
+	action     store.Action
+	collection store.Collection
+	item       store.Item
+	trigger    store.WorkspaceRunTrigger
+	sshKey     store.Ssh
+	writes     []string
 }
 
 func (s *unknownAttrStub) GetOrganization(context.Context, string) (store.Organization, error) {
@@ -119,19 +127,44 @@ func (s *unknownAttrStub) GetAction(context.Context, string) (store.Action, erro
 	return s.action, nil
 }
 
+func (s *unknownAttrStub) GetCollection(context.Context, string) (store.Collection, error) {
+	return s.collection, nil
+}
+
+func (s *unknownAttrStub) GetItem(context.Context, string) (store.Item, error) {
+	return s.item, nil
+}
+
+func (s *unknownAttrStub) GetRunTrigger(context.Context, string) (store.WorkspaceRunTrigger, error) {
+	return s.trigger, nil
+}
+
+func (s *unknownAttrStub) GetSSHKey(context.Context, string) (store.Ssh, error) {
+	return s.sshKey, nil
+}
+
 func TestUnknownAttributesAreRejected(t *testing.T) {
 	base := func() *unknownAttrStub {
 		return &unknownAttrStub{
-			org:       store.Organization{ID: unknownAttrOrgID, Name: "acme", ExecutionMode: "remote"},
-			project:   store.Project{ID: unknownAttrProjectID, Name: "infra", OrganizationID: unknownAttrOrgID},
-			tag:       store.Tag{ID: unknownAttrTagID, Name: strPtr("env"), OrganizationID: unknownAttrOrgID},
-			ws:        store.Workspace{ID: unknownAttrWSID, Name: "prod", OrganizationID: unknownAttrOrgID},
-			binding:   store.Workspacetag{ID: unknownAttrBindingID, TagID: unknownAttrTagID, WorkspaceID: unknownAttrWSID},
-			variable:  store.Variable{ID: unknownAttrVarID, VariableKey: "k", WorkspaceID: unknownAttrWSID},
-			globalvar: store.Globalvar{ID: unknownAttrVarID, VariableKey: "k", OrganizationID: unknownAttrOrgID},
-			schedule:  store.Schedule{ID: unknownAttrSchedID, WorkspaceID: unknownAttrWSID},
-			team:      store.Team{ID: unknownAttrTeamID, Name: "devs", OrganizationID: unknownAttrOrgID},
-			action:    store.Action{ID: unknownAttrActionID, Name: "test"},
+			org:        store.Organization{ID: unknownAttrOrgID, Name: "acme", ExecutionMode: "remote"},
+			project:    store.Project{ID: unknownAttrProjectID, Name: "infra", OrganizationID: unknownAttrOrgID},
+			tag:        store.Tag{ID: unknownAttrTagID, Name: strPtr("env"), OrganizationID: unknownAttrOrgID},
+			ws:         store.Workspace{ID: unknownAttrWSID, Name: "prod", OrganizationID: unknownAttrOrgID},
+			binding:    store.Workspacetag{ID: unknownAttrBindingID, TagID: unknownAttrTagID, WorkspaceID: unknownAttrWSID},
+			variable:   store.Variable{ID: unknownAttrVarID, VariableKey: "k", WorkspaceID: unknownAttrWSID},
+			globalvar:  store.Globalvar{ID: unknownAttrVarID, VariableKey: "k", OrganizationID: unknownAttrOrgID},
+			schedule:   store.Schedule{ID: unknownAttrSchedID, WorkspaceID: unknownAttrWSID},
+			team:       store.Team{ID: unknownAttrTeamID, Name: "devs", OrganizationID: unknownAttrOrgID},
+			action:     store.Action{ID: unknownAttrActionID, Name: "test"},
+			collection: store.Collection{ID: unknownAttrCollID, Name: "vars", OrganizationID: unknownAttrOrgID},
+			item:       store.Item{ID: unknownAttrItemID, ItemKey: "k", ItemValue: "v", ItemCategory: "TERRAFORM", CollectionID: unknownAttrCollID},
+			trigger: store.WorkspaceRunTrigger{
+				ID:                     unknownAttrTriggerID,
+				SourceWorkspaceID:      unknownAttrWSID,
+				DestinationWorkspaceID: unknownAttrWSID,
+				OrganizationID:         unknownAttrOrgID,
+			},
+			sshKey: store.Ssh{ID: unknownAttrSSHID, Name: strPtr("deploy"), OrganizationID: unknownAttrOrgID},
 		}
 	}
 
@@ -234,6 +267,60 @@ func TestUnknownAttributesAreRejected(t *testing.T) {
 			name: "action patch", method: http.MethodPatch, path: "/action/" + unknownAttrActionID,
 			resourceType: "action",
 			body:         `{"data":{"type":"action","id":"terrakube.test","attributes":{"active":false,"bogus":true}}}`,
+		},
+		{
+			name: "collection create", method: http.MethodPost, path: "/organization/" + unknownAttrOrgID + "/collection",
+			resourceType: "collection",
+			body:         `{"data":{"type":"collection","attributes":{"name":"vars","bogus":true}}}`,
+		},
+		{
+			name: "collection patch", method: http.MethodPatch,
+			path:         "/organization/" + unknownAttrOrgID + "/collection/" + unknownAttrCollID,
+			resourceType: "collection",
+			body:         `{"data":{"type":"collection","id":"` + unknownAttrCollID + `","attributes":{"description":"x","bogus":true}}}`,
+		},
+		{
+			name: "item create", method: http.MethodPost,
+			path:         "/organization/" + unknownAttrOrgID + "/collection/" + unknownAttrCollID + "/item",
+			resourceType: "item",
+			body:         `{"data":{"type":"item","attributes":{"key":"k","bogus":true}}}`,
+		},
+		{
+			name: "item patch", method: http.MethodPatch,
+			path:         "/organization/" + unknownAttrOrgID + "/collection/" + unknownAttrCollID + "/item/" + unknownAttrItemID,
+			resourceType: "item",
+			body:         `{"data":{"type":"item","id":"` + unknownAttrItemID + `","attributes":{"value":"v","bogus":true}}}`,
+		},
+		{
+			name: "reference create", method: http.MethodPost,
+			path:         "/organization/" + unknownAttrOrgID + "/collection/" + unknownAttrCollID + "/reference",
+			resourceType: "reference",
+			body:         `{"data":{"type":"reference","attributes":{"description":"x","bogus":true}}}`,
+		},
+		{
+			name: "run trigger create", method: http.MethodPost, path: "/runTrigger",
+			resourceType: "runTrigger",
+			body:         `{"data":{"type":"runTrigger","attributes":{"enabled":true,"bogus":true}}}`,
+		},
+		{
+			name: "run trigger patch", method: http.MethodPatch, path: "/runTrigger/" + unknownAttrTriggerID,
+			resourceType: "runTrigger",
+			body:         `{"data":{"type":"runTrigger","id":"` + unknownAttrTriggerID + `","attributes":{"enabled":false,"bogus":true}}}`,
+		},
+		{
+			name: "ssh create", method: http.MethodPost, path: "/organization/" + unknownAttrOrgID + "/ssh",
+			resourceType: "ssh",
+			body:         `{"data":{"type":"ssh","attributes":{"name":"deploy","bogus":true}}}`,
+		},
+		{
+			name: "ssh patch", method: http.MethodPatch, path: "/organization/" + unknownAttrOrgID + "/ssh/" + unknownAttrSSHID,
+			resourceType: "ssh",
+			body:         `{"data":{"type":"ssh","id":"` + unknownAttrSSHID + `","attributes":{"description":"x","bogus":true}}}`,
+		},
+		{
+			name: "agent create", method: http.MethodPost, path: "/organization/" + unknownAttrOrgID + "/agent",
+			resourceType: "agent",
+			body:         `{"data":{"type":"agent","attributes":{"name":"pool","bogus":true}}}`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

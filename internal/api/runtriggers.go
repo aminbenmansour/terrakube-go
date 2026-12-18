@@ -24,6 +24,11 @@ type runTriggerAttrs struct {
 	Enabled *bool `json:"enabled"`
 }
 
+var runTriggerAttributes = map[string]bool{
+	"enabled":   true,
+	"createdBy": true, "createdDate": true, "updatedBy": true, "updatedDate": true,
+}
+
 func runTriggerResource(trigger store.WorkspaceRunTrigger) jsonapi.Resource {
 	template := jsonapi.NullLink()
 	if trigger.TemplateID != nil && *trigger.TemplateID != "" {
@@ -139,6 +144,9 @@ func (a *API) createRunTrigger(w http.ResponseWriter, r *http.Request) {
 	if !requireType(w, data, "runTrigger") {
 		return
 	}
+	if !requireKnownAttributes(w, data, "runTrigger", runTriggerAttributes) {
+		return
+	}
 	attrs, err := jsonapi.DecodeAttributes[runTriggerAttrs](data)
 	if err != nil {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attributes", err.Error())
@@ -217,6 +225,9 @@ func (a *API) updateRunTrigger(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !requireType(w, data, "runTrigger") {
+		return
+	}
+	if !requireKnownAttributes(w, data, "runTrigger", runTriggerAttributes) {
 		return
 	}
 	attrs, err := jsonapi.DecodeAttributes[runTriggerAttrs](data)
