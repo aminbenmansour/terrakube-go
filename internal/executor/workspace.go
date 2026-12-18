@@ -49,6 +49,9 @@ type preparedWorkspace struct {
 	// runVariablesFile holds the structured HCL literals of a CLI run when
 	// there are any; it is passed with -var-file through TF_CLI_ARGS_*.
 	runVariablesFile string
+	// terraformOutput is `terraform output -json` captured after apply or
+	// destroy, exposed to the step's scripts as upstream's terraformOutput.
+	terraformOutput string
 }
 
 // prepareWorkspace downloads and extracts the run configuration, writes the

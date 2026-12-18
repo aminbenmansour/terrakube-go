@@ -65,12 +65,14 @@ func (e *Executor) runScriptList(ctx, jobCtx context.Context, job store.Job, ws 
 	}
 	sort.Ints(priorities)
 
-	scriptEnv, scriptSecrets := e.scriptEnvironment(ctx, prepared, job, ws, step)
-	if len(scriptSecrets) > 0 {
-		secrets := append(append([]string{}, prepared.secrets...), scriptSecrets...)
-		sink.redactor = newRedactor(secrets)
-	}
 	for _, priority := range priorities {
+		// Reload the temp env file for each script, so a script can hand
+		// variables to the next one through terrakubeEnv, as upstream does.
+		scriptEnv, scriptSecrets := e.scriptEnvironment(ctx, prepared, job, ws, step)
+		if len(scriptSecrets) > 0 {
+			secrets := append(append([]string{}, prepared.secrets...), scriptSecrets...)
+			sink.redactor = newRedactor(secrets)
+		}
 		command := byPriority[priority]
 		if command.Verbose {
 			sink.WriteString(fmt.Sprintf("***************************************\nCommand Priority %d\nRunning %s\nScript Information:\n%s\n***************************************\nBegin Execution:\n",
@@ -91,11 +93,13 @@ func (e *Executor) runScriptList(ctx, jobCtx context.Context, job store.Job, ws 
 			if err := os.WriteFile(script, []byte(groovyPrelude+command.Script), 0o700); err != nil {
 				return err
 			}
+			groovyEnv := append([]string{}, scriptEnv...)
+			groovyEnv = setEnvironment(groovyEnv, "terraformOutputJson", prepared.terraformOutput)
 			args := []string{script}
 			if prepared.tools.classpath != "" {
 				args = []string{"-cp", prepared.tools.classpath, script}
 			}
-			if err := e.runCommand(jobCtx, prepared.runDir, scriptEnv, sink, e.groovyBinary(), args...); err != nil {
+			if err := e.runCommand(jobCtx, prepared.runDir, groovyEnv, sink, e.groovyBinary(), args...); err != nil {
 				sink.WriteString(fmt.Sprintf("Script exit code != 0: %v\n", err))
 				return err
 			}
@@ -212,10 +216,12 @@ func (e *Executor) runRejectedScripts(ctx context.Context, job store.Job, ws sto
 // scriptEnvironment is the run's environment plus the variables upstream's
 // ScriptEngineService installs for a custom script: the workspace and run ids,
 // the API URL, the run's token, its source, branch, resolved Terraform version,
-// VCS type and access token. The VCS token is returned separately so it can be
-// redacted from the logs.
+// VCS type and access token, the temp env file path and the apply/destroy
+// terraform output. The VCS token is returned separately so it can be redacted
+// from the logs.
 func (e *Executor) scriptEnvironment(ctx context.Context, prepared *preparedWorkspace, job store.Job, ws store.Workspace, step store.Step) ([]string, []string) {
 	env := append([]string{}, prepared.env...)
+	tempEnv := filepath.Join(prepared.runDir, ".terrakube_temp_env")
 	env = append(env,
 		"workingDirectory="+prepared.runDir,
 		"organizationId="+job.OrganizationID,
@@ -223,6 +229,8 @@ func (e *Executor) scriptEnvironment(ctx context.Context, prepared *preparedWork
 		"jobId="+strconv.FormatInt(job.ID, 10),
 		"stepId="+step.ID,
 		"terrakubeApi="+strings.TrimRight(e.deps.PublicURL, "/"),
+		"terrakubeEnv="+tempEnv,
+		"terraformOutput="+prepared.terraformOutput,
 		"source="+scriptSource(job, ws),
 		"branch="+scriptBranch(job, ws),
 	)
@@ -257,6 +265,19 @@ func (e *Executor) scriptEnvironment(ctx context.Context, prepared *preparedWork
 			path += string(os.PathListSeparator) + host
 		}
 		env = setEnvironment(env, "PATH", path)
+	}
+	// The temp env file lets one script pass variables to the next. Its
+	// entries sit beneath the run's variables and script variables, as
+	// upstream's engines load them before setting those.
+	if data, err := os.ReadFile(tempEnv); err == nil {
+		var fileEnv []string
+		for _, line := range strings.Split(string(data), "\n") {
+			line = strings.TrimSuffix(line, "\r")
+			if key, value, ok := strings.Cut(line, "="); ok && key != "" {
+				fileEnv = append(fileEnv, key+"="+value)
+			}
+		}
+		env = mergeEnvironment(fileEnv, env)
 	}
 	return env, secrets
 }
