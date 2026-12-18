@@ -5,9 +5,11 @@ package registry
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -16,6 +18,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/aminbenmansour/terrakube-go/internal/store"
+	"github.com/aminbenmansour/terrakube-go/internal/vcs"
 )
 
 const (
@@ -40,6 +43,11 @@ type Refresher struct {
 	Timeout  time.Duration
 	// ListTags is overridden by tests. Nil uses `git ls-remote`.
 	ListTags func(ctx context.Context, source string) (map[string]string, error)
+	// VCSAllowLocal permits loopback VCS API URLs, as the API's discovery
+	// setting does. GitHub App tokens are minted over this API.
+	VCSAllowLocal bool
+	// runGit is overridden by tests. Nil runs the local git client.
+	runGit func(ctx context.Context, env []string, args ...string) (stdout []byte, stderr string, err error)
 }
 
 // NewRefresher builds a refresher with the production clock and defaults.
@@ -95,7 +103,7 @@ func (r *Refresher) RefreshAll(ctx context.Context) error {
 }
 
 func (r *Refresher) refreshModule(ctx context.Context, module store.Module) error {
-	tags, err := r.listTags(ctx, module.Source)
+	tags, err := r.listTags(ctx, module)
 	if err != nil {
 		return fmt.Errorf("list tags: %w", err)
 	}
@@ -151,14 +159,20 @@ func (r *Refresher) refreshModule(ctx context.Context, module store.Module) erro
 	return nil
 }
 
-func (r *Refresher) listTags(ctx context.Context, source string) (map[string]string, error) {
+func (r *Refresher) listTags(ctx context.Context, module store.Module) (map[string]string, error) {
 	if r.ListTags != nil {
-		return r.ListTags(ctx, source)
+		return r.ListTags(ctx, module.Source)
 	}
-	return r.remoteTags(ctx, source)
+	return r.remoteTags(ctx, module)
 }
 
-func (r *Refresher) remoteTags(ctx context.Context, source string) (map[string]string, error) {
+func (r *Refresher) remoteTags(ctx context.Context, module store.Module) (map[string]string, error) {
+	env, cleanup, err := r.gitAuth(ctx, module)
+	if err != nil {
+		return nil, err
+	}
+	defer cleanup()
+
 	timeout := r.Timeout
 	if timeout <= 0 {
 		timeout = defaultRemoteTimeout
@@ -166,18 +180,186 @@ func (r *Refresher) remoteTags(ctx context.Context, source string) (map[string]s
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "git", "ls-remote", "--tags", "--", source)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		message := strings.TrimSpace(stderr.String())
+	stdout, stderr, err := r.runGitCommand(ctx, env, "ls-remote", "--tags", "--", module.Source)
+	if err != nil {
+		message := strings.TrimSpace(stderr)
 		if message == "" {
 			message = err.Error()
 		}
 		return nil, errors.New(redactURL(message))
 	}
-	return parseLsRemote(stdout.String()), nil
+	return parseLsRemote(string(stdout)), nil
+}
+
+func (r *Refresher) runGitCommand(ctx context.Context, env []string, args ...string) ([]byte, string, error) {
+	if r.runGit != nil {
+		return r.runGit(ctx, env, args...)
+	}
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Env = env
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	return stdout.Bytes(), stderr.String(), err
+}
+
+// gitAuth builds the environment for one module's git command. SSH wins when
+// both relationships are set, as upstream's ModuleRefreshJob does.
+func (r *Refresher) gitAuth(ctx context.Context, module store.Module) ([]string, func(), error) {
+	base := gitEnv()
+	if module.SshID != nil && *module.SshID != "" {
+		key, err := r.Store.GetSSHKey(ctx, *module.SshID)
+		if err != nil {
+			return nil, nil, fmt.Errorf("get ssh key: %w", err)
+		}
+		return sshGitEnv(base, key)
+	}
+	if module.VcsID != nil && *module.VcsID != "" {
+		row, err := r.Store.GetVCS(ctx, *module.VcsID)
+		if err != nil {
+			return nil, nil, fmt.Errorf("get vcs connection: %w", err)
+		}
+		env, err := r.vcsGitEnv(ctx, base, row, module.Source)
+		if err != nil {
+			return nil, nil, err
+		}
+		return env, func() {}, nil
+	}
+	return base, func() {}, nil
+}
+
+// gitEnv disables interactive credential prompts so a missing credential fails
+// the refresh instead of hanging the poller.
+func gitEnv() []string {
+	return append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=true")
+}
+
+func (r *Refresher) vcsGitEnv(ctx context.Context, base []string, row store.Vc, source string) ([]string, error) {
+	kind := strings.ToUpper(strings.TrimSpace(row.VcsType))
+	switch kind {
+	case vcs.TypeGitHub, vcs.TypeGitLab, vcs.TypeBitbucket, vcs.TypeAzureDevOps, "AZURE_SP_MI":
+	default:
+		return base, nil
+	}
+
+	token := stringOrEmpty(row.AccessToken)
+	if token == "" && kind == vcs.TypeGitHub && strings.TrimSpace(stringOrEmpty(row.PrivateKey)) != "" {
+		minted, err := vcs.RepositoryToken(ctx, vcs.Connection{
+			Type:           row.VcsType,
+			ClientID:       stringOrEmpty(row.ClientID),
+			APIURL:         stringOrEmpty(row.ApiUrl),
+			AccessToken:    token,
+			PrivateKey:     stringOrEmpty(row.PrivateKey),
+			ConnectionType: stringOrEmpty(row.ConnectionType),
+			AllowLocal:     r.VCSAllowLocal,
+		}, source)
+		if err != nil {
+			return nil, fmt.Errorf("get GitHub App token: %w", err)
+		}
+		token = minted
+	}
+	if token == "" {
+		return base, nil
+	}
+	user, password := vcsGitUsername(row, kind, token)
+	if user == "" {
+		return base, nil
+	}
+	header := "Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+password))
+	return withGitConfig(base, "http.extraHeader", header), nil
+}
+
+func vcsGitUsername(row store.Vc, kind, token string) (string, string) {
+	switch kind {
+	case vcs.TypeGitHub:
+		if strings.EqualFold(strings.TrimSpace(stringOrEmpty(row.ConnectionType)), "OAUTH") {
+			return token, ""
+		}
+		return "x-access-token", token
+	case vcs.TypeGitLab:
+		return "oauth2", token
+	case vcs.TypeBitbucket:
+		return "x-token-auth", token
+	case vcs.TypeAzureDevOps, "AZURE_SP_MI":
+		return "dummy", token
+	default:
+		return "", ""
+	}
+}
+
+// withGitConfig passes the credential as git configuration in the environment
+// instead of the command line, where ps could read it.
+func withGitConfig(base []string, key, value string) []string {
+	trimmed := make([]string, 0, len(base)+3)
+	for _, entry := range base {
+		if !strings.HasPrefix(entry, "GIT_CONFIG_") {
+			trimmed = append(trimmed, entry)
+		}
+	}
+	return append(trimmed,
+		"GIT_CONFIG_COUNT=1",
+		"GIT_CONFIG_KEY_0="+key,
+		"GIT_CONFIG_VALUE_0="+value,
+	)
+}
+
+func sshGitEnv(base []string, key store.Ssh) ([]string, func(), error) {
+	if key.PrivateKey == nil || strings.TrimSpace(*key.PrivateKey) == "" {
+		return nil, nil, errors.New("ssh key has no private key")
+	}
+	file, err := os.CreateTemp("", "terrakube-module-key-*")
+	if err != nil {
+		return nil, nil, fmt.Errorf("create ssh key file: %w", err)
+	}
+	path := file.Name()
+	cleanup := func() { _ = os.Remove(path) }
+	if err := file.Chmod(0o600); err != nil {
+		_ = file.Close()
+		cleanup()
+		return nil, nil, fmt.Errorf("protect ssh key file: %w", err)
+	}
+	contents := *key.PrivateKey
+	if !strings.HasSuffix(contents, "\n") {
+		contents += "\n"
+	}
+	if _, err := file.WriteString(contents); err != nil {
+		_ = file.Close()
+		cleanup()
+		return nil, nil, fmt.Errorf("write ssh key file: %w", err)
+	}
+	if err := file.Close(); err != nil {
+		cleanup()
+		return nil, nil, fmt.Errorf("close ssh key file: %w", err)
+	}
+	command := "ssh -i " + shellQuote(path) +
+		" -o IdentitiesOnly=yes -o PreferredAuthentications=publickey -o BatchMode=yes" +
+		" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
+	return setEnv(base, "GIT_SSH_COMMAND", command), cleanup, nil
+}
+
+// shellQuote single-quotes a value for GIT_SSH_COMMAND, which git runs through
+// a shell.
+func shellQuote(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
+}
+
+func setEnv(env []string, key, value string) []string {
+	prefix := key + "="
+	out := make([]string, 0, len(env)+1)
+	for _, entry := range env {
+		if !strings.HasPrefix(entry, prefix) {
+			out = append(out, entry)
+		}
+	}
+	return append(out, prefix+value)
+}
+
+func stringOrEmpty(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
 }
 
 func (r *Refresher) logger() *slog.Logger {
