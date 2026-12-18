@@ -75,9 +75,6 @@ here is expected to match upstream for a supported client.
   store.
 - **Quartz calendar extensions (`L`, `W`, `#`) and month/weekday names are not
   supported**; such a schedule is skipped rather than guessed.
-- **The module refresher uses the local `git` client with no credentials**, so
-  private module repositories need a credential helper until VCS provider
-  support lands.
 - **Module archives are built in the API process** and the inspector reads them
   from object storage per request rather than through upstream's Redis cache.
 

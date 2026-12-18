@@ -447,6 +447,7 @@ func run() error {
 	if cfg.ModuleRefreshInterval > 0 {
 		refresher := registry.NewRefresher(querier, logger)
 		refresher.Interval = cfg.ModuleRefreshInterval
+		refresher.VCSAllowLocal = cfg.VCSAllowLocal
 		go refresher.Run(ctx)
 	}
 	// Upstream migrates the remaining v1 webhooks to the shared v2 hook in a
