@@ -1053,7 +1053,7 @@ Captured from `azbuilder/api-server:2.34.3`; the responses are in
 | variable | `GET/POST /workspace/{id}/variable`, `GET/PATCH/DELETE /variable/{id}`, and the same under `/organization/{id}/workspace/{id}/variable[/{id}]` |
 | job | `GET/POST /organization/{id}/job`, `GET/PATCH /organization/{id}/job/{id}` |
 | globalvar | `GET/POST /organization/{id}/globalvar`, `GET/PATCH/DELETE /organization/{id}/globalvar/{id}` |
-| operations | `POST /operations` — JSON:API atomic `add`/`update` for workspace |
+| operations | `POST /operations` — JSON:API atomic `add`/`update`/`remove` for workspace and webhook resources |
 
 `project` carries upstream's audit attributes (`createdDate`, `createdBy`,
 `updatedDate`, `updatedBy`); creates and updates record the authenticated
@@ -1644,13 +1644,20 @@ re-enabled; upstream's separate `enabled` switch, which suppresses the write
 itself, has no equivalent.
 
 `POST /operations` implements the JSON:API atomic operations extension the UI
-uses to create and update workspaces. It supports `op: add` (with `data.lid`,
-attributes and the same relationships as `POST /workspace`) and `op: update`
-(addressed by `href` to the workspace); both require the atomic media type on
-`Content-Type` **and** `Accept`, and answer `415` otherwise. The success shape
-is upstream's `{"atomic:results":[{"data":…}]}`. Two divergences: an unsupported
-`op` is `400` where upstream silently no-ops it, and a failure answers one
-JSON:API error object where upstream answers an array of per-operation results.
+uses to create, update and remove workspaces and to save workspace webhooks.
+It accepts `add`, `update` and `remove` (case-insensitive, as Elide's enum
+parser is) for workspace hrefs and for the workspace webhook and event hrefs,
+with the same media-type rule on `Content-Type` **and** `Accept` (`415`
+otherwise). The success shape is upstream's `{"atomic:results":[{"data":…}]}`.
+A failed batch answers `400` with upstream's array of per-operation containers:
+the failed operation carries `detail` and `status`, earlier operations carry
+"Subsequent operation failed.", and later ones carry "Operation not executed.
+Terminated by earlier failure.". A workspace-name conflict is a precommit
+lifecycle hook upstream, so it answers one JSON:API error with `409` instead of
+the array. An unknown `op` fails parsing with one `400` JSON:API error before
+any operation runs. Limit: other resource hrefs are not
+modeled and answer a `400` container with `Unsupported href`; upstream would
+apply the operation to any Elide resource.
 
 Current limitations (the accepted 1.x set is in `docs/limits.md`):
 

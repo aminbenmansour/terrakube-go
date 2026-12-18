@@ -668,19 +668,28 @@ func (a *API) deleteWorkspace(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if err := a.deps.Store.SoftDeleteWorkspace(r.Context(), id); err != nil {
+	if err := a.removeWorkspace(r.Context(), id); err != nil {
 		if !a.writeStoreError(w, "delete workspace", err) {
 			a.internalError(w, "delete workspace", err)
 		}
 		return
 	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// removeWorkspace soft-deletes the workspace and stops its schedules and
+// active jobs; shared by DELETE and the atomic remove operation.
+func (a *API) removeWorkspace(ctx context.Context, id string) error {
+	if err := a.deps.Store.SoftDeleteWorkspace(ctx, id); err != nil {
+		return err
+	}
 	// Upstream's delete hook disables the workspace's schedules too, otherwise
 	// the dispatcher keeps starting runs for a deleted workspace.
-	if err := a.deps.Store.DisableWorkspaceSchedules(r.Context(), id); err != nil {
+	if err := a.deps.Store.DisableWorkspaceSchedules(ctx, id); err != nil {
 		a.deps.Logger.Warn("disable deleted workspace schedules", "workspace_id", id, "error", err)
 	}
-	a.cancelActiveJobs(r.Context(), id)
-	w.WriteHeader(http.StatusNoContent)
+	a.cancelActiveJobs(ctx, id)
+	return nil
 }
 
 // cancelActiveJobs stops a deleted workspace's queued and running runs. A job

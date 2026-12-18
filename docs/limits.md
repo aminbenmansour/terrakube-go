@@ -16,10 +16,12 @@ here is expected to match upstream for a supported client.
 - **`include=` and relationship writes cover the workspace graph only**
   (`variable`, `job`, `schedule`, `organization`, `project`, `reference`,
   `vcs`, `ssh`, `agent`).
-- **`POST /operations`** supports atomic `add` and `update` for workspaces. An
-  unsupported `op` answers `400` where upstream silently no-ops it, and a
-  failure returns one JSON:API error object where upstream returns per-op
-  results.
+- **`POST /operations`** supports atomic `add`/`update`/`remove` for workspaces
+  and workspace webhooks/events; other resource hrefs answer `400 Unsupported
+  href` inside upstream's per-operation failure array where upstream would
+  apply them to any Elide resource. A failed multi-operation batch rolls back
+  webhooks it created; workspace rows written before the failing operation are
+  not rolled back.
 - **An unknown attribute in a create or PATCH is ignored on resources other
   than workspace/project access, templates and notification configurations**;
   upstream answers `404 Unknown attribute`.

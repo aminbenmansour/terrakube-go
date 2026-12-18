@@ -292,6 +292,16 @@ func TestAtomicWebhookInvalidTriggerChangesNothing(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("atomic save = %d, want 400; body = %s", rec.Code, rec.Body.String())
 	}
+	containers := decodeAtomicFailures(t, rec)
+	if len(containers) != 2 || len(containers[0].Errors) != 1 || len(containers[1].Errors) != 1 {
+		t.Fatalf("failure containers = %+v, want one per operation", containers)
+	}
+	if containers[0].Errors[0].Detail != "Subsequent operation failed." {
+		t.Errorf("first operation detail = %q, want upstream's subsequent-failure notice", containers[0].Errors[0].Detail)
+	}
+	if containers[1].Errors[0].Detail == "" || containers[1].Errors[0].Status == "" {
+		t.Errorf("failed operation = %+v, want detail and status", containers[1].Errors[0])
+	}
 	if len(stub.webhooks) != 0 || len(stub.webhookEvents) != 0 {
 		t.Fatalf("stored rows after failure = %+v / %+v", stub.webhooks, stub.webhookEvents)
 	}

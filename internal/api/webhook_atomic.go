@@ -17,6 +17,9 @@ import (
 type webhookSyncRef struct {
 	id      string
 	created bool
+	// op is the request position of the operation that touched this webhook,
+	// so a late provider failure maps to the right failure container.
+	op int
 }
 
 // parseWebhookHref reads the four paths the Webhook settings screen sends:
@@ -73,6 +76,10 @@ func (a *API) atomicWebhook(w http.ResponseWriter, r *http.Request, operation at
 		return nil, webhookSyncRef{}, false
 	}
 	ws, err := a.deps.Store.GetWorkspace(r.Context(), wsID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		jsonapi.WriteError(w, http.StatusNotFound, "Not Found", "Unknown identifier ["+wsID+"] for workspace")
+		return nil, webhookSyncRef{}, false
+	}
 	if err != nil {
 		if !a.writeStoreError(w, "get workspace", err) {
 			a.internalError(w, "get workspace", err)
@@ -80,14 +87,14 @@ func (a *API) atomicWebhook(w http.ResponseWriter, r *http.Request, operation at
 		return nil, webhookSyncRef{}, false
 	}
 	if ws.OrganizationID != orgID {
-		jsonapi.WriteError(w, http.StatusNotFound, "Not Found", "Unknown identifier "+wsID+" for workspace")
+		jsonapi.WriteError(w, http.StatusNotFound, "Not Found", "Unknown identifier ["+wsID+"] for workspace")
 		return nil, webhookSyncRef{}, false
 	}
 	if !a.authorizeWorkspaceWrite(w, r, orgID, &ws) {
 		return nil, webhookSyncRef{}, false
 	}
 
-	switch operation.Op {
+	switch atomicOperationCode(operation) {
 	case "add":
 		if operation.Data == nil {
 			jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Operation", "data is required for an add")
@@ -245,7 +252,7 @@ func (a *API) rollbackWebhooks(r *http.Request, ids []string) {
 // syncAtomicWebhooks registers or refreshes each touched webhook once the
 // batch is stored. A webhook created by this batch is removed again when the
 // provider rejects the registration, so a failed save leaves nothing behind.
-func (a *API) syncAtomicWebhooks(w http.ResponseWriter, r *http.Request, refs []webhookSyncRef) bool {
+func (a *API) syncAtomicWebhooks(w http.ResponseWriter, r *http.Request, refs []webhookSyncRef) (int, bool) {
 	seen := map[string]bool{}
 	for _, ref := range refs {
 		if seen[ref.id] {
@@ -258,15 +265,15 @@ func (a *API) syncAtomicWebhooks(w http.ResponseWriter, r *http.Request, refs []
 		}
 		if err != nil {
 			a.internalError(w, "get webhook", err)
-			return false
+			return ref.op, false
 		}
 		if _, err := a.syncWebhook(r.Context(), webhook); err != nil {
 			if ref.created {
 				_ = a.deps.Store.DeleteWebhook(r.Context(), webhook.ID)
 			}
 			a.writeWebhookError(w, err)
-			return false
+			return ref.op, false
 		}
 	}
-	return true
+	return 0, true
 }
