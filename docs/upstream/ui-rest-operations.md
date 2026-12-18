@@ -32,7 +32,7 @@ returns 404, and the page that calls it shows an error or an empty state.
 | registry `/registry/v1/providers` | 4 | separate service (`cmd/registry`, M6) |
 | `/remote/tfe/v2/runs/:id/policy-checks` | 1 | implemented |
 | `/organization/:id/globalvar` | 4 | implemented |
-| `POST /operations` (atomic extension) | 2 (`add`, `update` workspace) | implemented |
+| `POST /operations` (atomic extension) | 2 (`add`, `update` workspace; webhook saves use `add`/`remove`) | implemented |
 | `action` | list, get, create, patch, delete | implemented |
 | `/organization/:id/operations` | 1 | **missing** — the vocabulary endpoint the filter builder reads |
 | `/doc` | 1 | implemented — upstream's OpenAPI spec served as JSON |
