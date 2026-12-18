@@ -112,6 +112,7 @@ func run() error {
 		Groovy:               cfg.ExecutorGroovy,
 		ToolsRepository:      cfg.ExecutorToolsRepository,
 		ToolsBranch:          cfg.ExecutorToolsBranch,
+		VCSAllowLocal:        cfg.VCSAllowLocal,
 		WorkDir:              cfg.ExecutorWorkDir,
 		JobTimeout:           cfg.ExecutorJobTimeout,
 		TerraformReleasesURL: cfg.TerraformReleasesURL,

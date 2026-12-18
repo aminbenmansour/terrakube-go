@@ -169,7 +169,7 @@ func (e *Executor) runApply(ctx context.Context, job store.Job, ws store.Workspa
 
 	// The branch restriction is checked before the apply runs anything: a
 	// release tag can point at a commit from another branch.
-	if err := requireCommitOnBranch(jobCtx, job, ws, prepared.runDir); err != nil {
+	if err := requireCommitOnBranch(jobCtx, job, ws, prepared.runDir, prepared.cloneEnv); err != nil {
 		return err
 	}
 

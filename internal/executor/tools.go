@@ -218,7 +218,7 @@ func (e *Executor) privateExtensionVariables(ctx context.Context, env []string) 
 			e.deps.Logger.Error("missing tools repository configuration while configuring private extensions")
 			return env, nil, nil
 		}
-		token, err = vcs.RepositoryToken(ctx, vcsConnection(row), e.deps.ToolsRepository)
+		token, err = vcs.RepositoryToken(ctx, vcsConnection(row, e.deps.VCSAllowLocal), e.deps.ToolsRepository)
 		if err != nil {
 			return env, nil, transient(fmt.Errorf("fetch the private extension repository token: %w", err))
 		}
@@ -231,7 +231,7 @@ func (e *Executor) privateExtensionVariables(ctx context.Context, env []string) 
 }
 
 // vcsConnection is what the vcs package needs from a stored connection.
-func vcsConnection(row store.Vc) vcs.Connection {
+func vcsConnection(row store.Vc, allowLocal bool) vcs.Connection {
 	return vcs.Connection{
 		Type:           row.VcsType,
 		ClientID:       stringValue(row.ClientID),
@@ -239,6 +239,7 @@ func vcsConnection(row store.Vc) vcs.Connection {
 		AccessToken:    stringValue(row.AccessToken),
 		PrivateKey:     stringValue(row.PrivateKey),
 		ConnectionType: stringValue(row.ConnectionType),
+		AllowLocal:     allowLocal,
 	}
 }
 

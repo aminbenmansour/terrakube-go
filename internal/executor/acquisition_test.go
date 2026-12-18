@@ -201,7 +201,7 @@ func TestCloneConfigurationFromLocalRepository(t *testing.T) {
 	dest := t.TempDir()
 
 	e := New(Deps{Logger: testLogger()})
-	if err := e.cloneConfiguration(context.Background(), gitConfig{URL: repo, Ref: "main"}, dest); err != nil {
+	if err := e.cloneConfiguration(context.Background(), gitConfig{URL: repo, Ref: "main"}, dest, nil); err != nil {
 		t.Fatalf("clone: %v", err)
 	}
 	data, err := os.ReadFile(filepath.Join(dest, "main.tf"))
@@ -225,7 +225,7 @@ func TestCloneConfigurationChecksOutCommit(t *testing.T) {
 
 	dest := t.TempDir()
 	e := New(Deps{Logger: testLogger()})
-	if err := e.cloneConfiguration(context.Background(), gitConfig{URL: repo, Ref: commit}, dest); err != nil {
+	if err := e.cloneConfiguration(context.Background(), gitConfig{URL: repo, Ref: commit}, dest, nil); err != nil {
 		t.Fatalf("clone commit: %v", err)
 	}
 	data, err := os.ReadFile(filepath.Join(dest, "main.tf"))
@@ -244,7 +244,7 @@ func TestAcquireConfigurationClonesGitSource(t *testing.T) {
 
 	e := New(Deps{Logger: testLogger()})
 	ws := store.Workspace{Source: ptr(repo), Branch: ptr("main")}
-	if err := e.acquireConfiguration(context.Background(), store.Job{}, ws, dest); err != nil {
+	if err := e.acquireConfiguration(context.Background(), store.Job{}, ws, dest, nil); err != nil {
 		t.Fatalf("acquire: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dest, "main.tf")); err != nil {
@@ -254,7 +254,7 @@ func TestAcquireConfigurationClonesGitSource(t *testing.T) {
 
 func TestAcquireConfigurationFailsWithoutSource(t *testing.T) {
 	e := New(Deps{Logger: testLogger()})
-	err := e.acquireConfiguration(context.Background(), store.Job{}, store.Workspace{}, t.TempDir())
+	err := e.acquireConfiguration(context.Background(), store.Job{}, store.Workspace{}, t.TempDir(), nil)
 	if err == nil || !strings.Contains(err.Error(), "no configuration source") {
 		t.Fatalf("error = %v, want missing configuration source", err)
 	}
@@ -270,7 +270,7 @@ func TestAcquireConfigurationRejectsInvalidArchive(t *testing.T) {
 
 	e := New(Deps{Storage: backend, Layout: layout, Logger: testLogger()})
 	job := store.Job{OverrideSource: ptr("https://host/remote/tfe/v2/configuration-versions/" + contentID + "/terraformContent.tar.gz")}
-	err := e.acquireConfiguration(context.Background(), job, store.Workspace{}, t.TempDir())
+	err := e.acquireConfiguration(context.Background(), job, store.Workspace{}, t.TempDir(), nil)
 	if err == nil {
 		t.Fatal("invalid archive was accepted")
 	}
@@ -288,7 +288,7 @@ func TestAcquireConfigurationExtractsUploadedArchive(t *testing.T) {
 	dest := t.TempDir()
 	e := New(Deps{Storage: backend, Layout: layout, Logger: testLogger()})
 	job := store.Job{OverrideSource: ptr("https://host/remote/tfe/v2/configuration-versions/" + contentID + "/terraformContent.tar.gz")}
-	if err := e.acquireConfiguration(context.Background(), job, store.Workspace{}, dest); err != nil {
+	if err := e.acquireConfiguration(context.Background(), job, store.Workspace{}, dest, nil); err != nil {
 		t.Fatalf("acquire: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dest, "main.tf")); err != nil {
