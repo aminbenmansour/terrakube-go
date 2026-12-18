@@ -20,6 +20,16 @@ type workspaceTagAttrs struct {
 	Value *string `json:"value"`
 }
 
+var tagAttributes = map[string]bool{
+	"name":      true,
+	"createdBy": true, "createdDate": true, "updatedBy": true, "updatedDate": true,
+}
+
+var workspaceTagAttributes = map[string]bool{
+	"tagId": true, "value": true,
+	"createdBy": true, "createdDate": true, "updatedBy": true, "updatedDate": true,
+}
+
 func tagResource(tag store.Tag) jsonapi.Resource {
 	return jsonapi.Resource{
 		Type: "tag",
@@ -111,6 +121,9 @@ func (a *API) createTag(w http.ResponseWriter, r *http.Request) {
 	if !requireType(w, data, "tag") {
 		return
 	}
+	if !requireKnownAttributes(w, data, "tag", tagAttributes) {
+		return
+	}
 	attrs, err := jsonapi.DecodeAttributes[tagAttrs](data)
 	if err != nil {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attributes", err.Error())
@@ -149,6 +162,9 @@ func (a *API) updateTag(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !requireType(w, data, "tag") {
+		return
+	}
+	if !requireKnownAttributes(w, data, "tag", tagAttributes) {
 		return
 	}
 	attrs, err := jsonapi.DecodeAttributes[tagAttrs](data)
@@ -207,6 +223,9 @@ func (a *API) createWorkspaceTag(w http.ResponseWriter, r *http.Request) {
 	if !requireType(w, data, "workspacetag") {
 		return
 	}
+	if !requireKnownAttributes(w, data, "workspacetag", workspaceTagAttributes) {
+		return
+	}
 	attrs, err := jsonapi.DecodeAttributes[workspaceTagAttrs](data)
 	if err != nil {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attributes", err.Error())
@@ -254,6 +273,9 @@ func (a *API) updateWorkspaceTag(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !requireType(w, data, "workspacetag") {
+		return
+	}
+	if !requireKnownAttributes(w, data, "workspacetag", workspaceTagAttributes) {
 		return
 	}
 	attrs, err := jsonapi.DecodeAttributes[workspaceTagAttrs](data)

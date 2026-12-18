@@ -23,6 +23,11 @@ type organizationAttrs struct {
 	DefaultProjectID *string `json:"default_project_id"`
 }
 
+var organizationAttributes = map[string]bool{
+	"name": true, "description": true, "disabled": true, "executionMode": true,
+	"icon": true, "default_project_id": true,
+}
+
 func (a *API) listOrganizations(w http.ResponseWriter, r *http.Request) {
 	q, err := parseList(r, "organization")
 	if err != nil {
@@ -134,6 +139,9 @@ func (a *API) createOrganization(w http.ResponseWriter, r *http.Request) {
 	if !requireType(w, data, "organization") {
 		return
 	}
+	if !requireKnownAttributes(w, data, "organization", organizationAttributes) {
+		return
+	}
 
 	attrs, err := jsonapi.DecodeAttributes[organizationAttrs](data)
 	if err != nil {
@@ -195,6 +203,9 @@ func (a *API) updateOrganization(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !requireType(w, data, "organization") {
+		return
+	}
+	if !requireKnownAttributes(w, data, "organization", organizationAttributes) {
 		return
 	}
 

@@ -23,8 +23,9 @@ here is expected to match upstream for a supported client.
   webhooks it created; workspace rows written before the failing operation are
   not rolled back.
 - **An unknown attribute in a create or PATCH is ignored on resources other
-  than workspace/project access, templates and notification configurations**;
-  upstream answers `404 Unknown attribute`.
+  than workspace/project access, templates, notification configurations,
+  organizations, projects, tags and workspace tags**; upstream answers
+  `404 Unknown attribute`.
 - **Error objects carry `status` and `title`** in addition to upstream's
   `detail`, and `organization` accepts paging where upstream answers `400
   Cannot paginate organization`. Both are additive.
