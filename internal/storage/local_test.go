@@ -92,3 +92,62 @@ func TestCleanKey(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalMovePrefix(t *testing.T) {
+	ctx := context.Background()
+	store, err := NewLocal(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewLocal() error = %v", err)
+	}
+	for key, body := range map[string]string{
+		"state/org1/ws1/state/h1.json": "history",
+		"state/org1/ws1/job/plan":      "plan",
+		"state/org1/ws2/state/h2.json": "sibling",
+	} {
+		if err := store.Put(ctx, key, strings.NewReader(body), int64(len(body)), ""); err != nil {
+			t.Fatalf("seed %s: %v", key, err)
+		}
+	}
+
+	if err := store.MovePrefix(ctx, "state/org1/ws1", "state/org2/ws1"); err != nil {
+		t.Fatalf("MovePrefix() error = %v", err)
+	}
+	for key, want := range map[string]string{
+		"state/org2/ws1/state/h1.json": "history",
+		"state/org2/ws1/job/plan":      "plan",
+		"state/org1/ws2/state/h2.json": "sibling",
+	} {
+		rc, err := store.Get(ctx, key)
+		if err != nil {
+			t.Fatalf("Get(%q) error = %v", key, err)
+		}
+		body, _ := io.ReadAll(rc)
+		_ = rc.Close()
+		if string(body) != want {
+			t.Errorf("Get(%q) = %q, want %q", key, body, want)
+		}
+	}
+	if _, err := store.Get(ctx, "state/org1/ws1/state/h1.json"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("source after move error = %v, want ErrNotFound", err)
+	}
+
+	// A missing source folder is an empty migration, like upstream's caught
+	// move error.
+	if err := store.MovePrefix(ctx, "state/org9/missing", "state/org2/missing"); err != nil {
+		t.Errorf("MovePrefix(missing) error = %v", err)
+	}
+
+	// Moving onto an existing folder leaves both copies alone.
+	if err := store.Put(ctx, "state/org3/ws/keep", strings.NewReader("target"), 6, ""); err != nil {
+		t.Fatalf("seed target: %v", err)
+	}
+	if err := store.MovePrefix(ctx, "state/org2/ws1", "state/org3/ws"); err == nil {
+		t.Error("MovePrefix(onto existing) error = nil, want failure")
+	}
+	if _, err := store.Get(ctx, "state/org2/ws1/state/h1.json"); err != nil {
+		t.Errorf("source removed on failed move: %v", err)
+	}
+	if _, err := store.Get(ctx, "state/org3/ws/keep"); err != nil {
+		t.Errorf("existing target changed: %v", err)
+	}
+}
