@@ -540,9 +540,9 @@
     "semantic_hash": ""
   },
   "docs/compat.md": {
-    "mtime": 1797705185.934536,
-    "seen": 1797705231.6756892,
-    "ast_hash": "c6406c7e5e684fce4e33608d1f90ff6b",
+    "mtime": 1797705400.160732,
+    "seen": 1797705407.7658815,
+    "ast_hash": "c8fbe74e8a13d97eb4524a92146e64e5",
     "semantic_hash": ""
   },
   "internal/executor/executor.go": {
@@ -1866,15 +1866,15 @@
     "semantic_hash": ""
   },
   "internal/api/vcs.go": {
-    "mtime": 1797558763.7596464,
-    "seen": 1797705231.6752603,
-    "ast_hash": "89b9471f09b81980443c88475dbb00f6",
+    "mtime": 1797705338.2991085,
+    "seen": 1797705407.7598546,
+    "ast_hash": "0a21f2a66758bd3932064127b2572792",
     "semantic_hash": ""
   },
   "internal/api/vcs_test.go": {
-    "mtime": 1796902260.5091383,
-    "seen": 1797705231.6752677,
-    "ast_hash": "54933db9a901f28364ae5447a6558156",
+    "mtime": 1797705314.891886,
+    "seen": 1797705407.759955,
+    "ast_hash": "66e55af6bfafcfbd2614c28c730fbeac",
     "semantic_hash": ""
   },
   "internal/store/queries/vcs.sql": {
@@ -3492,15 +3492,15 @@
     "semantic_hash": ""
   },
   "internal/api/policies.go": {
-    "mtime": 1797559044.087104,
-    "seen": 1797705231.6752002,
-    "ast_hash": "33b9ae7e0e32949cdcde3f82d914daf6",
+    "mtime": 1797705385.1179218,
+    "seen": 1797705407.759341,
+    "ast_hash": "13eb0976f6422d5f9b01b674df5c16a4",
     "semantic_hash": ""
   },
   "internal/api/policies_test.go": {
-    "mtime": 1796521880.444475,
-    "seen": 1797705231.675201,
-    "ast_hash": "7a18f329b21654236a376139cf5dc82c",
+    "mtime": 1797705385.118141,
+    "seen": 1797705407.759344,
+    "ast_hash": "a9de8c59248bd374df7af14c91654d67",
     "semantic_hash": ""
   },
   "internal/store/policies.sql.go": {
@@ -4782,9 +4782,9 @@
     "semantic_hash": ""
   },
   "docs/limits.md": {
-    "mtime": 1797702118.1419303,
-    "seen": 1797705231.6756907,
-    "ast_hash": "3fa090226e65b1bbe95fb86f5d499641",
+    "mtime": 1797705400.160945,
+    "seen": 1797705407.7658958,
+    "ast_hash": "282f91a3e17a94699b99ded4f269b98e",
     "semantic_hash": ""
   },
   "internal/auth/jwks_test.go": {
