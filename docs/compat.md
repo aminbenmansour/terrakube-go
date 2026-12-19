@@ -1995,10 +1995,12 @@ running.
   repository clones too; a failed clone is logged and the script still runs,
   while a failed token exchange fails the job. `verbose` prints upstream's
   banner, and a command without a runtime does nothing as upstream's switch
-  does. Accepted limit: scripts do not get upstream's
-  `terraformOutput`/`terraformOutputJson` (this executor does not capture
-  `terraform output -json` for them) or its `terrakubeEnv` (it has no temporary
-  env file). A plan,
+  does. Scripts get `terrakubeEnv`, the path of `.terrakube_temp_env`; its
+  `KEY=value` lines are loaded before each script runs and sit beneath the
+  run's variables, so one script can pass variables to the next. After apply
+  or destroy, the step's scripts get `terraformOutput` from
+  `terraform output -json` (Groovy also gets `terraformOutputJson`), empty when
+  the command fails. A plan,
   apply or destroy step also runs the commands it carries: `beforeInit`
   scripts before `terraform init`, `before` scripts after init and before the
   command, and `after` scripts once the command succeeded. A terraform command

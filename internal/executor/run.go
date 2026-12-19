@@ -244,18 +244,41 @@ func (e *Executor) runApply(ctx context.Context, job store.Job, ws store.Workspa
 		// saved plan Terraform refuses -var and -var-file.
 		applyEnv = withRunVariablesFile(prepared.env, prepared.runVariablesFile, "apply")
 	}
-	if err := e.runCommand(jobCtx, prepared.runDir, applyEnv, sink, binary, args...); err != nil {
+	applyErr := e.runCommand(jobCtx, prepared.runDir, applyEnv, sink, binary, args...)
+	if !e.timedOut(jobCtx) && jobCtx.Err() == nil {
+		prepared.terraformOutput = e.captureTerraformOutput(jobCtx, binary, prepared)
+	}
+	if applyErr != nil {
 		e.runOnFailureScripts(ctx, jobCtx, job, ws, step, prepared, sink, flow.OnFailure)
 		if !flow.IgnoreError || e.timedOut(jobCtx) || jobCtx.Err() != nil {
-			return e.handleCommandError(ctx, jobCtx, job, step, sink, "terraform apply", err)
+			return e.handleCommandError(ctx, jobCtx, job, step, sink, "terraform apply", applyErr)
 		}
-		sink.WriteString(fmt.Sprintf("Terraform apply failed, continuing because ignoreError is set: %v\n", err))
+		sink.WriteString(fmt.Sprintf("Terraform apply failed, continuing because ignoreError is set: %v\n", applyErr))
 	}
 
 	if err := e.runStepScripts(ctx, jobCtx, job, ws, step, prepared, sink, "after", flow.Commands); err != nil {
 		return err
 	}
 	return e.finishApply(ctx, job, ws, step, sink)
+}
+
+// captureTerraformOutput reads the workspace outputs after apply or destroy
+// for the step's scripts. A failed read leaves the script variables empty, as
+// upstream logs and continues.
+func (e *Executor) captureTerraformOutput(ctx context.Context, binary string, prepared *preparedWorkspace) string {
+	cmd := exec.CommandContext(ctx, binary, "output", "-json")
+	cmd.Dir = prepared.runDir
+	cmd.Env = mergeEnvironment(baseEnvironment(), prepared.env)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		e.deps.Logger.Warn("could not read terraform outputs for scripts",
+			"error", err,
+			"stderr", newRedactor(prepared.secrets).redact(strings.TrimSpace(stderr.String())))
+		return ""
+	}
+	return stdout.String()
 }
 
 // finishApply archives the state produced by apply and completes the step. A
