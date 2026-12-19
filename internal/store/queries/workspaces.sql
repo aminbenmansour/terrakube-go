@@ -45,6 +45,42 @@ WHERE organization_id = sqlc.arg(organization_id)
   AND deleted = false
   AND (project_id IS NULL OR project_id <> sqlc.arg(project_id));
 
+-- name: MigrateWorkspace :one
+-- Moves one workspace and its live jobs to another organization, and rewrites
+-- the source organization id in every history output URL. The updates share
+-- one statement so a failure cannot leave the workspace and its jobs in
+-- different organizations.
+WITH moved AS (
+    UPDATE workspace
+    SET organization_id = sqlc.arg(target_organization_id),
+        updated_date = now(),
+        updated_by = sqlc.arg(updated_by)
+    WHERE workspace.id = sqlc.arg(workspace_id)
+      AND workspace.organization_id = sqlc.arg(source_organization_id)
+      AND workspace.deleted = false
+      AND workspace.locked = false
+    RETURNING workspace.id, workspace.organization_id
+), moved_jobs AS (
+    UPDATE job
+    SET organization_id = sqlc.arg(target_organization_id),
+        updated_date = now(),
+        updated_by = sqlc.arg(updated_by)
+    WHERE job.workspace_id = sqlc.arg(workspace_id)
+      AND job.deleted = false
+      AND EXISTS (SELECT 1 FROM moved)
+    RETURNING job.id
+), rewritten_history AS (
+    UPDATE history
+    SET output = replace(history.output, sqlc.arg(source_organization_id), sqlc.arg(target_organization_id)),
+        updated_date = now(),
+        updated_by = sqlc.arg(updated_by)
+    WHERE history.workspace_id = sqlc.arg(workspace_id)
+      AND history.output IS NOT NULL
+      AND EXISTS (SELECT 1 FROM moved)
+    RETURNING history.id
+)
+SELECT moved.organization_id FROM moved;
+
 -- name: UpdateWorkspace :one
 UPDATE workspace
 SET name = $2,
