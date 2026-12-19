@@ -9,8 +9,8 @@ from `ui/src` and regenerated with `scripts/ui-rest-inventory.sh`.
 
 ## Where we stand
 
-`internal/api` currently answers 182 routes. Everything marked *missing* below
-returns 404, and the page that calls it shows an error or an empty state.
+`internal/api` currently answers 186 routes, covering every operation in the
+inventory below.
 
 | Resource | Operations | Status |
 | --- | --- | --- |
@@ -34,21 +34,17 @@ returns 404, and the page that calls it shows an error or an empty state.
 | `/organization/:id/globalvar` | 4 | implemented |
 | `POST /operations` (atomic extension) | 2 (`add`, `update` workspace; webhook saves use `add`/`remove`) | implemented |
 | `action` | list, get, create, patch, delete | implemented |
-| `/organization/:id/operations` | 1 | **missing** — the vocabulary endpoint the filter builder reads |
 | `/doc` | 1 | implemented — upstream's OpenAPI spec served as JSON |
 | `/policy/v1/.../workspace/:id/evaluation` | 1 | implemented — queues a manual policy evaluation against the last archived plan |
 
-Consequence: the UI can load and browse organizations, projects, workspaces and
-the workspace page's GraphQL data, but the variable editor and run details do
-not work against this API yet. That is the bulk of M5 and it is REST work, not
-GraphQL work.
+Every REST operation the upstream UI sends is implemented, including the legacy
+variable editor routes and run details. The federated credential routes verify
+external OIDC tokens against registered credentials. `POST /operations` is the
+JSON:API atomic extension, not an organization-scoped vocabulary route.
 
-## Order that unblocks the most UI
-
-1. `job` get/patch and the workspace relationship patches (lock, project, VCS).
-2. The registry service (`cmd/registry`); the provider and module REST routes are done.
-3. The legacy `/workspace/:id/variable` editor routes are served; the collection
-   screens are done.
+Remaining divergences from upstream are limits of behaviour within an
+implemented route, not missing routes; they are recorded in
+[`../limits.md`](../limits.md).
 
 ## Measured route surface
 
