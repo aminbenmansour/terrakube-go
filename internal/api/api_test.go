@@ -59,6 +59,7 @@ type stubQuerier struct {
 	runTriggers           []store.WorkspaceRunTrigger
 	runTriggerFilter      rsql.Node
 	runTriggerScope       []any
+	jobVariables          *store.SetJobVariablesParams
 	createdRunTrigger     *store.CreateRunTriggerParams
 	updatedRunTrigger     *store.UpdateRunTriggerParams
 	deletedRunTriggers    []string

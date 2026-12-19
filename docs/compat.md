@@ -2101,9 +2101,20 @@ running.
   upstream does; see `docs/limits.md` for why its `url` is not dialled.
 
 The API also serves upstream's executor-facing endpoints outside `/api/v1`.
-`GET /execution/v1/capabilities` answers `{"jobVariables": true}`: a Terraform
-CLI run's variables are stored and applied (see Runs), while the Elide job
-resource's `variables` map is not yet accepted.
+`GET /execution/v1/capabilities` answers `{"jobVariables": true}`: both a
+Terraform CLI run's variables (see Runs) and the Elide job resource's
+`variables` map are stored and applied. A job created through
+`POST /organization/{org}/job` may carry `data.attributes.variables`, a map of
+Terraform names to string values. Up to 100 valid names
+(`[A-Za-z_][A-Za-z0-9_-]*`, no `TF_VAR_` prefix) with string values without NUL
+and a JSON encoding of at most 64 KiB are accepted, otherwise `400` without
+echoing a value. Setting a non-empty map needs the manage workspace right
+(`403`). The map is stored as one encrypted JSON value in
+`job.encrypted_variables` with the sorted names in `job.variable_names` and
+`variables_as_arguments=false`; the job resource lists `variableNames` and
+`variablesAsArguments`, never the values, and a PATCH to those create-only
+fields is `403`. At dispatch the variables replace the workspace entry of the
+same name and are passed as `TF_VAR_` environment variables.
 `PUT /version/v1/organization/:org/job/:id` pins the Terraform/OpenTofu
 version an executor resolved from the workspace constraint: the body is
 `{"version":"1.16.5"}`, only an executor-service token may call it (step-runner

@@ -47,12 +47,13 @@ type jobAttrs struct {
 // jobCreateAttrs are the attributes the UI's new-run dialog sends. Upstream
 // exposes more on the job, but the scheduler owns them.
 type jobCreateAttrs struct {
-	CommitID          *string  `json:"commitId"`
-	OverrideBranch    *string  `json:"overrideBranch"`
-	ReplaceAddrs      []string `json:"replaceAddrs"`
-	TargetAddrs       []string `json:"targetAddrs"`
-	TemplateReference *string  `json:"templateReference"`
-	Via               *string  `json:"via"`
+	CommitID          *string        `json:"commitId"`
+	OverrideBranch    *string        `json:"overrideBranch"`
+	ReplaceAddrs      []string       `json:"replaceAddrs"`
+	TargetAddrs       []string       `json:"targetAddrs"`
+	TemplateReference *string        `json:"templateReference"`
+	Via               *string        `json:"via"`
+	Variables         map[string]any `json:"variables"`
 }
 
 var jobAttributes = map[string]bool{
@@ -67,6 +68,11 @@ var jobAttributes = map[string]bool{
 	"dispatchNextRetryAt": true, "dispatchLastError": true, "targetAddrs": true,
 	"replaceAddrs": true,
 	"createdBy":    true, "createdDate": true, "updatedBy": true, "updatedDate": true,
+}
+
+var jobCreateOnlyAttributes = map[string]bool{
+	"variables": true, "encryptedVariables": true,
+	"variableNames": true, "variablesAsArguments": true,
 }
 
 // createJob serves the UI's new-run dialog. Upstream creates the job through
@@ -115,7 +121,7 @@ func (a *API) createJob(w http.ResponseWriter, r *http.Request) {
 	}
 	// Creating a job needs plan rights; "manage job" would also match an
 	// approve-only grant, which must not queue runs.
-	if !access.Member || !access.Permissions.PlanJob {
+	if !access.Owner && !access.Permissions.PlanJob {
 		writePermissionDenied(w, http.MethodPost)
 		return
 	}
@@ -124,6 +130,19 @@ func (a *API) createJob(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Attributes", err.Error())
 		return
+	}
+	var variablesPayload, variableNames string
+	if len(attrs.Variables) > 0 {
+		if !access.Owner && !access.Permissions.ManageWorkspace {
+			jsonapi.WriteError(w, http.StatusForbidden, "Forbidden",
+				"Setting job variables requires permission to manage the workspace")
+			return
+		}
+		variablesPayload, variableNames, err = parseJobVariables(attrs.Variables)
+		if err != nil {
+			jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Request", err.Error())
+			return
+		}
 	}
 	if attrs.TemplateReference == nil || strings.TrimSpace(*attrs.TemplateReference) == "" {
 		jsonapi.WriteError(w, http.StatusBadRequest, "Invalid Value", "A run requires a template.")
@@ -150,11 +169,11 @@ func (a *API) createJob(w http.ResponseWriter, r *http.Request) {
 	// The right to plan is not the right to change infrastructure with nobody
 	// in the loop: a destroy without approval needs destroyJob, and on a
 	// workspace that asks for approval an apply without one needs approveJob.
-	if jobflow.TemplateDestroys(tcl) == jobflow.DestructionWithoutApproval && !access.Permissions.DestroyJob {
+	if !access.Owner && jobflow.TemplateDestroys(tcl) == jobflow.DestructionWithoutApproval && !access.Permissions.DestroyJob {
 		jsonapi.WriteError(w, http.StatusForbidden, "Forbidden", destroyRefusal(ws))
 		return
 	}
-	if ws.RequireApproveToApply && jobflow.AppliesWithoutApproval(tcl) && !access.Permissions.ApproveJob {
+	if !access.Owner && ws.RequireApproveToApply && jobflow.AppliesWithoutApproval(tcl) && !access.Permissions.ApproveJob {
 		jsonapi.WriteError(w, http.StatusForbidden, "Forbidden", applyRefusal(ws))
 		return
 	}
@@ -187,6 +206,21 @@ func (a *API) createJob(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		a.internalError(w, "create job", err)
 		return
+	}
+	if len(attrs.Variables) > 0 {
+		updated, err := a.deps.Store.SetJobVariables(r.Context(), store.SetJobVariablesParams{
+			ID:                 job.ID,
+			EncryptedVariables: &variablesPayload,
+			VariableNames:      &variableNames,
+		})
+		if err != nil {
+			_ = a.deps.Store.DeleteJob(r.Context(), job.ID)
+			if !a.writeStoreError(w, "store job variables", err) {
+				a.internalError(w, "store job variables", err)
+			}
+			return
+		}
+		job = updated
 	}
 	if err := jobflow.CreateSteps(r.Context(), a.deps.Store, job.ID, jobflow.Seed(tcl)); err != nil {
 		_ = a.deps.Store.DeleteJob(r.Context(), job.ID)
@@ -284,6 +318,14 @@ func (a *API) updateJob(w http.ResponseWriter, r *http.Request) {
 	}
 	if !requireKnownAttributes(w, data, "job", jobAttributes) {
 		return
+	}
+	// Job variables are create-only: the encrypted map and its metadata cannot
+	// be written by a PATCH, as upstream's fields are NONE on update.
+	for name := range data.Attributes {
+		if jobCreateOnlyAttributes[name] {
+			writePermissionDenied(w, r.Method)
+			return
+		}
 	}
 	if !jsonapi.HasAttribute(data, "status") {
 		// Upstream accepts an empty attributes member as a no-op.

@@ -95,6 +95,19 @@ func (s *stubQuerier) CreateAddress(context.Context, store.CreateAddressParams) 
 	return store.Address{}, s.err
 }
 
+func (s *stubQuerier) SetJobVariables(_ context.Context, arg store.SetJobVariablesParams) (store.Job, error) {
+	s.jobVariables = &arg
+	for i := range s.jobs {
+		if s.jobs[i].ID == arg.ID {
+			s.jobs[i].EncryptedVariables = arg.EncryptedVariables
+			s.jobs[i].VariableNames = arg.VariableNames
+			s.jobs[i].VariablesAsArguments = arg.VariablesAsArguments
+			return s.jobs[i], nil
+		}
+	}
+	return store.Job{}, pgx.ErrNoRows
+}
+
 func (s *stubQuerier) SetJobAddresses(_ context.Context, arg store.SetJobAddressesParams) (store.Job, error) {
 	for i := range s.jobs {
 		if s.jobs[i].ID == arg.ID {
@@ -208,6 +221,25 @@ func TestCreateRunEnforcesTheBranchPolicy(t *testing.T) {
 		"/organization/"+authzOrg+"/job", runBody("feature"))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("plan-only status = %d, want 201: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestCreateRunAsInstanceOwner(t *testing.T) {
+	tcl := runTcl("flow:\n  - type: terraformPlan\n    step: 100\n")
+	q := createRunStub(store.Team{Role: strPtr("read")}, store.Workspace{}, tcl)
+	rec := authzRequest(t, createRunAPI(t, q, &stubJobQueue{}), "TERRAKUBE_ADMIN", http.MethodPost,
+		"/organization/"+authzOrg+"/job", runBody("main"))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201 for the instance owner: %s", rec.Code, rec.Body.String())
+	}
+
+	destroy := runTcl("flow:\n  - type: terraformPlan\n    step: 100\n" +
+		"  - type: terraformApply\n    step: 200\n  - type: terraformDestroy\n    step: 300\n")
+	q = createRunStub(store.Team{Role: strPtr("read")}, store.Workspace{RequireApproveToApply: true}, destroy)
+	rec = authzRequest(t, createRunAPI(t, q, &stubJobQueue{}), "TERRAKUBE_ADMIN", http.MethodPost,
+		"/organization/"+authzOrg+"/job", runBody("main"))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("destroy status = %d, want 201 for the instance owner: %s", rec.Code, rec.Body.String())
 	}
 }
 
