@@ -1244,6 +1244,75 @@ func (q *Queries) ListJobsByWorkspace(ctx context.Context, workspaceID string) (
 	return items, nil
 }
 
+const listJobsForReconciliation = `-- name: ListJobsForReconciliation :many
+SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments, target_addrs, replace_addrs, approval_team, terraform_plan_artifacts, terraform_plan_artifacts_checksum FROM job
+WHERE deleted = false
+  AND status IN ('pending', 'approved', 'waitingApproval', 'queue', 'running')
+ORDER BY id ASC
+`
+
+// Active runs a reconciliation report considers, in id order.
+func (q *Queries) ListJobsForReconciliation(ctx context.Context) ([]Job, error) {
+	rows, err := q.db.Query(ctx, listJobsForReconciliation)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Job{}
+	for rows.Next() {
+		var i Job
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganizationID,
+			&i.WorkspaceID,
+			&i.Command,
+			&i.Status,
+			&i.Output,
+			&i.TemplateReference,
+			&i.Tcl,
+			&i.Via,
+			&i.AutoApply,
+			&i.Deleted,
+			&i.Comments,
+			&i.CommitID,
+			&i.ApprovedBy,
+			&i.ApprovedAt,
+			&i.PlanChanges,
+			&i.Refresh,
+			&i.CreatedDate,
+			&i.CreatedBy,
+			&i.UpdatedDate,
+			&i.UpdatedBy,
+			&i.OverrideSource,
+			&i.OverrideBranch,
+			&i.TriggeredByJobID,
+			&i.CascadeDepth,
+			&i.PrNumber,
+			&i.PrCommentID,
+			&i.CommandCommentID,
+			&i.PrApplyEnabled,
+			&i.PrCommentError,
+			&i.CommitStatusDate,
+			&i.ResolvedTerraformVersion,
+			&i.EncryptedVariables,
+			&i.VariableNames,
+			&i.VariablesAsArguments,
+			&i.TargetAddrs,
+			&i.ReplaceAddrs,
+			&i.ApprovalTeam,
+			&i.TerraformPlanArtifacts,
+			&i.TerraformPlanArtifactsChecksum,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStepsByJob = `-- name: ListStepsByJob :many
 SELECT id, job_id, step_number, name, status, log_status, output FROM step WHERE job_id = $1 ORDER BY step_number ASC
 `
@@ -1274,6 +1343,62 @@ func (q *Queries) ListStepsByJob(ctx context.Context, jobID int64) ([]Step, erro
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockJobForUpdate = `-- name: LockJobForUpdate :one
+SELECT id, organization_id, workspace_id, command, status, output, template_reference, tcl, via, auto_apply, deleted, comments, commit_id, approved_by, approved_at, plan_changes, refresh, created_date, created_by, updated_date, updated_by, override_source, override_branch, triggered_by_job_id, cascade_depth, pr_number, pr_comment_id, command_comment_id, pr_apply_enabled, pr_comment_error, commit_status_date, resolved_terraform_version, encrypted_variables, variable_names, variables_as_arguments, target_addrs, replace_addrs, approval_team, terraform_plan_artifacts, terraform_plan_artifacts_checksum FROM job
+WHERE id = $1 AND deleted = false
+FOR UPDATE
+`
+
+// Row-locks an active run for reconciliation, matching upstream's
+// JobRepository.lockForUpdate. A deleted run is invisible to the deriver.
+func (q *Queries) LockJobForUpdate(ctx context.Context, id int64) (Job, error) {
+	row := q.db.QueryRow(ctx, lockJobForUpdate, id)
+	var i Job
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.WorkspaceID,
+		&i.Command,
+		&i.Status,
+		&i.Output,
+		&i.TemplateReference,
+		&i.Tcl,
+		&i.Via,
+		&i.AutoApply,
+		&i.Deleted,
+		&i.Comments,
+		&i.CommitID,
+		&i.ApprovedBy,
+		&i.ApprovedAt,
+		&i.PlanChanges,
+		&i.Refresh,
+		&i.CreatedDate,
+		&i.CreatedBy,
+		&i.UpdatedDate,
+		&i.UpdatedBy,
+		&i.OverrideSource,
+		&i.OverrideBranch,
+		&i.TriggeredByJobID,
+		&i.CascadeDepth,
+		&i.PrNumber,
+		&i.PrCommentID,
+		&i.CommandCommentID,
+		&i.PrApplyEnabled,
+		&i.PrCommentError,
+		&i.CommitStatusDate,
+		&i.ResolvedTerraformVersion,
+		&i.EncryptedVariables,
+		&i.VariableNames,
+		&i.VariablesAsArguments,
+		&i.TargetAddrs,
+		&i.ReplaceAddrs,
+		&i.ApprovalTeam,
+		&i.TerraformPlanArtifacts,
+		&i.TerraformPlanArtifactsChecksum,
+	)
+	return i, err
 }
 
 const pinJobResolvedVersion = `-- name: PinJobResolvedVersion :execrows
