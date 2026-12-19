@@ -291,6 +291,16 @@ func run() error {
 		CORSOrigins: cfg.CORSOrigins,
 		AdminGroup:  cfg.AdminGroup,
 	}))
+	handler.Mount("/migrate/v1", api.NewMigrate(api.Deps{
+		Store:       querier,
+		Storage:     storeBackend,
+		Layout:      tfstate.NewLayout(cfg.Storage.Type),
+		Logger:      logger,
+		AuthToken:   cfg.AuthToken,
+		Verifiers:   verifiers,
+		CORSOrigins: cfg.CORSOrigins,
+		AdminGroup:  cfg.AdminGroup,
+	}))
 	handler.Mount("/registry/v1", api.NewPublicRegistry(api.Deps{
 		Logger:      logger,
 		AuthToken:   cfg.AuthToken,
