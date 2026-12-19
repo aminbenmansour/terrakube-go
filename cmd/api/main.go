@@ -296,6 +296,7 @@ func run() error {
 		Verifiers:   verifiers,
 		CORSOrigins: cfg.CORSOrigins,
 	}))
+	handler.Mount("/callback/v1", api.NewCallback(apiDeps))
 	if cfg.TerraformLogin {
 		if pats == nil {
 			return fmt.Errorf("terraform login requires TERRAKUBE_PAT_SECRET")
