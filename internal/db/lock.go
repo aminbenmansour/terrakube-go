@@ -27,6 +27,10 @@ const (
 	runTriggerLockBase int64 = 2 << 40
 )
 
+// VCSRefreshLockKey serializes the OAuth token refresh sweep across API
+// replicas so one rotating refresh token is not redeemed twice.
+const VCSRefreshLockKey int64 = 3 << 40
+
 // ContextLockKey serializes one job's context document. It must differ from
 // the job id: the executor holds that lock for the whole run.
 func ContextLockKey(jobID int64) int64 { return contextLockBase + jobID }
