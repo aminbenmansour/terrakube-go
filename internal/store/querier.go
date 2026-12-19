@@ -198,6 +198,7 @@ type Querier interface {
 	GetTeamToken(ctx context.Context, id string) (TeamToken, error)
 	GetTemplate(ctx context.Context, id string) (Template, error)
 	GetVCS(ctx context.Context, id string) (Vc, error)
+	GetVCSByCallback(ctx context.Context, callback *string) (Vc, error)
 	GetVariable(ctx context.Context, id string) (Variable, error)
 	GetWebhook(ctx context.Context, id string) (Webhook, error)
 	GetWebhookByWorkspace(ctx context.Context, workspaceID string) (Webhook, error)
@@ -309,6 +310,7 @@ type Querier interface {
 	// takes part in the shared v2 hook.
 	ListUnmigratedV1Webhooks(ctx context.Context) ([]Webhook, error)
 	ListVCSByOrganization(ctx context.Context, organizationID string) ([]Vc, error)
+	ListVCSForRefresh(ctx context.Context) ([]Vc, error)
 	ListVCSSecrets(ctx context.Context) ([]ListVCSSecretsRow, error)
 	ListVCSSecretsAfter(ctx context.Context, arg ListVCSSecretsAfterParams) ([]ListVCSSecretsAfterRow, error)
 	ListVariableSecrets(ctx context.Context) ([]ListVariableSecretsRow, error)
@@ -429,6 +431,7 @@ type Querier interface {
 	UpdateTeam(ctx context.Context, arg UpdateTeamParams) (Team, error)
 	UpdateTemplate(ctx context.Context, arg UpdateTemplateParams) (Template, error)
 	UpdateVCS(ctx context.Context, arg UpdateVCSParams) (Vc, error)
+	UpdateVCSToken(ctx context.Context, arg UpdateVCSTokenParams) (Vc, error)
 	UpdateVariable(ctx context.Context, arg UpdateVariableParams) (Variable, error)
 	UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) (Webhook, error)
 	UpdateWebhookEvent(ctx context.Context, arg UpdateWebhookEventParams) (WebhookEvent, error)

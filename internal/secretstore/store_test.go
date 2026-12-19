@@ -19,7 +19,10 @@ type fakeQuerier struct {
 	ssh             store.Ssh
 	createdVCS      store.CreateVCSParams
 	updatedVCS      store.UpdateVCSParams
+	updatedVCSToken store.UpdateVCSTokenParams
 	vcs             store.Vc
+	vcsByCallback   store.Vc
+	vcsForRefresh   []store.Vc
 	createdNotif    store.CreateNotificationConfigurationParams
 	updatedNotif    store.UpdateNotificationConfigurationParams
 	notif           store.NotificationConfiguration
@@ -90,6 +93,19 @@ func (f *fakeQuerier) UpdateVCS(_ context.Context, arg store.UpdateVCSParams) (s
 
 func (f *fakeQuerier) GetVCS(context.Context, string) (store.Vc, error) {
 	return f.vcs, nil
+}
+
+func (f *fakeQuerier) GetVCSByCallback(context.Context, *string) (store.Vc, error) {
+	return f.vcsByCallback, nil
+}
+
+func (f *fakeQuerier) UpdateVCSToken(_ context.Context, arg store.UpdateVCSTokenParams) (store.Vc, error) {
+	f.updatedVCSToken = arg
+	return store.Vc{ID: arg.ID, AccessToken: arg.AccessToken, RefreshToken: arg.RefreshToken}, nil
+}
+
+func (f *fakeQuerier) ListVCSForRefresh(context.Context) ([]store.Vc, error) {
+	return f.vcsForRefresh, nil
 }
 
 func (f *fakeQuerier) CreateNotificationConfiguration(_ context.Context, arg store.CreateNotificationConfigurationParams) (store.NotificationConfiguration, error) {
@@ -241,6 +257,42 @@ func TestWrapVCS(t *testing.T) {
 		*got.RefreshToken != "refresh" || *got.PrivateKey != "key" {
 		t.Fatalf("GetVCS() secrets = %q/%q/%q/%q, want plaintext",
 			*got.ClientSecret, *got.AccessToken, *got.RefreshToken, *got.PrivateKey)
+	}
+
+	q.vcsByCallback = store.Vc{ID: "c1", AccessToken: &sealedToken, RefreshToken: &sealedRefresh}
+	byCallback, err := wrapped.GetVCSByCallback(context.Background(), ptr("cb1"))
+	if err != nil {
+		t.Fatalf("GetVCSByCallback() = %v", err)
+	}
+	if *byCallback.AccessToken != "token" || *byCallback.RefreshToken != "refresh" {
+		t.Fatalf("GetVCSByCallback() secrets = %q/%q, want plaintext",
+			*byCallback.AccessToken, *byCallback.RefreshToken)
+	}
+
+	tokenUpdated, err := wrapped.UpdateVCSToken(context.Background(), store.UpdateVCSTokenParams{
+		ID: "c1", AccessToken: ptr("token2"), RefreshToken: ptr("refresh2"),
+	})
+	if err != nil {
+		t.Fatalf("UpdateVCSToken() = %v", err)
+	}
+	assertCiphertext(t, "updated VCS access token", *q.updatedVCSToken.AccessToken)
+	assertCiphertext(t, "updated VCS refresh token", *q.updatedVCSToken.RefreshToken)
+	if *tokenUpdated.AccessToken != "token2" || *tokenUpdated.RefreshToken != "refresh2" {
+		t.Fatalf("UpdateVCSToken() secrets = %q/%q, want plaintext",
+			*tokenUpdated.AccessToken, *tokenUpdated.RefreshToken)
+	}
+
+	q.vcsForRefresh = []store.Vc{{
+		ID: "c1", ClientSecret: &sealedSecret, AccessToken: &sealedToken,
+		RefreshToken: &sealedRefresh, PrivateKey: &sealedKey,
+	}}
+	due, err := wrapped.ListVCSForRefresh(context.Background())
+	if err != nil {
+		t.Fatalf("ListVCSForRefresh() = %v", err)
+	}
+	if len(due) != 1 || *due[0].ClientSecret != "client" || *due[0].AccessToken != "token" ||
+		*due[0].RefreshToken != "refresh" || *due[0].PrivateKey != "key" {
+		t.Fatalf("ListVCSForRefresh() = %+v, want plaintext secrets", due)
 	}
 }
 

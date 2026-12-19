@@ -296,6 +296,7 @@ func run() error {
 		Verifiers:   verifiers,
 		CORSOrigins: cfg.CORSOrigins,
 	}))
+	handler.Mount("/callback/v1", api.NewCallback(apiDeps))
 	if cfg.TerraformLogin {
 		if pats == nil {
 			return fmt.Errorf("terraform login requires TERRAKUBE_PAT_SECRET")
@@ -470,6 +471,11 @@ func run() error {
 	commitStatuses := prcomment.NewStatus(querier, storeBackend, tfstate.NewLayout(cfg.Storage.Type),
 		cfg.PublicURL, cfg.VCSAllowLocal, logger)
 	go commitStatuses.Run(ctx)
+	// OAuth VCS tokens are renewed before use; upstream schedules a Quartz job
+	// per connection, here a leader-locked sweep refreshes whatever is due.
+	vcsRefresher := api.NewVCSRefresher(querier, logger, cfg.VCSAllowLocal, cfg.Hostname)
+	vcsRefresher.Locker = db.NewLocker(pool)
+	go vcsRefresher.Run(ctx)
 	if cfg.ModuleRefreshInterval > 0 {
 		refresher := registry.NewRefresher(querier, logger)
 		refresher.Interval = cfg.ModuleRefreshInterval
