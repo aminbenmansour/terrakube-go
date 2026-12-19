@@ -15,9 +15,11 @@ RETURNING *;
 SELECT * FROM vcs
 WHERE status = 'COMPLETED'
   AND refresh_token IS NOT NULL
-  AND vcs_type IN ('BITBUCKET', 'GITLAB', 'AZURE_DEVOPS')
-  AND (token_expiration IS NULL OR token_expiration <= now())
-ORDER BY token_expiration NULLS FIRST, id
+  AND (
+    (vcs_type IN ('BITBUCKET', 'GITLAB') AND updated_date <= now() - interval '60 minutes')
+    OR (vcs_type = 'AZURE_DEVOPS' AND updated_date <= now() - interval '30 minutes')
+  )
+ORDER BY updated_date, id
 LIMIT 100;
 
 -- name: ListVCSByOrganization :many
