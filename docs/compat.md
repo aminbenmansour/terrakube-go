@@ -304,6 +304,42 @@ Rollback reads the archived JSON and raw state, writes the new current/raw/JSON
 objects, and only then creates a new `history` row with `serial=1`, `md5=0`,
 `lineage=0` and the new state URL in `history.output`.
 
+## Live log ingestion — `/logs`
+
+Source: `api/.../plugin/logs/LogsController.java` and `LogsService.java`.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/logs` | Append a batch of live log lines from an executor |
+| POST | `/logs/{jobId}/setup-consumer-groups` | Create the `CLI` and `UI` consumer groups on the job's stream |
+
+Both endpoints return `200` with an empty `application/vnd.api+json` body.
+Any valid bearer credential authenticates: the shared development token, an
+internal executor JWT (a workspace runner token must still point at an active
+step), or a user token. The endpoints do not check that the caller owns the job,
+matching upstream's controller.
+
+`POST /logs` takes `{"data":[{"jobId":42,"stepId":"...","lineNumber":1,
+"output":"..."}]}`. An absent `data` list or an empty list is accepted without
+writing anything; a line without `jobId` is rejected with `400` rather than
+upstream's null-pointer `500`. Before writing, the whole request is costed at
+96 bytes per line plus the UTF-8 size of its `output`; over
+`TERRAKUBE_LOGS_APPEND_MAX_BYTES` (upstream `LogsAppendMaxBytes`, default
+4,194,304, zero disables the check) it answers `413` with the limit in the
+detail and writes nothing. Each line is capped at
+`TERRAKUBE_LOGS_APPEND_LINE_MAX_BYTES` (upstream `LogsAppendLineMaxBytes`,
+default 65,536, zero keeps it whole) on a UTF-8 character boundary, ending with
+` ... [N bytes left out of the live view, the saved output has the whole line]`.
+Lines are appended in one Redis pipeline to the stream named after the decimal
+`jobId`, with fields `jobId`, `stepId`, `lineNumber` and `output`, trimmed
+approximately to `TERRAKUBE_LOGS_REDIS_MAX_LEN` (upstream `LogsRedisMaxLen`,
+default 200,000). That is the same stream `/tfoutput/v1` reads, so an upstream
+executor using `io.executor.log-via-api=true` works against this API.
+
+`setup-consumer-groups` creates consumer groups `CLI` and `UI` started at the
+beginning of the job's stream. Creation errors are logged and swallowed, so
+the call still answers `200`.
+
 ## Executor logs — `/tfoutput/v1`
 
 Source: `api/.../plugin/storage/controller/TerraformOutputController.java`.
@@ -337,7 +373,8 @@ before that end event.
 
 Live records use the Redis stream named after the job ID with the fields
 `stepId` and `output` (one log line per record), matching the upstream
-executor. A record's line breaks (`\r\n`, `\r` or `\n`) are normalized to
+executor; records ingested through `/logs` also carry `jobId` and `lineNumber`,
+which these readers ignore. A record's line breaks (`\r\n`, `\r` or `\n`) are normalized to
 `\n` before each line becomes its own `data:` field, so a client that, per the
 SSE spec, strips one space after `data:` and ends a line at `\r` recovers the
 text exactly, leading spaces included. Final step output is uploaded to

@@ -45,9 +45,19 @@ type Config struct {
 	// upstream's io.terrakube.owner.
 	AdminGroup        string
 	StateMaxSizeBytes int64
-	ShutdownTimeout   time.Duration
-	DexClientID       string
-	DexIssuerURL      string
+	// LogsRedisMaxLen is the approximate cap on a job's live log Redis stream,
+	// upstream's io.terrakube.logs.redis-max-len.
+	LogsRedisMaxLen int64
+	// LogsAppendMaxBytes rejects a /logs batch over this byte cost (96 bytes
+	// per line plus its UTF-8 text); zero disables the check, upstream's
+	// io.terrakube.logs.append-max-bytes.
+	LogsAppendMaxBytes int64
+	// LogsAppendLineMaxBytes cuts a line kept in the live stream; zero keeps it
+	// whole, upstream's io.terrakube.logs.append-line-max-bytes.
+	LogsAppendLineMaxBytes int
+	ShutdownTimeout        time.Duration
+	DexClientID            string
+	DexIssuerURL           string
 	// DexEnabled accepts Dex JWTs as bearer credentials. Off by default so a
 	// development stack with no identity provider keeps working.
 	DexEnabled bool
@@ -200,6 +210,9 @@ func Load() (Config, error) {
 		EncryptionActiveKey:         env("TERRAKUBE_ENCRYPTION_ACTIVE_KEY", ""),
 		AdminGroup:                  env("TERRAKUBE_ADMIN_GROUP", "TERRAKUBE_ADMIN"),
 		StateMaxSizeBytes:           envInt64([]string{"TERRAKUBE_STATE_MAX_SIZE_BYTES", "IO_TERRAKUBE_STATE_MAX_SIZE_BYTES"}, 104857600),
+		LogsRedisMaxLen:             envInt64Zero([]string{"TERRAKUBE_LOGS_REDIS_MAX_LEN", "LogsRedisMaxLen"}, 200000),
+		LogsAppendMaxBytes:          envInt64Zero([]string{"TERRAKUBE_LOGS_APPEND_MAX_BYTES", "LogsAppendMaxBytes"}, 4194304),
+		LogsAppendLineMaxBytes:      int(envInt64Zero([]string{"TERRAKUBE_LOGS_APPEND_LINE_MAX_BYTES", "LogsAppendLineMaxBytes"}, 65536)),
 		ShutdownTimeout:             envDuration("TERRAKUBE_SHUTDOWN_TIMEOUT", 15*time.Second),
 		DexClientID:                 env("TERRAKUBE_DEX_CLIENT_ID", "terrakube"),
 		DexIssuerURL:                strings.TrimRight(env("TERRAKUBE_DEX_ISSUER_URL", "http://localhost:5556/dex"), "/"),
