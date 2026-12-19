@@ -283,6 +283,14 @@ func run() error {
 		CORSOrigins: cfg.CORSOrigins,
 		AdminGroup:  cfg.AdminGroup,
 	}))
+	handler.Mount("/proxy/v1", api.NewProxy(api.Deps{
+		Store:       querier,
+		Logger:      logger,
+		AuthToken:   cfg.AuthToken,
+		Verifiers:   verifiers,
+		CORSOrigins: cfg.CORSOrigins,
+		AdminGroup:  cfg.AdminGroup,
+	}))
 	handler.Mount("/registry/v1", api.NewPublicRegistry(api.Deps{
 		Logger:      logger,
 		AuthToken:   cfg.AuthToken,
