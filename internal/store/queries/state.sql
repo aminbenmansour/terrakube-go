@@ -6,6 +6,20 @@ SELECT * FROM job
 WHERE organization_id = $1 AND deleted = false
 ORDER BY id DESC;
 
+-- name: LockJobForUpdate :one
+-- Row-locks an active run for reconciliation, matching upstream's
+-- JobRepository.lockForUpdate. A deleted run is invisible to the deriver.
+SELECT * FROM job
+WHERE id = $1 AND deleted = false
+FOR UPDATE;
+
+-- name: ListJobsForReconciliation :many
+-- Active runs a reconciliation report considers, in id order.
+SELECT * FROM job
+WHERE deleted = false
+  AND status IN ('pending', 'approved', 'waitingApproval', 'queue', 'running')
+ORDER BY id ASC;
+
 -- name: ListJobsByWorkspace :many
 SELECT * FROM job
 WHERE workspace_id = $1 AND deleted = false
