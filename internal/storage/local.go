@@ -126,6 +126,51 @@ func (l *Local) Stat(ctx context.Context, key string) (Object, error) {
 	}, nil
 }
 
+// MovePrefix renames one folder under the local root. A missing source is a
+// no-op, and an existing target is left untouched so a migration never merges
+// two workspaces' files.
+func (l *Local) MovePrefix(ctx context.Context, sourcePrefix, targetPrefix string) error {
+	source, err := l.path(sourcePrefix)
+	if err != nil {
+		return err
+	}
+	target, err := l.path(targetPrefix)
+	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if source == target {
+		return nil
+	}
+	info, err := os.Stat(source)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("storage: stat migration source: %w", err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("storage: migration source %q is not a directory", sourcePrefix)
+	}
+	if _, err := os.Stat(target); err == nil {
+		return fmt.Errorf("storage: migration target %q already exists", targetPrefix)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("storage: stat migration target: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
+		return fmt.Errorf("storage: create migration target directory: %w", err)
+	}
+	if err := os.Rename(source, target); err != nil {
+		return fmt.Errorf("storage: move %q to %q: %w", sourcePrefix, targetPrefix, err)
+	}
+	return nil
+}
+
 func (l *Local) Health(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -167,4 +212,7 @@ func cleanKey(key string) (string, error) {
 	return clean, nil
 }
 
-var _ Backend = (*Local)(nil)
+var (
+	_ Backend     = (*Local)(nil)
+	_ PrefixMover = (*Local)(nil)
+)

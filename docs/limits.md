@@ -37,6 +37,11 @@ here is expected to match upstream for a supported client.
   and permission denials use the JSON:API error body. Upstream has no
   proxy-specific body cap and its Spring Security denial body differs. Reopen
   if callers need larger proxied payloads.
+- **`/migrate/v1` permission denials use the JSON:API error body**, where
+  upstream's Spring Security body differs. A null history output is skipped
+  instead of raising upstream's null-pointer failure, and S3 migration copies
+  every listed page while upstream copies only the first. The successful and
+  failed migration responses use upstream's exact plain JSON bodies.
 
 ## Resource fields
 

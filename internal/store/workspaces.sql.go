@@ -394,6 +394,62 @@ func (q *Queries) ListWorkspacesByProject(ctx context.Context, projectID *string
 	return items, nil
 }
 
+const migrateWorkspace = `-- name: MigrateWorkspace :one
+WITH moved AS (
+    UPDATE workspace
+    SET organization_id = $1,
+        updated_date = now(),
+        updated_by = $2
+    WHERE workspace.id = $3
+      AND workspace.organization_id = $4
+      AND workspace.deleted = false
+      AND workspace.locked = false
+    RETURNING workspace.id, workspace.organization_id
+), moved_jobs AS (
+    UPDATE job
+    SET organization_id = $1,
+        updated_date = now(),
+        updated_by = $2
+    WHERE job.workspace_id = $3
+      AND job.deleted = false
+      AND EXISTS (SELECT 1 FROM moved)
+    RETURNING job.id
+), rewritten_history AS (
+    UPDATE history
+    SET output = replace(history.output, $4, $1),
+        updated_date = now(),
+        updated_by = $2
+    WHERE history.workspace_id = $3
+      AND history.output IS NOT NULL
+      AND EXISTS (SELECT 1 FROM moved)
+    RETURNING history.id
+)
+SELECT moved.organization_id FROM moved
+`
+
+type MigrateWorkspaceParams struct {
+	TargetOrganizationID string  `json:"target_organization_id"`
+	UpdatedBy            *string `json:"updated_by"`
+	WorkspaceID          string  `json:"workspace_id"`
+	SourceOrganizationID string  `json:"source_organization_id"`
+}
+
+// Moves one workspace and its live jobs to another organization, and rewrites
+// the source organization id in every history output URL. The updates share
+// one statement so a failure cannot leave the workspace and its jobs in
+// different organizations.
+func (q *Queries) MigrateWorkspace(ctx context.Context, arg MigrateWorkspaceParams) (string, error) {
+	row := q.db.QueryRow(ctx, migrateWorkspace,
+		arg.TargetOrganizationID,
+		arg.UpdatedBy,
+		arg.WorkspaceID,
+		arg.SourceOrganizationID,
+	)
+	var organization_id string
+	err := row.Scan(&organization_id)
+	return organization_id, err
+}
+
 const migrateWorkspaceProject = `-- name: MigrateWorkspaceProject :exec
 UPDATE workspace
 SET project_id = $1

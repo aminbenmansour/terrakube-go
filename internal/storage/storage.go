@@ -33,6 +33,12 @@ type Backend interface {
 	Health(ctx context.Context) error
 }
 
+// PrefixMover is the workspace-migration capability of a storage backend. It
+// moves everything under one folder prefix to another location.
+type PrefixMover interface {
+	MovePrefix(ctx context.Context, sourcePrefix, targetPrefix string) error
+}
+
 // New builds the configured backend.
 func New(ctx context.Context, cfg config.Storage) (Backend, error) {
 	switch cfg.Type {

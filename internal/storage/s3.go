@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
+	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
@@ -159,6 +161,69 @@ func (s *S3) Stat(ctx context.Context, key string) (Object, error) {
 	return obj, nil
 }
 
+// MovePrefix copies every object under sourcePrefix to the matching key under
+// targetPrefix, matching upstream's S3 migration. The source objects stay in
+// place, as upstream leaves them.
+func (s *S3) MovePrefix(ctx context.Context, sourcePrefix, targetPrefix string) error {
+	source, err := cleanFolderPrefix(sourcePrefix)
+	if err != nil {
+		return err
+	}
+	target, err := cleanFolderPrefix(targetPrefix)
+	if err != nil {
+		return err
+	}
+	if source == target {
+		return nil
+	}
+
+	paginator := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{
+		Bucket: aws.String(s.bucket),
+		Prefix: aws.String(source),
+	})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
+		if err != nil {
+			return fmt.Errorf("storage: list s3 prefix %s: %w", source, err)
+		}
+		for _, object := range page.Contents {
+			if object.Key == nil {
+				continue
+			}
+			key := *object.Key
+			if !strings.HasPrefix(key, source) {
+				continue
+			}
+			destination := target + strings.TrimPrefix(key, source)
+			if _, err := s.client.CopyObject(ctx, &s3.CopyObjectInput{
+				Bucket:     aws.String(s.bucket),
+				CopySource: aws.String(s3CopySource(s.bucket, key)),
+				Key:        aws.String(destination),
+			}); err != nil {
+				return fmt.Errorf("storage: copy s3 object %s to %s: %w", key, destination, err)
+			}
+		}
+	}
+	return nil
+}
+
+func cleanFolderPrefix(prefix string) (string, error) {
+	trimmed := strings.TrimRight(strings.ReplaceAll(prefix, "\\", "/"), "/")
+	clean, err := cleanKey(trimmed)
+	if err != nil {
+		return "", err
+	}
+	return clean + "/", nil
+}
+
+func s3CopySource(bucket, key string) string {
+	parts := strings.Split(key, "/")
+	for i := range parts {
+		parts[i] = url.PathEscape(parts[i])
+	}
+	return bucket + "/" + strings.Join(parts, "/")
+}
+
 func (s *S3) Health(ctx context.Context) error {
 	if _, err := s.client.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(s.bucket)}); err != nil {
 		return fmt.Errorf("storage: s3 bucket %s: %w", s.bucket, err)
@@ -185,4 +250,7 @@ func isS3NotFound(err error) bool {
 	return false
 }
 
-var _ Backend = (*S3)(nil)
+var (
+	_ Backend     = (*S3)(nil)
+	_ PrefixMover = (*S3)(nil)
+)
