@@ -219,9 +219,11 @@ const listVCSForRefresh = `-- name: ListVCSForRefresh :many
 SELECT id, name, description, vcs_type, client_id, client_secret, access_token, refresh_token, token_expiration, status, created_date, updated_date, created_by, updated_by, callback, redirect_url, endpoint, api_url, connection_type, private_key, organization_id FROM vcs
 WHERE status = 'COMPLETED'
   AND refresh_token IS NOT NULL
-  AND vcs_type IN ('BITBUCKET', 'GITLAB', 'AZURE_DEVOPS')
-  AND (token_expiration IS NULL OR token_expiration <= now())
-ORDER BY token_expiration NULLS FIRST, id
+  AND (
+    (vcs_type IN ('BITBUCKET', 'GITLAB') AND updated_date <= now() - interval '60 minutes')
+    OR (vcs_type = 'AZURE_DEVOPS' AND updated_date <= now() - interval '30 minutes')
+  )
+ORDER BY updated_date, id
 LIMIT 100
 `
 
