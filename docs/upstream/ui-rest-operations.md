@@ -28,7 +28,7 @@ returns 404, and the page that calls it shows an error or an empty state.
 | `provider`, `module` | 19 (versions, implementations, module versions) | implemented |
 | `policy_set`, `policy_exemption` | 20 (policy sets, attachments, parameters, exemptions) | implemented |
 | `notificationConfiguration`, `notification_trigger` | 7 (config CRUD, triggers create/delete, templates relationship) plus the two `/notification/v1/.../test` sends and the delivery history/retry | implemented |
-| `federated` (OIDC credentials) | 9 | implemented (token exchange pending #46) |
+| `federated` (OIDC credentials) | 9 | implemented — external OIDC tokens are verified against registered credentials |
 | registry `/registry/v1/providers` | 4 | separate service (`cmd/registry`, M6) |
 | `/remote/tfe/v2/runs/:id/policy-checks` | 1 | implemented |
 | `/organization/:id/globalvar` | 4 | implemented |
@@ -47,8 +47,7 @@ GraphQL work.
 
 1. `job` get/patch and the workspace relationship patches (lock, project, VCS).
 2. The registry service (`cmd/registry`); the provider and module REST routes are done.
-3. The federated token exchange, once the Dex login (#46) lands.
-4. The legacy `/workspace/:id/variable` editor routes are served; the collection
+3. The legacy `/workspace/:id/variable` editor routes are served; the collection
    screens are done.
 
 ## Measured route surface
