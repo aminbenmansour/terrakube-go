@@ -515,9 +515,9 @@ Query conventions:
 - `include=step`, `fields[workspace]=name`.
 - Content type `application/vnd.api+json`; errors use a JSON:API `errors`
   array. `DELETE` must not send a body or content type.
-- JSON:API, GraphQL, `/pat/v1`, `/access-token/v1` and the webhook receiver
-  limit request bodies to 8 MiB and answer `413` with a JSON:API error above
-  it. Configuration tarballs allow 1 GiB (upstream's
+- JSON:API, GraphQL, `/pat/v1`, `/access-token/v1`, `/proxy/v1` and the
+  webhook receiver limit request bodies to 8 MiB and answer `413` with a
+  JSON:API error above it. Configuration tarballs allow 1 GiB (upstream's
   `io.terrakube.configuration.max-size-bytes` default) and are streamed to
   storage through the backend's own spool file, so memory does not grow with
   the archive; a declared oversize `Content-Length` is rejected before anything
@@ -529,8 +529,9 @@ Query conventions:
   `Strict-Transport-Security` when the request arrives over HTTPS (directly or
   via `X-Forwarded-Proto`). A content security policy is not set because the
   bundled React UI owns its asset policy.
-- Outbound URLs are checked against SSRF: notification destinations reject
-  private, loopback and link-local addresses on every send, and a stored VCS
+- Outbound URLs are checked against SSRF: notification destinations and
+  `/proxy/v1` target URLs reject private, loopback, link-local and reserved
+  addresses, and a stored VCS
   `apiUrl` must be `http`/`https` and resolve to a non-loopback,
   non-link-local, non-reserved address (`422` otherwise). RFC 1918 and IPv6
   unique-local VCS endpoints stay allowed for self-hosted GitLab/GitHub
@@ -1950,6 +1951,47 @@ updating the status, and stores a null token when GitHub returns an error
 payload). Custom `endpoint` URLs go through the same SSRF check as VCS
 discovery, and error messages never include the client secret, authorization
 code or refresh token.
+
+## Workspace variable proxy — `/proxy/v1`
+
+Upstream's `ProxyController`/`ProxyService` lets a workspace manager send a
+request to an external API with workspace and global variables interpolated.
+`GET`, `POST`, `PUT`, `DELETE` and `PATCH` under `/proxy/v1/**` accept
+`workspaceId` (UUID, required), `targetUrl` (required) and an optional
+`proxyheaders` query parameter holding a JSON object of header names to values.
+Authentication is required. Authorization matches upstream's
+`ProxyAccessService`: the instance owner, an organization team that can manage
+workspaces, or a workspace or project access row that can manage workspaces.
+An unknown workspace, or a caller without that permission, answers `403` with a
+JSON:API permission error. `POST` consumes `application/json` or
+`application/x-www-form-urlencoded`, as upstream's mapping does (`415`
+otherwise).
+
+Organization global variables are loaded first, then workspace variables of
+the same key override them. `{{var.NAME}}` (`A-Za-z0-9_` word characters) is
+replaced in the target URL, header values and body; an unknown token is left
+untouched. A sensitive variable in `targetUrl` answers `400` with
+`Interpolation of sensitive variable 'NAME' into URL is strictly forbidden`;
+sensitive variables are allowed in headers and the body. The target URL is
+validated against the same SSRF block as notifications (loopback, link-local,
+private, CGNAT, unique local, unspecified and multicast) before any header or
+body work, even when `proxyheaders` is malformed; a blocked target answers
+`403` `Target URL destination is not allowed`. The block is always on: this API
+does not expose upstream's `io.terrakube.notification.ssrf.blockPrivateNetworks`
+off switch. Malformed `proxyheaders` JSON answers `400` `Invalid proxyheaders
+format`. The `targetUrl` value is forwarded verbatim and only the
+`proxyheaders` headers and the interpolated body are sent; incoming headers,
+including `Authorization`, are not copied.
+
+The body is URL-decoded and parsed as JSON, and when a top-level `proxyBody`
+field exists its text value (string, number, boolean or null) replaces the body
+after interpolation; an object or array value becomes empty. A decode or parse
+failure leaves the body unchanged. The upstream response status and body are
+returned with `text/plain`; a forwarding failure answers `500`
+`Error forwarding request` and logs only the workspace id. Redirects are not
+followed and the dialer connects to the SSRF-checked address, with upstream's
+`RestTemplateFactory` timeouts (10s connect, 30s overall). Requests above the
+8 MiB API body limit answer `413`, where upstream has no proxy-specific cap.
 
 ## Terraform Cloud importer — `/importer/tfcloud`
 
