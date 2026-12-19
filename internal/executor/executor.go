@@ -30,6 +30,7 @@ import (
 	"github.com/aminbenmansour/terrakube-go/internal/telemetry"
 	"github.com/aminbenmansour/terrakube-go/internal/tfstate"
 	vcsprovider "github.com/aminbenmansour/terrakube-go/internal/vcs"
+	"github.com/aminbenmansour/terrakube-go/internal/workloadidentity"
 )
 
 const (
@@ -102,6 +103,8 @@ type Deps struct {
 	// StatusEvents streams job status changes so a cancel stops the run within
 	// a second. Without it the executor polls the database while a job runs.
 	StatusEvents StatusEvents
+	// WorkloadIdentity mints dynamic credentials for runs that enable them.
+	WorkloadIdentity *workloadidentity.Service
 }
 
 // StatusEvents is the job-status bus the API publishes to; jobstatus.Bus

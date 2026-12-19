@@ -23,6 +23,7 @@ import (
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 	"github.com/aminbenmansour/terrakube-go/internal/telemetry"
 	"github.com/aminbenmansour/terrakube-go/internal/tfstate"
+	"github.com/aminbenmansour/terrakube-go/internal/workloadidentity"
 )
 
 func main() {
@@ -98,6 +99,18 @@ func run() error {
 		return err
 	}
 
+	workloadIdentity := workloadidentity.New(workloadidentity.Config{
+		Hostname:            cfg.Hostname,
+		PublicHostname:      cfg.DynamicCredentialHostname,
+		Kid:                 cfg.DynamicCredentialID,
+		TTL:                 cfg.DynamicCredentialTTL,
+		PublicKeyPath:       cfg.DynamicCredentialPublicKeyPath,
+		PrivateKeyPath:      cfg.DynamicCredentialPrivateKeyPath,
+		VaultConnectTimeout: cfg.DynamicCredentialVaultConnectTimeout,
+		VaultReadTimeout:    cfg.DynamicCredentialVaultReadTimeout,
+		VaultDeadline:       cfg.DynamicCredentialVaultDeadline,
+	}, logger)
+
 	runner := executor.New(executor.Deps{
 		Store:                jobstatus.Wrap(secretstore.Wrap(store.New(pool), cipher), events.Publish),
 		Storage:              storeBackend,
@@ -120,6 +133,7 @@ func run() error {
 		VersionDir:           cfg.ExecutorVersionDir,
 		AgentID:              cfg.ExecutorAgentID,
 		StatusEvents:         events,
+		WorkloadIdentity:     workloadIdentity,
 	})
 
 	go func() {

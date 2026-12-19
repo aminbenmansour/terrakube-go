@@ -24,6 +24,7 @@ import (
 	"github.com/aminbenmansour/terrakube-go/internal/storage"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 	"github.com/aminbenmansour/terrakube-go/internal/vcs"
+	"github.com/aminbenmansour/terrakube-go/internal/workloadidentity"
 )
 
 const (
@@ -137,6 +138,12 @@ func (e *Executor) prepareWorkspace(ctx context.Context, job store.Job, ws store
 		_ = os.RemoveAll(workDir)
 		return nil, err
 	}
+	env, credentialSecrets, err := e.dynamicCredentials(ctx, job, ws, env, workDir)
+	if err != nil {
+		_ = os.RemoveAll(workDir)
+		return nil, err
+	}
+	secrets = append(secrets, credentialSecrets...)
 	if key := terraformSSHKey(workspaceKey, moduleKey); key != "" {
 		env = setEnvironment(env, "GIT_SSH_COMMAND", sshGitCommand(key))
 	}
@@ -763,6 +770,59 @@ func flowInputs(inputs map[string]string, category string, globals map[string]st
 		}
 	}
 	return env
+}
+
+// dynamicCredentials mints workload identity tokens and provider credential
+// files for the dynamic credential flags a run sets, as upstream's executor
+// receives them from the API.
+func (e *Executor) dynamicCredentials(ctx context.Context, job store.Job, ws store.Workspace, env []string, workDir string) ([]string, []string, error) {
+	if e.deps.WorkloadIdentity == nil {
+		return env, nil, nil
+	}
+	vars := make(map[string]string, len(env))
+	enabled := false
+	for _, entry := range env {
+		key, value, ok := strings.Cut(entry, "=")
+		if !ok {
+			continue
+		}
+		vars[key] = value
+		switch key {
+		case "ENABLE_DYNAMIC_CREDENTIALS_AZURE", "ENABLE_DYNAMIC_CREDENTIALS_AWS",
+			"ENABLE_DYNAMIC_CREDENTIALS_GCP", "ENABLE_DYNAMIC_CREDENTIALS_VAULT":
+			enabled = true
+		}
+	}
+	if !enabled {
+		return env, nil, nil
+	}
+	org, err := e.deps.Store.GetOrganization(ctx, job.OrganizationID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("load organization for dynamic credentials: %w", err)
+	}
+	info := workloadidentity.Job{
+		ID:               job.ID,
+		OrganizationID:   job.OrganizationID,
+		OrganizationName: org.Name,
+		WorkspaceID:      ws.ID,
+		WorkspaceName:    ws.Name,
+	}
+	if ws.ProjectID != nil && *ws.ProjectID != "" {
+		project, err := e.deps.Store.GetProject(ctx, *ws.ProjectID)
+		if err != nil {
+			return nil, nil, fmt.Errorf("load project for dynamic credentials: %w", err)
+		}
+		info.ProjectName = project.Name
+	}
+	entries, secrets, err := e.deps.WorkloadIdentity.Credentials(ctx, info, vars, workDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, entry := range entries {
+		key, value, _ := strings.Cut(entry, "=")
+		env = setEnvironment(env, key, value)
+	}
+	return env, secrets, nil
 }
 
 // cleanupStaleWorkspaces removes job directories left behind by a crashed or
