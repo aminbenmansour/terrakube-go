@@ -280,6 +280,42 @@ func (s *encryptedStore) GetVCS(ctx context.Context, id string) (store.Vc, error
 	return s.decryptVCS(row)
 }
 
+func (s *encryptedStore) GetVCSByCallback(ctx context.Context, callback *string) (store.Vc, error) {
+	row, err := s.Querier.GetVCSByCallback(ctx, callback)
+	if err != nil {
+		return store.Vc{}, err
+	}
+	return s.decryptVCS(row)
+}
+
+func (s *encryptedStore) UpdateVCSToken(ctx context.Context, arg store.UpdateVCSTokenParams) (store.Vc, error) {
+	var err error
+	if arg.AccessToken, err = s.encryptPtr(columnVCSAccessToken, arg.AccessToken); err != nil {
+		return store.Vc{}, err
+	}
+	if arg.RefreshToken, err = s.encryptPtr(columnVCSRefreshToken, arg.RefreshToken); err != nil {
+		return store.Vc{}, err
+	}
+	row, err := s.Querier.UpdateVCSToken(ctx, arg)
+	if err != nil {
+		return store.Vc{}, err
+	}
+	return s.decryptVCS(row)
+}
+
+func (s *encryptedStore) ListVCSForRefresh(ctx context.Context) ([]store.Vc, error) {
+	rows, err := s.Querier.ListVCSForRefresh(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range rows {
+		if rows[i], err = s.decryptVCS(rows[i]); err != nil {
+			return nil, err
+		}
+	}
+	return rows, nil
+}
+
 func (s *encryptedStore) ListVCSByOrganization(ctx context.Context, organizationID string) ([]store.Vc, error) {
 	rows, err := s.Querier.ListVCSByOrganization(ctx, organizationID)
 	if err != nil {
