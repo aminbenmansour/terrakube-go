@@ -244,7 +244,7 @@ func TestValidateDestinationBlocksPrivateAndReservedAddresses(t *testing.T) {
 	}
 	for _, destination := range blocked {
 		t.Run(destination, func(t *testing.T) {
-			err := validateDestination("Webhook", destination, true)
+			err := ValidateDestination("Webhook", destination, true)
 			if delivered := deliveryError(t, err); delivered.Retryable {
 				t.Fatalf("blocked destination is retryable: %v", delivered)
 			}
@@ -253,18 +253,18 @@ func TestValidateDestinationBlocksPrivateAndReservedAddresses(t *testing.T) {
 }
 
 func TestValidateDestinationAllowsPublicAndPermissiveDestinations(t *testing.T) {
-	if err := validateDestination("Webhook", "http://8.8.8.8/hook", true); err != nil {
+	if err := ValidateDestination("Webhook", "http://8.8.8.8/hook", true); err != nil {
 		t.Fatalf("public destination rejected: %v", err)
 	}
-	if err := validateDestination("Webhook", "http://127.0.0.1:8080/hook", false); err != nil {
+	if err := ValidateDestination("Webhook", "http://127.0.0.1:8080/hook", false); err != nil {
 		t.Fatalf("permissive loopback rejected: %v", err)
 	}
 }
 
 func TestValidateDestinationRejectsBadURLs(t *testing.T) {
 	for _, destination := range []string{"file:///etc/passwd", "not a url", "", "http:///hook"} {
-		if err := validateDestination("Webhook", destination, false); err == nil {
-			t.Fatalf("validateDestination(%q) = nil, want an error", destination)
+		if err := ValidateDestination("Webhook", destination, false); err == nil {
+			t.Fatalf("ValidateDestination(%q) = nil, want an error", destination)
 		}
 	}
 }
