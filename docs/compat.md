@@ -1892,6 +1892,65 @@ Two extensions the wizard's issue (#156) asked for, absent upstream:
 status). The access token is decrypted by the store for the provider call and
 never returned or logged.
 
+### VCS OAuth callback — `/callback/v1`
+
+Upstream's `CallbackController` and `TokenService` finish the browser OAuth
+flow at `GET /callback/v1/vcs/:vcsId?code=…`, mounted outside `/api/v1` and
+unauthenticated so the provider can redirect the browser to it. The connection
+is found by its `callback` column first, then by its own id (UUID). A missing
+`code` query parameter answers `400`; an empty `code` is passed on to the
+provider, as Spring's `@RequestParam` does. An unknown connection answers `404`
+(upstream raises its lazy JPA reference lookup as `500`).
+
+The callback exchanges `code` at the connection's `endpoint` (defaults:
+`https://github.com`, `https://gitlab.com`, `https://bitbucket.org`,
+`https://app.vssps.visualstudio.com`) using the provider's token call:
+
+- GitHub: `POST {endpoint}/login/oauth/access_token` with `client_id`,
+  `client_secret` and `code` in the query string and `Accept: application/json`.
+  Only the access token is stored; an existing refresh token and expiration are
+  left as they are.
+- GitLab: `POST {endpoint}/oauth/token` with `client_id`, `client_secret`,
+  `code`, `grant_type=authorization_code` and `redirect_uri` in the query
+  string. Access token, refresh token and `token_expiration = now + expires_in`
+  are stored.
+- Bitbucket: `POST {endpoint}/site/oauth2/access_token` with basic auth
+  `clientId:clientSecret` and form body `grant_type=authorization_code`, `code`;
+  retried up to five times, as upstream's token service does.
+- Azure DevOps: `POST {endpoint}/oauth2/token` with form
+  `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer`,
+  `client_assertion=<clientSecret>`,
+  `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer`,
+  `assertion=<code>` and `redirect_uri`.
+
+For GitLab and Azure DevOps `redirect_uri` is
+`https://<hostname>/callback/v1/vcs/<callback-or-vcsId>`, where `<hostname>` is
+`TERRAKUBE_HOSTNAME`; a non-null `callback` is used even when empty, matching
+upstream. On success the token columns and `status=COMPLETED` are saved (tokens
+are encrypted at rest) and the response is `302` with `Location: redirectUrl`
+when the connection has one, otherwise `200` with body `Connected`. Unsupported
+types (`AZURE_SP_MI`, `PUBLIC`) skip the exchange and are simply marked
+`COMPLETED`.
+
+Token renewal mirrors `ScheduleVcs`/`TokenService.refreshAccessToken`: a
+leader-locked API sweep runs every minute and renews `COMPLETED` GitLab and
+Bitbucket connections whose last token write is at least 60 minutes old and
+Azure DevOps connections at least 30 minutes old (upstream schedules Quartz
+jobs at those cadences). GitLab and Azure DevOps send a refresh grant with
+`redirect_uri`; Bitbucket sends `grant_type=refresh_token` as a form body with
+basic auth and is retried five times. A renewed access token, rotated refresh
+token (kept when the provider omits one) and new expiration are saved; a failed
+refresh marks the connection `ERROR` without changing its tokens, and `ERROR`
+connections are no longer refreshed until reconnected, matching upstream.
+
+Divergences: a non-2xx provider response to the callback exchange or a GitHub
+error payload without `access_token` marks the connection `ERROR` and answers
+`200 Connected` (upstream lets the WebClient error surface as `500` without
+updating the status, and stores a null token when GitHub returns an error
+payload). Custom `endpoint` URLs go through the same SSRF check as VCS
+discovery, and error messages never include the client secret, authorization
+code or refresh token.
+
 ## Terraform Cloud importer — `/importer/tfcloud`
 
 Implemented in `internal/api/importer*.go` from upstream's `TfCloudController`

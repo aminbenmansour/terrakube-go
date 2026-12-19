@@ -79,9 +79,10 @@ here is expected to match upstream for a supported client.
 ## Operations
 
 - **Single-writer background work.** One API replica runs schedules, run-trigger
-  dispatch and the retention sweep (Postgres advisory lock; the others retry).
-  Execution scales horizontally; these three do not. Context writes and
-  run-trigger graph edits are serialized across replicas.
+  dispatch, the retention sweep and the VCS OAuth refresh sweep (Postgres
+  advisory lock; the others retry). Execution scales horizontally; these do
+  not. Context writes and run-trigger graph edits are serialized across
+  replicas.
 - **Run-trigger events are pruned after 90 days**, matching upstream's default
   and not configurable here. The lookback is the database, not Quartz's job
   store.
