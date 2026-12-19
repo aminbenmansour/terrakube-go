@@ -15,7 +15,7 @@ import (
 //
 // The deliverer's dialer connects to the address this check validated
 // (internal/netguard), so a second DNS answer cannot rebind it.
-func validateDestination(label, rawURL string, blockPrivate bool) error {
+func ValidateDestination(label, rawURL string, blockPrivate bool) error {
 	u, err := url.Parse(rawURL)
 	if err != nil || u.Hostname() == "" {
 		return blockedDelivery(label, "destination URL is not a valid URI")
@@ -32,14 +32,14 @@ func validateDestination(label, rawURL string, blockPrivate bool) error {
 		return blockedDelivery(label, "destination host could not be resolved")
 	}
 	for _, address := range addresses {
-		if disallowedDestination(address) {
+		if DisallowedDestination(address) {
 			return blockedDelivery(label, "destination resolves to a private/reserved address")
 		}
 	}
 	return nil
 }
 
-func disallowedDestination(address net.IP) bool {
+func DisallowedDestination(address net.IP) bool {
 	if address.IsLoopback() || address.IsLinkLocalUnicast() || address.IsLinkLocalMulticast() ||
 		address.IsPrivate() || address.IsUnspecified() || address.IsMulticast() {
 		return true

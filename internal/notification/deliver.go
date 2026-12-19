@@ -50,7 +50,7 @@ type Deliverer struct {
 func NewDeliverer(blockPrivate bool) *Deliverer {
 	dial := (&net.Dialer{Timeout: 10 * time.Second}).DialContext
 	if blockPrivate {
-		dial = netguard.Dial(disallowedDestination)
+		dial = netguard.Dial(DisallowedDestination)
 	}
 	return &Deliverer{
 		client: &http.Client{
@@ -65,7 +65,7 @@ func NewDeliverer(blockPrivate bool) *Deliverer {
 // Deliver sends payload to the configured destination.
 func (d *Deliverer) Deliver(ctx context.Context, cfg Configuration, payload string) error {
 	label := channelLabel(cfg.ChannelType)
-	if err := validateDestination(label, cfg.DestinationURL, d.blockPrivate); err != nil {
+	if err := ValidateDestination(label, cfg.DestinationURL, d.blockPrivate); err != nil {
 		return err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.DestinationURL, strings.NewReader(payload))

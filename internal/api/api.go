@@ -89,6 +89,9 @@ type Deps struct {
 	RunTriggerLocker interface {
 		Lock(ctx context.Context, key int64) (func(), error)
 	}
+	// ProxyClient overrides the /proxy/v1 forwarding client (tests). Nil uses
+	// the SSRF-pinned client.
+	ProxyClient *http.Client
 }
 
 // JobQueue publishes a created run to the executor.
