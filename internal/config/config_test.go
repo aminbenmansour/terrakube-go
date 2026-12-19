@@ -29,6 +29,12 @@ var allKeys = []string{
 	"IO_TERRAKUBE_TOKEN_INTERNAL",
 	"TERRAKUBE_STATE_MAX_SIZE_BYTES",
 	"IO_TERRAKUBE_STATE_MAX_SIZE_BYTES",
+	"TERRAKUBE_LOGS_REDIS_MAX_LEN",
+	"LogsRedisMaxLen",
+	"TERRAKUBE_LOGS_APPEND_MAX_BYTES",
+	"LogsAppendMaxBytes",
+	"TERRAKUBE_LOGS_APPEND_LINE_MAX_BYTES",
+	"LogsAppendLineMaxBytes",
 	"TERRAKUBE_SHUTDOWN_TIMEOUT",
 	"TERRAKUBE_HTTP_ADDR",
 	"TERRAKUBE_EXECUTOR_HTTP_ADDR",
@@ -112,6 +118,10 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	if cfg.StateMaxSizeBytes != 104857600 {
 		t.Errorf("StateMaxSizeBytes = %d, want 104857600", cfg.StateMaxSizeBytes)
+	}
+	if cfg.LogsRedisMaxLen != 200000 || cfg.LogsAppendMaxBytes != 4194304 || cfg.LogsAppendLineMaxBytes != 65536 {
+		t.Errorf("log settings = %d/%d/%d, want 200000/4194304/65536",
+			cfg.LogsRedisMaxLen, cfg.LogsAppendMaxBytes, cfg.LogsAppendLineMaxBytes)
 	}
 	if cfg.ExecutorJobTimeout != 2*time.Hour {
 		t.Errorf("ExecutorJobTimeout = %v, want 2h", cfg.ExecutorJobTimeout)
@@ -267,6 +277,27 @@ func TestLoadStateSettings(t *testing.T) {
 	}
 	if cfg.StateMaxSizeBytes != 2048 {
 		t.Errorf("StateMaxSizeBytes = %d, want 2048", cfg.StateMaxSizeBytes)
+	}
+}
+
+func TestLoadLogSettings(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("TERRAKUBE_LOGS_REDIS_MAX_LEN", "100")
+	t.Setenv("LogsAppendMaxBytes", "0")
+	t.Setenv("LogsAppendLineMaxBytes", "2048")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.LogsRedisMaxLen != 100 {
+		t.Errorf("LogsRedisMaxLen = %d, want 100", cfg.LogsRedisMaxLen)
+	}
+	if cfg.LogsAppendMaxBytes != 0 {
+		t.Errorf("LogsAppendMaxBytes = %d, want 0 to disable the check", cfg.LogsAppendMaxBytes)
+	}
+	if cfg.LogsAppendLineMaxBytes != 2048 {
+		t.Errorf("LogsAppendLineMaxBytes = %d, want 2048", cfg.LogsAppendLineMaxBytes)
 	}
 }
 
