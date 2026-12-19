@@ -1,3 +1,25 @@
+-- name: GetVCSByCallback :one
+SELECT * FROM vcs WHERE callback = $1 LIMIT 1;
+
+-- name: UpdateVCSToken :one
+UPDATE vcs
+SET access_token = $2,
+    refresh_token = $3,
+    token_expiration = $4,
+    status = $5,
+    updated_date = now()
+WHERE id = $1
+RETURNING *;
+
+-- name: ListVCSForRefresh :many
+SELECT * FROM vcs
+WHERE status = 'COMPLETED'
+  AND refresh_token IS NOT NULL
+  AND vcs_type IN ('BITBUCKET', 'GITLAB', 'AZURE_DEVOPS')
+  AND (token_expiration IS NULL OR token_expiration <= now())
+ORDER BY token_expiration NULLS FIRST, id
+LIMIT 100;
+
 -- name: ListVCSByOrganization :many
 SELECT * FROM vcs WHERE organization_id = $1 ORDER BY name, id;
 
