@@ -1993,6 +1993,41 @@ followed and the dialer connects to the SSRF-checked address, with upstream's
 `RestTemplateFactory` timeouts (10s connect, 30s overall). Requests above the
 8 MiB API body limit answer `413`, where upstream has no proxy-specific cap.
 
+## Workspace migration — `/migrate/v1`
+
+Upstream's `MigrateController` moves a workspace to another organization with
+`POST /migrate/v1/workspace/{workspaceId}/moveTo/{organizationId}`. The route
+requires bearer authentication and answers upstream's plain JSON bodies rather
+than JSON:API: `200 {"status":"success"}` or `400 {"status":"error","message":
+"Migration failed. Workspace may be locked, deleted, or target organization
+invalid."}`. Permission denials answer `403` with the shared JSON:API error
+body, and an unexpected store failure answers `500`.
+
+Authorization mirrors `MigrateAccessService`. The instance owner may migrate
+anything before the ids are parsed (so the owner with a malformed id reaches
+the service and answers `500`, as upstream). Otherwise both ids must parse,
+the source workspace must exist, and the caller must manage it through a
+source-organization team, a workspace access row, or the workspace project's
+access row. The target organization must exist, not be disabled, and the
+caller must manage it through one of its teams. An unknown workspace,
+unparsable id, missing or disabled target organization, or missing permission
+answers `403`; the same conditions after a successful permission check answer
+the `400` failure body.
+
+A successful migration moves the workspace and its live (`deleted = false`)
+jobs to the target organization in one SQL statement, then rewrites every
+non-null history output URL from the source organization id to the target id.
+The workspace must be unlocked and not soft-deleted. Storage is moved after the
+database change: local storage renames
+`output|state|backend/{sourceOrg}/{workspaceId}` to the target organization,
+and S3 copies every object under `tfstate|tfoutput/{sourceOrg}/{workspaceId}/`
+to the target prefix and leaves the source objects in place, as upstream does.
+A missing local source is a no-op; an existing local target is an error. S3
+pagination follows every page, where upstream copies only the first page.
+Storage failures are logged and do not change the `200` response, matching
+upstream's catch-and-log behaviour. A null history output is left untouched
+instead of raising upstream's null-pointer failure.
+
 ## Terraform Cloud importer — `/importer/tfcloud`
 
 Implemented in `internal/api/importer*.go` from upstream's `TfCloudController`
