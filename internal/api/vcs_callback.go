@@ -138,7 +138,7 @@ func (a *API) findVCSForCallback(ctx context.Context, id string) (store.Vc, bool
 // DevOps: https://<hostname>/callback/v1/vcs/<callback or id>.
 func oauthCallbackURL(hostname string, provider store.Vc) string {
 	callbackID := provider.ID
-	if provider.Callback != nil && strings.TrimSpace(*provider.Callback) != "" {
+	if provider.Callback != nil {
 		callbackID = *provider.Callback
 	}
 	return "https://" + strings.TrimRight(hostname, "/") + "/callback/v1/vcs/" + url.PathEscape(callbackID)
