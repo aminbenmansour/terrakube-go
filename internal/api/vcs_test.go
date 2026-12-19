@@ -295,6 +295,39 @@ func TestVCSWorkspaceLink(t *testing.T) {
 	}
 }
 
+func TestVCSIncludeWorkspace(t *testing.T) {
+	q := newVCSStub()
+	h := vcsTestAPI(q)
+	base := "/organization/" + vcsOrgID + "/vcs/" + vcsID
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, base, nil))
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `"included"`) {
+		t.Errorf("get without include = %d; body = %s", rec.Code, rec.Body.String())
+	}
+
+	for _, path := range []string{base + "?include=workspace", "/organization/" + vcsOrgID + "/vcs?include=workspace"} {
+		rec = httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s status = %d; body = %s", path, rec.Code, rec.Body.String())
+		}
+		var doc struct {
+			Included []struct {
+				Type       string         `json:"type"`
+				ID         string         `json:"id"`
+				Attributes map[string]any `json:"attributes"`
+			} `json:"included"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+			t.Fatalf("%s decode: %v", path, err)
+		}
+		if len(doc.Included) != 1 || doc.Included[0].Type != "workspace" || doc.Included[0].ID != vcsWSID || doc.Included[0].Attributes["name"] != "ws" {
+			t.Fatalf("%s included = %+v, want workspace %s", path, doc.Included, vcsWSID)
+		}
+	}
+}
+
 func TestDeleteVCSFreesItsSharedWebhooks(t *testing.T) {
 	unused := store.RepoWebhook{ID: "rw-unused", RepositoryUrl: "github.com/acme/unused", VcsID: strPtr(vcsID)}
 	shared := store.RepoWebhook{ID: "rw-shared", RepositoryUrl: "github.com/acme/shared", VcsID: strPtr(vcsID)}

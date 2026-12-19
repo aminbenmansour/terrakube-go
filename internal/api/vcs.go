@@ -2,9 +2,11 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/aminbenmansour/terrakube-go/internal/jsonapi"
 	"github.com/aminbenmansour/terrakube-go/internal/store"
@@ -92,6 +94,7 @@ func (a *API) listVCS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resources := make([]jsonapi.Resource, 0, len(providers))
+	included := []jsonapi.Resource{}
 	for _, provider := range providers {
 		resource, err := a.vcsResource(r.Context(), provider)
 		if err != nil {
@@ -101,8 +104,16 @@ func (a *API) listVCS(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		resources = append(resources, resource)
+		workspaces, err := a.vcsIncludedWorkspaces(r, provider.ID)
+		if err != nil {
+			if !a.writeStoreError(w, "include vcs workspaces", err) {
+				a.internalError(w, "include vcs workspaces", err)
+			}
+			return
+		}
+		included = append(included, workspaces...)
 	}
-	jsonapi.WriteCollection(w, http.StatusOK, resources, len(resources), jsonapi.Page{}, jsonapi.ParseFieldsets(r))
+	jsonapi.Write(w, http.StatusOK, jsonapi.Document{Data: resources, Included: included}, jsonapi.ParseFieldsets(r))
 }
 
 func (a *API) getVCS(w http.ResponseWriter, r *http.Request) {
@@ -117,7 +128,38 @@ func (a *API) getVCS(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	jsonapi.WriteResource(w, http.StatusOK, resource, jsonapi.ParseFieldsets(r))
+	included, err := a.vcsIncludedWorkspaces(r, provider.ID)
+	if err != nil {
+		if !a.writeStoreError(w, "include vcs workspaces", err) {
+			a.internalError(w, "include vcs workspaces", err)
+		}
+		return
+	}
+	jsonapi.Write(w, http.StatusOK, jsonapi.Document{Data: resource, Included: included}, jsonapi.ParseFieldsets(r))
+}
+
+// vcsIncludedWorkspaces resolves include=workspace, which the upstream UI
+// reads before offering to delete a provider that workspaces still use.
+func (a *API) vcsIncludedWorkspaces(r *http.Request, vcsID string) ([]jsonapi.Resource, error) {
+	if !parseInclude(r)["workspace"] {
+		return nil, nil
+	}
+	ids, err := a.deps.Store.ListWorkspaceIDsByVCS(r.Context(), strPtr(vcsID))
+	if err != nil {
+		return nil, err
+	}
+	included := make([]jsonapi.Resource, 0, len(ids))
+	for _, id := range ids {
+		ws, err := a.deps.Store.GetWorkspace(r.Context(), id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		included = append(included, workspaceResource(ws))
+	}
+	return included, nil
 }
 
 func (a *API) createVCS(w http.ResponseWriter, r *http.Request) {
