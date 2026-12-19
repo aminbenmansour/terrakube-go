@@ -1484,7 +1484,8 @@ default `HARD_MANDATORY`), `shadowEnforcementLevel`, `overrideTeam`, `global`,
 and the audit fields; relationships are `organization`, `vcs`,
 `notificationConfiguration`, `attachments`, `parameters` and `exemptions`.
 `include=attachments,parameters,exemptions,vcs,notificationConfiguration` fills
-`included`. `GET /organization/:id/policySet` lists one organization's sets;
+`included`; the attachments list and item accept `include=workspace,project,tag`
+and fill `included` with those targets, deduplicated. `GET /organization/:id/policySet` lists one organization's sets;
 the root list is restricted to the caller's organizations. Deleting a set
 cascades its attachments, parameters and exemptions, as upstream's JPA
 orphanRemoval does. Deleting a workspace, project or tag also deletes the scope
@@ -1806,9 +1807,14 @@ Current limitations (the accepted 1.x set is in `docs/limits.md`):
   Both token kinds carry the caller's groups, which drive the same permissions.
   Internal executor tokens are accepted only by the TFE, log and state
   endpoints, scoped to their workspace.
-- `include=` is implemented only for the workspace's `variable`,
-  `job`, `schedule`, `organization`, `project`, `reference`, `vcs`, `ssh` and `agent`; relationship
-  writes exist only for the workspace's `project`, `vcs`, `ssh` and `agent`.
+- `include=` is implemented for the relationships the UI reads: the workspace's
+  `variable`, `job`, `schedule`, `organization`, `project`, `reference`, `vcs`,
+  `ssh`, `agent`, `webhook` and `history`; run triggers; provider versions and
+  implementations; module `vcs`, `ssh` and versions; job `step` and `workspace`;
+  policy set children, VCS and notification configuration; policy attachments'
+  workspace, project and tag; policy exemptions' set, workspace and project; and
+  VCS workspaces. Other relationship names are ignored. Relationship writes
+  exist only for the workspace's `project`, `vcs`, `ssh` and `agent`.
 - Secret columns are encrypted at rest (see Database). `make rotate-keys`
   re-encrypts them under the active key and verifies that nothing remains
   under an old key; it is an operator command, not an API endpoint, and
