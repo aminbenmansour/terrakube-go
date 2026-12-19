@@ -35,6 +35,22 @@ var allKeys = []string{
 	"LogsAppendMaxBytes",
 	"TERRAKUBE_LOGS_APPEND_LINE_MAX_BYTES",
 	"LogsAppendLineMaxBytes",
+	"TERRAKUBE_DYNAMIC_CREDENTIAL_HOSTNAME",
+	"DynamicCredentialHostname",
+	"TERRAKUBE_DYNAMIC_CREDENTIAL_ID",
+	"DynamicCredentialId",
+	"TERRAKUBE_DYNAMIC_CREDENTIAL_TTL_MINUTES",
+	"DynamicCredentialTtl",
+	"TERRAKUBE_DYNAMIC_CREDENTIAL_PUBLIC_KEY_PATH",
+	"DynamicCredentialPublicKeyPath",
+	"TERRAKUBE_DYNAMIC_CREDENTIAL_PRIVATE_KEY_PATH",
+	"DynamicCredentialPrivateKeyPath",
+	"TERRAKUBE_DYNAMIC_CREDENTIAL_VAULT_CONNECT_TIMEOUT_SECONDS",
+	"DynamicCredentialVaultConnectTimeoutSeconds",
+	"TERRAKUBE_DYNAMIC_CREDENTIAL_VAULT_READ_TIMEOUT_SECONDS",
+	"DynamicCredentialVaultReadTimeoutSeconds",
+	"TERRAKUBE_DYNAMIC_CREDENTIAL_VAULT_DEADLINE_SECONDS",
+	"DynamicCredentialVaultDeadlineSeconds",
 	"TERRAKUBE_SHUTDOWN_TIMEOUT",
 	"TERRAKUBE_HTTP_ADDR",
 	"TERRAKUBE_EXECUTOR_HTTP_ADDR",
@@ -122,6 +138,20 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.LogsRedisMaxLen != 200000 || cfg.LogsAppendMaxBytes != 4194304 || cfg.LogsAppendLineMaxBytes != 65536 {
 		t.Errorf("log settings = %d/%d/%d, want 200000/4194304/65536",
 			cfg.LogsRedisMaxLen, cfg.LogsAppendMaxBytes, cfg.LogsAppendLineMaxBytes)
+	}
+	if cfg.DynamicCredentialHostname != "" || cfg.DynamicCredentialID != "03446895-220d-47e1-9564-4eeaa3691b42" ||
+		cfg.DynamicCredentialTTL != 30*time.Minute ||
+		cfg.DynamicCredentialPublicKeyPath != "" || cfg.DynamicCredentialPrivateKeyPath != "" {
+		t.Errorf("dynamic credential defaults = %q/%q/%v/%q/%q",
+			cfg.DynamicCredentialHostname, cfg.DynamicCredentialID, cfg.DynamicCredentialTTL,
+			cfg.DynamicCredentialPublicKeyPath, cfg.DynamicCredentialPrivateKeyPath)
+	}
+	if cfg.DynamicCredentialVaultConnectTimeout != 3*time.Second ||
+		cfg.DynamicCredentialVaultReadTimeout != 10*time.Second ||
+		cfg.DynamicCredentialVaultDeadline != 20*time.Second {
+		t.Errorf("dynamic credential vault timeouts = %v/%v/%v, want 3s/10s/20s",
+			cfg.DynamicCredentialVaultConnectTimeout, cfg.DynamicCredentialVaultReadTimeout,
+			cfg.DynamicCredentialVaultDeadline)
 	}
 	if cfg.ExecutorJobTimeout != 2*time.Hour {
 		t.Errorf("ExecutorJobTimeout = %v, want 2h", cfg.ExecutorJobTimeout)
@@ -298,6 +328,42 @@ func TestLoadLogSettings(t *testing.T) {
 	}
 	if cfg.LogsAppendLineMaxBytes != 2048 {
 		t.Errorf("LogsAppendLineMaxBytes = %d, want 2048", cfg.LogsAppendLineMaxBytes)
+	}
+}
+
+func TestLoadWorkloadIdentitySettings(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("DynamicCredentialHostname", "identity.example.com")
+	t.Setenv("DynamicCredentialId", "kid-2")
+	t.Setenv("DynamicCredentialTtl", "45")
+	t.Setenv("TERRAKUBE_DYNAMIC_CREDENTIAL_PUBLIC_KEY_PATH", "/tmp/public.pem")
+	t.Setenv("DynamicCredentialPrivateKeyPath", "/tmp/private.pem")
+	t.Setenv("DynamicCredentialVaultConnectTimeoutSeconds", "4")
+	t.Setenv("TERRAKUBE_DYNAMIC_CREDENTIAL_VAULT_READ_TIMEOUT_SECONDS", "11")
+	t.Setenv("DynamicCredentialVaultDeadlineSeconds", "21")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.DynamicCredentialHostname != "identity.example.com" {
+		t.Errorf("DynamicCredentialHostname = %q", cfg.DynamicCredentialHostname)
+	}
+	if cfg.DynamicCredentialID != "kid-2" {
+		t.Errorf("DynamicCredentialID = %q, want kid-2", cfg.DynamicCredentialID)
+	}
+	if cfg.DynamicCredentialTTL != 45*time.Minute {
+		t.Errorf("DynamicCredentialTTL = %v, want 45m", cfg.DynamicCredentialTTL)
+	}
+	if cfg.DynamicCredentialPublicKeyPath != "/tmp/public.pem" || cfg.DynamicCredentialPrivateKeyPath != "/tmp/private.pem" {
+		t.Errorf("key paths = %q/%q", cfg.DynamicCredentialPublicKeyPath, cfg.DynamicCredentialPrivateKeyPath)
+	}
+	if cfg.DynamicCredentialVaultConnectTimeout != 4*time.Second ||
+		cfg.DynamicCredentialVaultReadTimeout != 11*time.Second ||
+		cfg.DynamicCredentialVaultDeadline != 21*time.Second {
+		t.Errorf("vault timeouts = %v/%v/%v, want 4s/11s/21s",
+			cfg.DynamicCredentialVaultConnectTimeout, cfg.DynamicCredentialVaultReadTimeout,
+			cfg.DynamicCredentialVaultDeadline)
 	}
 }
 

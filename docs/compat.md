@@ -384,6 +384,94 @@ implementation also keeps the text inline in `step.output`; upstream stores a
 `/tfoutput/v1/...` URL there. Imported upstream rows resolve through the same
 object key.
 
+## Dynamic credentials — workload identity
+
+Source: `api/.../plugin/token/dynamic/DynamicCredentialsService.java`,
+`JwksController.java`, `OpenIdConfigurationController.java`, and the
+executor's `SetupWorkspaceImpl.java` and `TerraformExecutorServiceImpl.java`.
+
+Two unauthenticated discovery endpoints publish the signing key and issuer:
+
+- `GET /.well-known/jwks` returns `application/json`
+  `{"keys":[{"kty":"RSA","use":"sig","n":"…","e":"…","kid":"…","alg":"RS512"}]}`.
+  `n` and `e` are big-endian unsigned base64url without padding. The key is
+  cached on first request, as upstream caches `JwkData`. With no readable
+  public key the endpoint still answers `200` with `{"keys":null}` and logs
+  the error.
+- `GET /.well-known/openid-configuration` returns `issuer`
+  (`https://<DynamicCredentialHostname>` when set, otherwise
+  `https://<TERRAKUBE_HOSTNAME>`), `jwks_uri` (`issuer + "/.well-known/jwks"`),
+  `response_types_supported: ["id_token"]`, `claims_supported` in this order:
+  `sub`, `aud`, `exp`, `iat`, `iss`, `jti`, `terrakube_workspace_id`,
+  `terrakube_organization_id`, `terrakube_job_id`, `terrakube_workspace_name`,
+  `terrakube_organization_name`, `terrakube_project_name`,
+  `https://aws.amazon.com/tags`; `id_token_signing_alg_values_supported:
+  ["RS512"]`, `scopes_supported: ["openid"]`, `subject_types_supported:
+  ["public"]`.
+
+Settings and upstream aliases (defaults match upstream):
+
+| Setting | Alias | Default |
+| --- | --- | --- |
+| `TERRAKUBE_DYNAMIC_CREDENTIAL_HOSTNAME` | `DynamicCredentialHostname` | empty (uses `TERRAKUBE_HOSTNAME`) |
+| `TERRAKUBE_DYNAMIC_CREDENTIAL_ID` | `DynamicCredentialId` | `03446895-220d-47e1-9564-4eeaa3691b42` |
+| `TERRAKUBE_DYNAMIC_CREDENTIAL_TTL_MINUTES` | `DynamicCredentialTtl` | `30` |
+| `TERRAKUBE_DYNAMIC_CREDENTIAL_PUBLIC_KEY_PATH` | `DynamicCredentialPublicKeyPath` | empty |
+| `TERRAKUBE_DYNAMIC_CREDENTIAL_PRIVATE_KEY_PATH` | `DynamicCredentialPrivateKeyPath` | empty |
+| `TERRAKUBE_DYNAMIC_CREDENTIAL_VAULT_CONNECT_TIMEOUT_SECONDS` | `DynamicCredentialVaultConnectTimeoutSeconds` | `3` |
+| `TERRAKUBE_DYNAMIC_CREDENTIAL_VAULT_READ_TIMEOUT_SECONDS` | `DynamicCredentialVaultReadTimeoutSeconds` | `10` |
+| `TERRAKUBE_DYNAMIC_CREDENTIAL_VAULT_DEADLINE_SECONDS` | `DynamicCredentialVaultDeadlineSeconds` | `20` |
+
+When a run's resolved environment contains `ENABLE_DYNAMIC_CREDENTIALS_AZURE`,
+`_AWS`, `_GCP` or `_VAULT` (any value, as upstream `containsKey` checks), the
+executor mints an RS512 JWT from the PKCS 8 private key and adds the
+provider's variables:
+
+- **Azure**: `ARM_OIDC_TOKEN`, audience `WORKLOAD_IDENTITY_AUDIENCE_AZURE`.
+- **AWS**: `AWS_ROLE_ARN` from `WORKLOAD_IDENTITY_ROLE_AWS`,
+  `AWS_WEB_IDENTITY_TOKEN_FILE` pointing at the absolute
+  `<workDir>/terrakube_config_dynamic_credentials_aws.txt` (mode `0600`) that
+  holds the JWT, audience `WORKLOAD_IDENTITY_AUDIENCE_AWS`. When
+  `ENABLE_AWS_SESSION_TAGS` parses as `true` the token also carries
+  `https://aws.amazon.com/tags` with `principal_tags`
+  (`terrakube:org`, `terrakube:workspace`, and `terrakube:project` only when
+  the workspace has a project) and `transitive_tag_keys` in that order; tag
+  values keep `A-Za-z0-9 _.:/=+@-`, other characters become `_`, and values
+  are cut at 256 characters.
+- **GCP**: `GOOGLE_APPLICATION_CREDENTIALS` pointing at
+  `<workDir>/terrakube_config_dynamic_credentials.json`; the JWT goes in
+  `<workDir>/terrakube_dynamic_credentials.json` as
+  `{"access_token":"<jwt>"}` (mode `0600`). Both files are mode `0600`. The
+  config is upstream's `external_account` document with audience
+  `WORKLOAD_IDENTITY_AUDIENCE_GCP`, impersonation of
+  `WORKLOAD_IDENTITY_SERVICE_ACCOUNT_EMAIL`, and
+  `${WORKSPACE_DIRECTORY}` replaced by the absolute work directory.
+- **Vault**: requires `VAULT_ADDR` and `WORKLOAD_IDENTITY_VAULT_ROLE`;
+  `POST <VAULT_ADDR>/v1/auth/<path>/login` where `<path>` is
+  `WORKLOAD_IDENTITY_VAULT_AUTH_PATH` (default `jwt`), JSON body
+  `{"role":…,"jwt":…}`, audience `WORKLOAD_IDENTITY_VAULT_AUDIENCE`, and
+  `X-Vault-Namespace` when `VAULT_NAMESPACE` is present. A non-blank
+  `auth.client_token` becomes `VAULT_TOKEN`. Redirects are not followed;
+  I/O errors and 5xx are retried once inside the total deadline, 4xx and
+  malformed/empty responses fail without a retry. Errors never include the
+  JWT, client token or response body.
+
+The JWT carries `iss` (`https://<host>`), `sub`
+(`organization:<org>:workspace:<workspace>`), `jti` (UUID), `aud`, `iat`,
+`exp`, `kid` in the header, `terrakube_workspace_id`,
+`terrakube_organization_id`, `terrakube_workspace_name`,
+`terrakube_organization_name`, `terrakube_job_id` (string), and
+`terrakube_project_name` only when the workspace has a project.
+
+A missing signing key logs an error and yields an empty token for Azure, AWS
+and GCP (the AWS/GCP files are still written); Vault fails before any request.
+Generated credentials are added to the job's redaction list and are never
+logged. The generated files are excluded from workspace artifacts and state.
+Unlike upstream, which mints these in the API during job scheduling, this
+implementation mints them in the executor after environment resolution, so the
+executor hosts need the private key and the API hosts need the public key; the
+API and executor must share the `kid` and issuer settings.
+
 ## Management API — `/api/v1`
 
 Elide-generated JSON:API. This API implements 182 routes (organization, project,

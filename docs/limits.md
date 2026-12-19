@@ -51,6 +51,14 @@ here is expected to match upstream for a supported client.
   discovery answers `422` and the executor uses a stored access token when
   present for workspace clones and module refresh; configure `AZURE_DEVOPS`
   with a PAT or OAuth token instead.
+- **Dynamic credentials are minted by the executor, not the API dispatcher.**
+  Upstream mints the workload identity JWT during job scheduling and ships the
+  credential files' contents to the executor; here the executor mints it from
+  `TERRAKUBE_DYNAMIC_CREDENTIAL_PRIVATE_KEY_PATH` after environment
+  resolution. The variables, files, claims and Vault login behaviour match;
+  the executor needs the private key, the API only the public key, and a
+  Vault rejection fails the run during preparation instead of at dispatch.
+  Reopen if credentials must never reach the executor host.
 - **A self-hosted agent pulls jobs from Redis; its `url` is not dialled.**
   Upstream POSTs the job to `agent.url`. Here the agent runs the executor with
   `TERRAKUBE_EXECUTOR_AGENT_ID` and consumes `terrakube:jobs:agent:<id>`, so

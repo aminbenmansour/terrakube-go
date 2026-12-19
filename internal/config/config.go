@@ -55,9 +55,28 @@ type Config struct {
 	// LogsAppendLineMaxBytes cuts a line kept in the live stream; zero keeps it
 	// whole, upstream's io.terrakube.logs.append-line-max-bytes.
 	LogsAppendLineMaxBytes int
-	ShutdownTimeout        time.Duration
-	DexClientID            string
-	DexIssuerURL           string
+	// DynamicCredentialHostname overrides the host in the workload identity
+	// issuer URL, upstream's io.terrakube.dynamic.credentials.hostname. Empty
+	// uses Hostname.
+	DynamicCredentialHostname string
+	// DynamicCredentialID is the kid of the workload identity JWKS key,
+	// upstream's io.terrakube.dynamic.credentials.kid.
+	DynamicCredentialID string
+	// DynamicCredentialTTL is how long a workload identity JWT lives,
+	// upstream's io.terrakube.dynamic.credentials.ttl (minutes).
+	DynamicCredentialTTL time.Duration
+	// DynamicCredentialPublicKeyPath and DynamicCredentialPrivateKeyPath are the
+	// PEM keys for the workload identity JWKS and token signing.
+	DynamicCredentialPublicKeyPath  string
+	DynamicCredentialPrivateKeyPath string
+	// DynamicCredentialVaultConnectTimeout, DynamicCredentialVaultReadTimeout
+	// and DynamicCredentialVaultDeadline bound a Vault JWT login.
+	DynamicCredentialVaultConnectTimeout time.Duration
+	DynamicCredentialVaultReadTimeout    time.Duration
+	DynamicCredentialVaultDeadline       time.Duration
+	ShutdownTimeout                      time.Duration
+	DexClientID                          string
+	DexIssuerURL                         string
 	// DexEnabled accepts Dex JWTs as bearer credentials. Off by default so a
 	// development stack with no identity provider keeps working.
 	DexEnabled bool
@@ -194,62 +213,70 @@ func Load() (Config, error) {
 		}
 	}
 	cfg := Config{
-		Env:                         env("TERRAKUBE_ENV", "dev"),
-		PublicURL:                   publicURL,
-		Hostname:                    hostname,
-		ImporterAllowedURL:          envFirst([]string{"TERRAKUBE_IMPORTER_ALLOWED_URL", "ImporterAllowedUrl", "IO_TERRAKUBE_IMPORTER_ALLOWEDURL"}, "https://app.terraform.io"),
-		LogLevel:                    level,
-		DatabaseURL:                 envFirst([]string{"TERRAKUBE_DATABASE_URL", "DATABASE_URL"}, "postgres://terrakube@localhost:5432/terrakube?sslmode=disable"),
-		AutoMigrate:                 envBool("TERRAKUBE_AUTO_MIGRATE", true),
-		RedisURL:                    envFirst([]string{"TERRAKUBE_REDIS_URL", "REDIS_URL"}, "redis://localhost:6379/0"),
-		AuthToken:                   env("TERRAKUBE_AUTH_TOKEN", ""),
-		InternalTokenSecret:         envFirst([]string{"TERRAKUBE_INTERNAL_TOKEN_SECRET", "IO_TERRAKUBE_TOKEN_INTERNAL"}, ""),
-		UploadTicketSecret:          env("TERRAKUBE_UPLOAD_TICKET_SECRET", ""),
-		PATSecret:                   env("TERRAKUBE_PAT_SECRET", ""),
-		EncryptionKeys:              env("TERRAKUBE_ENCRYPTION_KEYS", ""),
-		EncryptionActiveKey:         env("TERRAKUBE_ENCRYPTION_ACTIVE_KEY", ""),
-		AdminGroup:                  env("TERRAKUBE_ADMIN_GROUP", "TERRAKUBE_ADMIN"),
-		StateMaxSizeBytes:           envInt64([]string{"TERRAKUBE_STATE_MAX_SIZE_BYTES", "IO_TERRAKUBE_STATE_MAX_SIZE_BYTES"}, 104857600),
-		LogsRedisMaxLen:             envInt64Zero([]string{"TERRAKUBE_LOGS_REDIS_MAX_LEN", "LogsRedisMaxLen"}, 200000),
-		LogsAppendMaxBytes:          envInt64Zero([]string{"TERRAKUBE_LOGS_APPEND_MAX_BYTES", "LogsAppendMaxBytes"}, 4194304),
-		LogsAppendLineMaxBytes:      int(envInt64Zero([]string{"TERRAKUBE_LOGS_APPEND_LINE_MAX_BYTES", "LogsAppendLineMaxBytes"}, 65536)),
-		ShutdownTimeout:             envDuration("TERRAKUBE_SHUTDOWN_TIMEOUT", 15*time.Second),
-		DexClientID:                 env("TERRAKUBE_DEX_CLIENT_ID", "terrakube"),
-		DexIssuerURL:                strings.TrimRight(env("TERRAKUBE_DEX_ISSUER_URL", "http://localhost:5556/dex"), "/"),
-		DexEnabled:                  envBool("TERRAKUBE_DEX_ENABLED", false),
-		DexAudienceValidation:       envBool("TERRAKUBE_DEX_AUDIENCE_VALIDATION", false),
-		DexExtraAudiences:           envList("TERRAKUBE_DEX_EXTRA_AUDIENCES"),
-		TerraformLogin:              envBool("TERRAKUBE_TERRAFORM_LOGIN_ENABLED", false),
-		TerraformLoginDefaultDays:   int(envInt64([]string{"TERRAKUBE_TERRAFORM_LOGIN_DEFAULT_DAYS"}, 30)),
-		TerraformLoginMaxDays:       int(envInt64([]string{"TERRAKUBE_TERRAFORM_LOGIN_MAX_DAYS"}, 365)),
-		UIDir:                       env("TERRAKUBE_UI_DIR", ""),
-		TerraformReleasesURL:        env("TERRAKUBE_TERRAFORM_RELEASES_URL", "https://releases.hashicorp.com/terraform/index.json"),
-		TofuReleasesURL:             env("TERRAKUBE_TOFU_RELEASES_URL", "https://api.github.com/repos/opentofu/opentofu/releases"),
-		ReleasesCacheTTL:            envDuration("TERRAKUBE_RELEASES_CACHE_TTL", 30*time.Minute),
-		CORSOrigins:                 envList("TERRAKUBE_CORS_ORIGINS"),
-		RateLimit:                   int(envInt64Zero([]string{"TERRAKUBE_RATE_LIMIT"}, 200)),
-		RateBurst:                   int(envInt64Zero([]string{"TERRAKUBE_RATE_BURST"}, 400)),
-		VCSAllowLocal:               envBool("TERRAKUBE_VCS_ALLOW_LOCAL", false),
-		RunTriggerDispatch:          envBool("TERRAKUBE_RUN_TRIGGER_DISPATCH_ENABLED", true),
-		WebhookPRBaseBranchFilter:   envBool("TERRAKUBE_WEBHOOK_PR_BASE_BRANCH_FILTER", false),
-		WebhookV1Disabled:           envBool("TERRAKUBE_WEBHOOK_V1_DISABLED", true),
-		WebhookV1Secret:             env("TERRAKUBE_WEBHOOK_V1_SECRET", ""),
-		WebhookV1MigrationOnStartup: envBool("TERRAKUBE_WEBHOOK_V1_MIGRATION_ON_STARTUP", true),
-		MetricsToken:                env("TERRAKUBE_METRICS_TOKEN", ""),
-		OTLPEndpoint:                envFirst([]string{"TERRAKUBE_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_ENDPOINT"}, ""),
-		HTTPAddr:                    env("TERRAKUBE_HTTP_ADDR", ":8080"),
-		ExecutorHTTPAddr:            env("TERRAKUBE_EXECUTOR_HTTP_ADDR", ":8081"),
-		RegistryHTTPAddr:            env("TERRAKUBE_REGISTRY_HTTP_ADDR", ":8082"),
-		ExecutorBinary:              env("TERRAKUBE_EXECUTOR_BINARY", ""),
-		ExecutorWorkDir:             env("TERRAKUBE_EXECUTOR_WORK_DIR", ""),
-		ExecutorOPA:                 env("TERRAKUBE_EXECUTOR_OPA", ""),
-		ExecutorGroovy:              env("TERRAKUBE_EXECUTOR_GROOVY", ""),
-		ExecutorToolsRepository:     env("TERRAKUBE_TOOLS_REPOSITORY", ""),
-		ExecutorToolsBranch:         env("TERRAKUBE_TOOLS_BRANCH", ""),
-		ExecutorJobTimeout:          envDuration("TERRAKUBE_EXECUTOR_JOB_TIMEOUT", 2*time.Hour),
-		ExecutorVersionDir:          env("TERRAKUBE_EXECUTOR_VERSION_DIR", ""),
-		ExecutorAgentID:             env("TERRAKUBE_EXECUTOR_AGENT_ID", ""),
-		ModuleRefreshInterval:       envDuration("TERRAKUBE_MODULE_REFRESH_INTERVAL", 15*time.Minute),
+		Env:                                  env("TERRAKUBE_ENV", "dev"),
+		PublicURL:                            publicURL,
+		Hostname:                             hostname,
+		ImporterAllowedURL:                   envFirst([]string{"TERRAKUBE_IMPORTER_ALLOWED_URL", "ImporterAllowedUrl", "IO_TERRAKUBE_IMPORTER_ALLOWEDURL"}, "https://app.terraform.io"),
+		LogLevel:                             level,
+		DatabaseURL:                          envFirst([]string{"TERRAKUBE_DATABASE_URL", "DATABASE_URL"}, "postgres://terrakube@localhost:5432/terrakube?sslmode=disable"),
+		AutoMigrate:                          envBool("TERRAKUBE_AUTO_MIGRATE", true),
+		RedisURL:                             envFirst([]string{"TERRAKUBE_REDIS_URL", "REDIS_URL"}, "redis://localhost:6379/0"),
+		AuthToken:                            env("TERRAKUBE_AUTH_TOKEN", ""),
+		InternalTokenSecret:                  envFirst([]string{"TERRAKUBE_INTERNAL_TOKEN_SECRET", "IO_TERRAKUBE_TOKEN_INTERNAL"}, ""),
+		UploadTicketSecret:                   env("TERRAKUBE_UPLOAD_TICKET_SECRET", ""),
+		PATSecret:                            env("TERRAKUBE_PAT_SECRET", ""),
+		EncryptionKeys:                       env("TERRAKUBE_ENCRYPTION_KEYS", ""),
+		EncryptionActiveKey:                  env("TERRAKUBE_ENCRYPTION_ACTIVE_KEY", ""),
+		AdminGroup:                           env("TERRAKUBE_ADMIN_GROUP", "TERRAKUBE_ADMIN"),
+		StateMaxSizeBytes:                    envInt64([]string{"TERRAKUBE_STATE_MAX_SIZE_BYTES", "IO_TERRAKUBE_STATE_MAX_SIZE_BYTES"}, 104857600),
+		LogsRedisMaxLen:                      envInt64Zero([]string{"TERRAKUBE_LOGS_REDIS_MAX_LEN", "LogsRedisMaxLen"}, 200000),
+		LogsAppendMaxBytes:                   envInt64Zero([]string{"TERRAKUBE_LOGS_APPEND_MAX_BYTES", "LogsAppendMaxBytes"}, 4194304),
+		LogsAppendLineMaxBytes:               int(envInt64Zero([]string{"TERRAKUBE_LOGS_APPEND_LINE_MAX_BYTES", "LogsAppendLineMaxBytes"}, 65536)),
+		DynamicCredentialHostname:            envFirst([]string{"TERRAKUBE_DYNAMIC_CREDENTIAL_HOSTNAME", "DynamicCredentialHostname"}, ""),
+		DynamicCredentialID:                  envFirst([]string{"TERRAKUBE_DYNAMIC_CREDENTIAL_ID", "DynamicCredentialId"}, "03446895-220d-47e1-9564-4eeaa3691b42"),
+		DynamicCredentialTTL:                 time.Duration(envInt64Zero([]string{"TERRAKUBE_DYNAMIC_CREDENTIAL_TTL_MINUTES", "DynamicCredentialTtl"}, 30)) * time.Minute,
+		DynamicCredentialPublicKeyPath:       envFirst([]string{"TERRAKUBE_DYNAMIC_CREDENTIAL_PUBLIC_KEY_PATH", "DynamicCredentialPublicKeyPath"}, ""),
+		DynamicCredentialPrivateKeyPath:      envFirst([]string{"TERRAKUBE_DYNAMIC_CREDENTIAL_PRIVATE_KEY_PATH", "DynamicCredentialPrivateKeyPath"}, ""),
+		DynamicCredentialVaultConnectTimeout: time.Duration(envInt64Zero([]string{"TERRAKUBE_DYNAMIC_CREDENTIAL_VAULT_CONNECT_TIMEOUT_SECONDS", "DynamicCredentialVaultConnectTimeoutSeconds"}, 3)) * time.Second,
+		DynamicCredentialVaultReadTimeout:    time.Duration(envInt64Zero([]string{"TERRAKUBE_DYNAMIC_CREDENTIAL_VAULT_READ_TIMEOUT_SECONDS", "DynamicCredentialVaultReadTimeoutSeconds"}, 10)) * time.Second,
+		DynamicCredentialVaultDeadline:       time.Duration(envInt64Zero([]string{"TERRAKUBE_DYNAMIC_CREDENTIAL_VAULT_DEADLINE_SECONDS", "DynamicCredentialVaultDeadlineSeconds"}, 20)) * time.Second,
+		ShutdownTimeout:                      envDuration("TERRAKUBE_SHUTDOWN_TIMEOUT", 15*time.Second),
+		DexClientID:                          env("TERRAKUBE_DEX_CLIENT_ID", "terrakube"),
+		DexIssuerURL:                         strings.TrimRight(env("TERRAKUBE_DEX_ISSUER_URL", "http://localhost:5556/dex"), "/"),
+		DexEnabled:                           envBool("TERRAKUBE_DEX_ENABLED", false),
+		DexAudienceValidation:                envBool("TERRAKUBE_DEX_AUDIENCE_VALIDATION", false),
+		DexExtraAudiences:                    envList("TERRAKUBE_DEX_EXTRA_AUDIENCES"),
+		TerraformLogin:                       envBool("TERRAKUBE_TERRAFORM_LOGIN_ENABLED", false),
+		TerraformLoginDefaultDays:            int(envInt64([]string{"TERRAKUBE_TERRAFORM_LOGIN_DEFAULT_DAYS"}, 30)),
+		TerraformLoginMaxDays:                int(envInt64([]string{"TERRAKUBE_TERRAFORM_LOGIN_MAX_DAYS"}, 365)),
+		UIDir:                                env("TERRAKUBE_UI_DIR", ""),
+		TerraformReleasesURL:                 env("TERRAKUBE_TERRAFORM_RELEASES_URL", "https://releases.hashicorp.com/terraform/index.json"),
+		TofuReleasesURL:                      env("TERRAKUBE_TOFU_RELEASES_URL", "https://api.github.com/repos/opentofu/opentofu/releases"),
+		ReleasesCacheTTL:                     envDuration("TERRAKUBE_RELEASES_CACHE_TTL", 30*time.Minute),
+		CORSOrigins:                          envList("TERRAKUBE_CORS_ORIGINS"),
+		RateLimit:                            int(envInt64Zero([]string{"TERRAKUBE_RATE_LIMIT"}, 200)),
+		RateBurst:                            int(envInt64Zero([]string{"TERRAKUBE_RATE_BURST"}, 400)),
+		VCSAllowLocal:                        envBool("TERRAKUBE_VCS_ALLOW_LOCAL", false),
+		RunTriggerDispatch:                   envBool("TERRAKUBE_RUN_TRIGGER_DISPATCH_ENABLED", true),
+		WebhookPRBaseBranchFilter:            envBool("TERRAKUBE_WEBHOOK_PR_BASE_BRANCH_FILTER", false),
+		WebhookV1Disabled:                    envBool("TERRAKUBE_WEBHOOK_V1_DISABLED", true),
+		WebhookV1Secret:                      env("TERRAKUBE_WEBHOOK_V1_SECRET", ""),
+		WebhookV1MigrationOnStartup:          envBool("TERRAKUBE_WEBHOOK_V1_MIGRATION_ON_STARTUP", true),
+		MetricsToken:                         env("TERRAKUBE_METRICS_TOKEN", ""),
+		OTLPEndpoint:                         envFirst([]string{"TERRAKUBE_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_ENDPOINT"}, ""),
+		HTTPAddr:                             env("TERRAKUBE_HTTP_ADDR", ":8080"),
+		ExecutorHTTPAddr:                     env("TERRAKUBE_EXECUTOR_HTTP_ADDR", ":8081"),
+		RegistryHTTPAddr:                     env("TERRAKUBE_REGISTRY_HTTP_ADDR", ":8082"),
+		ExecutorBinary:                       env("TERRAKUBE_EXECUTOR_BINARY", ""),
+		ExecutorWorkDir:                      env("TERRAKUBE_EXECUTOR_WORK_DIR", ""),
+		ExecutorOPA:                          env("TERRAKUBE_EXECUTOR_OPA", ""),
+		ExecutorGroovy:                       env("TERRAKUBE_EXECUTOR_GROOVY", ""),
+		ExecutorToolsRepository:              env("TERRAKUBE_TOOLS_REPOSITORY", ""),
+		ExecutorToolsBranch:                  env("TERRAKUBE_TOOLS_BRANCH", ""),
+		ExecutorJobTimeout:                   envDuration("TERRAKUBE_EXECUTOR_JOB_TIMEOUT", 2*time.Hour),
+		ExecutorVersionDir:                   env("TERRAKUBE_EXECUTOR_VERSION_DIR", ""),
+		ExecutorAgentID:                      env("TERRAKUBE_EXECUTOR_AGENT_ID", ""),
+		ModuleRefreshInterval:                envDuration("TERRAKUBE_MODULE_REFRESH_INTERVAL", 15*time.Minute),
 		Storage: Storage{
 			Type:      strings.ToLower(env("TERRAKUBE_STORAGE_TYPE", StorageTypeLocal)),
 			LocalPath: env("TERRAKUBE_STORAGE_LOCAL_PATH", ".data"),

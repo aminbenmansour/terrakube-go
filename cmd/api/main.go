@@ -48,6 +48,7 @@ import (
 	"github.com/aminbenmansour/terrakube-go/internal/ui"
 	"github.com/aminbenmansour/terrakube-go/internal/wake"
 	"github.com/aminbenmansour/terrakube-go/internal/webhook"
+	"github.com/aminbenmansour/terrakube-go/internal/workloadidentity"
 	"github.com/aminbenmansour/terrakube-go/migrations"
 )
 
@@ -347,6 +348,19 @@ func run() error {
 	handler.Mount("/graphql/api/v1", cors(httpapi.LimitBody(jsonapi.MaxBodyBytes)(graphqlapi.New(graphqlDeps))))
 	handler.Mount("/subscriptions", cors(graphqlapi.NewSubscriptions(graphqlDeps)))
 	handler.Get("/.well-known/terraform.json", tfe.Discovery(tfeDeps))
+	workloadIdentity := workloadidentity.New(workloadidentity.Config{
+		Hostname:            cfg.Hostname,
+		PublicHostname:      cfg.DynamicCredentialHostname,
+		Kid:                 cfg.DynamicCredentialID,
+		TTL:                 cfg.DynamicCredentialTTL,
+		PublicKeyPath:       cfg.DynamicCredentialPublicKeyPath,
+		PrivateKeyPath:      cfg.DynamicCredentialPrivateKeyPath,
+		VaultConnectTimeout: cfg.DynamicCredentialVaultConnectTimeout,
+		VaultReadTimeout:    cfg.DynamicCredentialVaultReadTimeout,
+		VaultDeadline:       cfg.DynamicCredentialVaultDeadline,
+	}, logger)
+	handler.Get("/.well-known/jwks", workloadIdentity.JWKSHandler())
+	handler.Get("/.well-known/openid-configuration", workloadIdentity.OpenIDConfigurationHandler())
 	handler.Mount("/remote/tfe/v2", tfe.New(tfeDeps))
 	jobOutputDeps := tfoutput.Deps{
 		Store:        querier,
