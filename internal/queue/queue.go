@@ -83,6 +83,36 @@ func (q *Queue) PublishCapped(ctx context.Context, stream string, values map[str
 	return id, nil
 }
 
+// StreamEntry is one entry in a batched stream publish.
+type StreamEntry struct {
+	Stream string
+	Values map[string]any
+}
+
+// PublishCappedBatch appends every entry with approximate trimming in one
+// Redis pipeline, so a batch of log lines costs one round trip. Entries may
+// target different streams, as upstream's log ingest allows.
+func (q *Queue) PublishCappedBatch(ctx context.Context, entries []StreamEntry, maxLen int64) error {
+	if len(entries) == 0 {
+		return nil
+	}
+	_, err := q.client.Pipelined(ctx, func(pipe redis.Pipeliner) error {
+		for _, entry := range entries {
+			pipe.XAdd(ctx, &redis.XAddArgs{
+				Stream: entry.Stream,
+				MaxLen: maxLen,
+				Approx: true,
+				Values: entry.Values,
+			})
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("queue: publish %d entries: %w", len(entries), err)
+	}
+	return nil
+}
+
 // ClaimStale takes over entries that were delivered to a consumer that stopped
 // before acknowledging them. It returns nil when nothing was pending.
 func (q *Queue) ClaimStale(ctx context.Context, stream, group, consumer string, minIdle time.Duration, count int64) ([]Message, error) {

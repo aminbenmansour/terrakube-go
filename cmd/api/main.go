@@ -27,6 +27,7 @@ import (
 	"github.com/aminbenmansour/terrakube-go/internal/jobstatus"
 	"github.com/aminbenmansour/terrakube-go/internal/jsonapi"
 	"github.com/aminbenmansour/terrakube-go/internal/logging"
+	"github.com/aminbenmansour/terrakube-go/internal/logs"
 	"github.com/aminbenmansour/terrakube-go/internal/notification"
 	"github.com/aminbenmansour/terrakube-go/internal/pat"
 	"github.com/aminbenmansour/terrakube-go/internal/prcomment"
@@ -361,6 +362,17 @@ func run() error {
 	}
 	handler.Mount("/tfoutput/v1", tfoutput.New(jobOutputDeps))
 	handler.Mount("/context/v1", tfoutput.NewContext(jobOutputDeps))
+	handler.Mount("/logs", logs.New(logs.Deps{
+		Queue:              q,
+		Store:              querier,
+		Logger:             logger,
+		AuthToken:          cfg.AuthToken,
+		InternalAuth:       internalAuth,
+		Verifiers:          verifiers,
+		RedisMaxLen:        cfg.LogsRedisMaxLen,
+		AppendMaxBytes:     cfg.LogsAppendMaxBytes,
+		AppendLineMaxBytes: cfg.LogsAppendLineMaxBytes,
+	}))
 	executionDeps := execution.Deps{
 		Store:        querier,
 		Logger:       logger,
