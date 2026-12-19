@@ -7,6 +7,8 @@ package store
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const clearWorkspaceVCS = `-- name: ClearWorkspaceVCS :exec
@@ -134,12 +136,97 @@ func (q *Queries) GetVCS(ctx context.Context, id string) (Vc, error) {
 	return i, err
 }
 
+const getVCSByCallback = `-- name: GetVCSByCallback :one
+SELECT id, name, description, vcs_type, client_id, client_secret, access_token, refresh_token, token_expiration, status, created_date, updated_date, created_by, updated_by, callback, redirect_url, endpoint, api_url, connection_type, private_key, organization_id FROM vcs WHERE callback = $1 LIMIT 1
+`
+
+func (q *Queries) GetVCSByCallback(ctx context.Context, callback *string) (Vc, error) {
+	row := q.db.QueryRow(ctx, getVCSByCallback, callback)
+	var i Vc
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.VcsType,
+		&i.ClientID,
+		&i.ClientSecret,
+		&i.AccessToken,
+		&i.RefreshToken,
+		&i.TokenExpiration,
+		&i.Status,
+		&i.CreatedDate,
+		&i.UpdatedDate,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+		&i.Callback,
+		&i.RedirectUrl,
+		&i.Endpoint,
+		&i.ApiUrl,
+		&i.ConnectionType,
+		&i.PrivateKey,
+		&i.OrganizationID,
+	)
+	return i, err
+}
+
 const listVCSByOrganization = `-- name: ListVCSByOrganization :many
 SELECT id, name, description, vcs_type, client_id, client_secret, access_token, refresh_token, token_expiration, status, created_date, updated_date, created_by, updated_by, callback, redirect_url, endpoint, api_url, connection_type, private_key, organization_id FROM vcs WHERE organization_id = $1 ORDER BY name, id
 `
 
 func (q *Queries) ListVCSByOrganization(ctx context.Context, organizationID string) ([]Vc, error) {
 	rows, err := q.db.Query(ctx, listVCSByOrganization, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Vc{}
+	for rows.Next() {
+		var i Vc
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Description,
+			&i.VcsType,
+			&i.ClientID,
+			&i.ClientSecret,
+			&i.AccessToken,
+			&i.RefreshToken,
+			&i.TokenExpiration,
+			&i.Status,
+			&i.CreatedDate,
+			&i.UpdatedDate,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.Callback,
+			&i.RedirectUrl,
+			&i.Endpoint,
+			&i.ApiUrl,
+			&i.ConnectionType,
+			&i.PrivateKey,
+			&i.OrganizationID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVCSForRefresh = `-- name: ListVCSForRefresh :many
+SELECT id, name, description, vcs_type, client_id, client_secret, access_token, refresh_token, token_expiration, status, created_date, updated_date, created_by, updated_by, callback, redirect_url, endpoint, api_url, connection_type, private_key, organization_id FROM vcs
+WHERE status = 'COMPLETED'
+  AND refresh_token IS NOT NULL
+  AND vcs_type IN ('BITBUCKET', 'GITLAB', 'AZURE_DEVOPS')
+  AND (token_expiration IS NULL OR token_expiration <= now())
+ORDER BY token_expiration NULLS FIRST, id
+LIMIT 100
+`
+
+func (q *Queries) ListVCSForRefresh(ctx context.Context) ([]Vc, error) {
+	rows, err := q.db.Query(ctx, listVCSForRefresh)
 	if err != nil {
 		return nil, err
 	}
@@ -379,6 +466,60 @@ func (q *Queries) UpdateVCS(ctx context.Context, arg UpdateVCSParams) (Vc, error
 		arg.ConnectionType,
 		arg.PrivateKey,
 		arg.UpdatedBy,
+	)
+	var i Vc
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.VcsType,
+		&i.ClientID,
+		&i.ClientSecret,
+		&i.AccessToken,
+		&i.RefreshToken,
+		&i.TokenExpiration,
+		&i.Status,
+		&i.CreatedDate,
+		&i.UpdatedDate,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+		&i.Callback,
+		&i.RedirectUrl,
+		&i.Endpoint,
+		&i.ApiUrl,
+		&i.ConnectionType,
+		&i.PrivateKey,
+		&i.OrganizationID,
+	)
+	return i, err
+}
+
+const updateVCSToken = `-- name: UpdateVCSToken :one
+UPDATE vcs
+SET access_token = $2,
+    refresh_token = $3,
+    token_expiration = $4,
+    status = $5,
+    updated_date = now()
+WHERE id = $1
+RETURNING id, name, description, vcs_type, client_id, client_secret, access_token, refresh_token, token_expiration, status, created_date, updated_date, created_by, updated_by, callback, redirect_url, endpoint, api_url, connection_type, private_key, organization_id
+`
+
+type UpdateVCSTokenParams struct {
+	ID              string             `json:"id"`
+	AccessToken     *string            `json:"access_token"`
+	RefreshToken    *string            `json:"refresh_token"`
+	TokenExpiration pgtype.Timestamptz `json:"token_expiration"`
+	Status          *string            `json:"status"`
+}
+
+func (q *Queries) UpdateVCSToken(ctx context.Context, arg UpdateVCSTokenParams) (Vc, error) {
+	row := q.db.QueryRow(ctx, updateVCSToken,
+		arg.ID,
+		arg.AccessToken,
+		arg.RefreshToken,
+		arg.TokenExpiration,
+		arg.Status,
 	)
 	var i Vc
 	err := row.Scan(

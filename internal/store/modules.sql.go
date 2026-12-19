@@ -15,7 +15,7 @@ INSERT INTO module (id, name, description, provider, source, organization_id,
                     updated_date, created_by, updated_by, tag_prefix, folder,
                     latest_version)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now(), now(), $10, $11, $12, $13, $14)
-RETURNING id, name, description, provider, source, organization_id, vcs_id, ssh_id, download_quantity, created_date, updated_date, created_by, updated_by, tag_prefix, folder, latest_version
+RETURNING id, name, description, provider, source, organization_id, vcs_id, ssh_id, download_quantity, created_date, updated_date, created_by, updated_by, tag_prefix, folder, latest_version, github_app_token_id
 `
 
 type CreateModuleParams struct {
@@ -70,6 +70,7 @@ func (q *Queries) CreateModule(ctx context.Context, arg CreateModuleParams) (Mod
 		&i.TagPrefix,
 		&i.Folder,
 		&i.LatestVersion,
+		&i.GithubAppTokenID,
 	)
 	return i, err
 }
@@ -125,7 +126,7 @@ func (q *Queries) DeleteModule(ctx context.Context, id string) error {
 }
 
 const getModule = `-- name: GetModule :one
-SELECT id, name, description, provider, source, organization_id, vcs_id, ssh_id, download_quantity, created_date, updated_date, created_by, updated_by, tag_prefix, folder, latest_version FROM module WHERE id = $1
+SELECT id, name, description, provider, source, organization_id, vcs_id, ssh_id, download_quantity, created_date, updated_date, created_by, updated_by, tag_prefix, folder, latest_version, github_app_token_id FROM module WHERE id = $1
 `
 
 func (q *Queries) GetModule(ctx context.Context, id string) (Module, error) {
@@ -148,12 +149,13 @@ func (q *Queries) GetModule(ctx context.Context, id string) (Module, error) {
 		&i.TagPrefix,
 		&i.Folder,
 		&i.LatestVersion,
+		&i.GithubAppTokenID,
 	)
 	return i, err
 }
 
 const getModuleByOrganizationAndName = `-- name: GetModuleByOrganizationAndName :one
-SELECT id, name, description, provider, source, organization_id, vcs_id, ssh_id, download_quantity, created_date, updated_date, created_by, updated_by, tag_prefix, folder, latest_version FROM module WHERE organization_id = $1 AND name = $2 AND provider = $3
+SELECT id, name, description, provider, source, organization_id, vcs_id, ssh_id, download_quantity, created_date, updated_date, created_by, updated_by, tag_prefix, folder, latest_version, github_app_token_id FROM module WHERE organization_id = $1 AND name = $2 AND provider = $3
 `
 
 type GetModuleByOrganizationAndNameParams struct {
@@ -182,6 +184,7 @@ func (q *Queries) GetModuleByOrganizationAndName(ctx context.Context, arg GetMod
 		&i.TagPrefix,
 		&i.Folder,
 		&i.LatestVersion,
+		&i.GithubAppTokenID,
 	)
 	return i, err
 }
@@ -247,7 +250,7 @@ func (q *Queries) ListModuleVersions(ctx context.Context, moduleID string) ([]Mo
 }
 
 const listModules = `-- name: ListModules :many
-SELECT id, name, description, provider, source, organization_id, vcs_id, ssh_id, download_quantity, created_date, updated_date, created_by, updated_by, tag_prefix, folder, latest_version FROM module ORDER BY id
+SELECT id, name, description, provider, source, organization_id, vcs_id, ssh_id, download_quantity, created_date, updated_date, created_by, updated_by, tag_prefix, folder, latest_version, github_app_token_id FROM module ORDER BY id
 `
 
 func (q *Queries) ListModules(ctx context.Context) ([]Module, error) {
@@ -276,6 +279,7 @@ func (q *Queries) ListModules(ctx context.Context) ([]Module, error) {
 			&i.TagPrefix,
 			&i.Folder,
 			&i.LatestVersion,
+			&i.GithubAppTokenID,
 		); err != nil {
 			return nil, err
 		}
@@ -288,7 +292,7 @@ func (q *Queries) ListModules(ctx context.Context) ([]Module, error) {
 }
 
 const listModulesByOrganization = `-- name: ListModulesByOrganization :many
-SELECT id, name, description, provider, source, organization_id, vcs_id, ssh_id, download_quantity, created_date, updated_date, created_by, updated_by, tag_prefix, folder, latest_version FROM module WHERE organization_id = $1 ORDER BY name, provider, id
+SELECT id, name, description, provider, source, organization_id, vcs_id, ssh_id, download_quantity, created_date, updated_date, created_by, updated_by, tag_prefix, folder, latest_version, github_app_token_id FROM module WHERE organization_id = $1 ORDER BY name, provider, id
 `
 
 func (q *Queries) ListModulesByOrganization(ctx context.Context, organizationID string) ([]Module, error) {
@@ -317,6 +321,7 @@ func (q *Queries) ListModulesByOrganization(ctx context.Context, organizationID 
 			&i.TagPrefix,
 			&i.Folder,
 			&i.LatestVersion,
+			&i.GithubAppTokenID,
 		); err != nil {
 			return nil, err
 		}
@@ -342,7 +347,7 @@ SET name = $2,
     updated_date = now(),
     updated_by = $11
 WHERE id = $1
-RETURNING id, name, description, provider, source, organization_id, vcs_id, ssh_id, download_quantity, created_date, updated_date, created_by, updated_by, tag_prefix, folder, latest_version
+RETURNING id, name, description, provider, source, organization_id, vcs_id, ssh_id, download_quantity, created_date, updated_date, created_by, updated_by, tag_prefix, folder, latest_version, github_app_token_id
 `
 
 type UpdateModuleParams struct {
@@ -391,6 +396,7 @@ func (q *Queries) UpdateModule(ctx context.Context, arg UpdateModuleParams) (Mod
 		&i.TagPrefix,
 		&i.Folder,
 		&i.LatestVersion,
+		&i.GithubAppTokenID,
 	)
 	return i, err
 }

@@ -117,6 +117,19 @@ type FederatedClaim struct {
 	FederatedID string `json:"federated_id"`
 }
 
+type GithubAppToken struct {
+	ID             string             `json:"id"`
+	Owner          string             `json:"owner"`
+	InstallationID string             `json:"installation_id"`
+	Token          *string            `json:"token"`
+	AppID          *string            `json:"app_id"`
+	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
+	CreatedDate    pgtype.Timestamptz `json:"created_date"`
+	UpdatedDate    pgtype.Timestamptz `json:"updated_date"`
+	CreatedBy      *string            `json:"created_by"`
+	UpdatedBy      *string            `json:"updated_by"`
+}
+
 type Globalvar struct {
 	ID                  string `json:"id"`
 	VariableKey         string `json:"variable_key"`
@@ -234,6 +247,7 @@ type Module struct {
 	TagPrefix        *string            `json:"tag_prefix"`
 	Folder           *string            `json:"folder"`
 	LatestVersion    *string            `json:"latest_version"`
+	GithubAppTokenID *string            `json:"github_app_token_id"`
 }
 
 type ModuleVersion struct {
