@@ -322,6 +322,11 @@ type Querier interface {
 	ListWorkspacesByOrganization(ctx context.Context, organizationID string) ([]Workspace, error)
 	ListWorkspacesByProject(ctx context.Context, projectID *string) ([]Workspace, error)
 	ListWorkspacesWithMigratedWebhook(ctx context.Context) ([]Workspace, error)
+	// Moves one workspace and its live jobs to another organization, and rewrites
+	// the source organization id in every history output URL. The updates share
+	// one statement so a failure cannot leave the workspace and its jobs in
+	// different organizations.
+	MigrateWorkspace(ctx context.Context, arg MigrateWorkspaceParams) (string, error)
 	MigrateWorkspaceProject(ctx context.Context, arg MigrateWorkspaceProjectParams) error
 	NotificationOutboxExistsForWorkspace(ctx context.Context, arg NotificationOutboxExistsForWorkspaceParams) (bool, error)
 	OrganizationNameTaken(ctx context.Context, name string) (bool, error)
