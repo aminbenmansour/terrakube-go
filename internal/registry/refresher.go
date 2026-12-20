@@ -238,22 +238,29 @@ func gitEnv() []string {
 func (r *Refresher) vcsGitEnv(ctx context.Context, base []string, row store.Vc, source string) ([]string, error) {
 	kind := strings.ToUpper(strings.TrimSpace(row.VcsType))
 	switch kind {
-	case vcs.TypeGitHub, vcs.TypeGitLab, vcs.TypeBitbucket, vcs.TypeAzureDevOps, "AZURE_SP_MI":
+	case vcs.TypeGitHub, vcs.TypeGitLab, vcs.TypeBitbucket, vcs.TypeAzureDevOps, vcs.TypeAzureSPMI:
 	default:
 		return base, nil
 	}
 
-	token := stringOrEmpty(row.AccessToken)
-	if token == "" && kind == vcs.TypeGitHub && strings.TrimSpace(stringOrEmpty(row.PrivateKey)) != "" {
-		minted, err := vcs.RepositoryToken(ctx, vcs.Connection{
-			Type:           row.VcsType,
-			ClientID:       stringOrEmpty(row.ClientID),
-			APIURL:         stringOrEmpty(row.ApiUrl),
-			AccessToken:    token,
-			PrivateKey:     stringOrEmpty(row.PrivateKey),
-			ConnectionType: stringOrEmpty(row.ConnectionType),
-			AllowLocal:     r.VCSAllowLocal,
-		}, source)
+	connection := vcs.Connection{
+		Type:           row.VcsType,
+		ClientID:       stringOrEmpty(row.ClientID),
+		APIURL:         stringOrEmpty(row.ApiUrl),
+		AccessToken:    stringOrEmpty(row.AccessToken),
+		PrivateKey:     stringOrEmpty(row.PrivateKey),
+		ConnectionType: stringOrEmpty(row.ConnectionType),
+		AllowLocal:     r.VCSAllowLocal,
+	}
+	token := connection.AccessToken
+	if kind == vcs.TypeAzureSPMI {
+		minted, err := vcs.RepositoryToken(ctx, connection, source)
+		if err != nil {
+			return nil, fmt.Errorf("get Azure managed identity token: %w", err)
+		}
+		token = minted
+	} else if token == "" && kind == vcs.TypeGitHub && strings.TrimSpace(connection.PrivateKey) != "" {
+		minted, err := vcs.RepositoryToken(ctx, connection, source)
 		if err != nil {
 			return nil, fmt.Errorf("get GitHub App token: %w", err)
 		}
@@ -281,7 +288,7 @@ func vcsGitUsername(row store.Vc, kind, token string) (string, string) {
 		return "oauth2", token
 	case vcs.TypeBitbucket:
 		return "x-token-auth", token
-	case vcs.TypeAzureDevOps, "AZURE_SP_MI":
+	case vcs.TypeAzureDevOps, vcs.TypeAzureSPMI:
 		return "dummy", token
 	default:
 		return "", ""
