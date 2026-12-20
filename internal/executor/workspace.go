@@ -302,7 +302,13 @@ func (e *Executor) workspaceCloneEnv(ctx context.Context, ws store.Workspace, ba
 func (e *Executor) vcsGitEnv(ctx context.Context, base []string, row store.Vc, repository string) ([]string, error) {
 	kind := strings.ToUpper(strings.TrimSpace(row.VcsType))
 	token := stringValue(row.AccessToken)
-	if token == "" && kind == vcs.TypeGitHub && strings.TrimSpace(stringValue(row.PrivateKey)) != "" {
+	if kind == vcs.TypeAzureSPMI {
+		minted, err := vcs.RepositoryToken(ctx, vcsConnection(row, e.deps.VCSAllowLocal), repository)
+		if err != nil {
+			return nil, transient(fmt.Errorf("fetch the Azure managed identity token: %w", err))
+		}
+		token = minted
+	} else if token == "" && kind == vcs.TypeGitHub && strings.TrimSpace(stringValue(row.PrivateKey)) != "" {
 		minted, err := vcs.RepositoryToken(ctx, vcsConnection(row, e.deps.VCSAllowLocal), repository)
 		if err != nil {
 			return nil, transient(fmt.Errorf("fetch the workspace repository token: %w", err))
@@ -332,7 +338,7 @@ func vcsAuthHeader(kind, connectionType, token string) string {
 		user, password = "oauth2", token
 	case vcs.TypeBitbucket:
 		user, password = "x-token-auth", token
-	case vcs.TypeAzureDevOps, "AZURE_SP_MI":
+	case vcs.TypeAzureDevOps, vcs.TypeAzureSPMI:
 		user, password = "dummy", token
 	default:
 		return ""
