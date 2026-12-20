@@ -48,6 +48,7 @@ Source: `api/.../plugin/state/RemoteTfeController.java`. All responses use
 | POST | `/organizations/{org}/projects` | Search projects by name (needed on create) |
 | GET | `/workspaces/{id}/tag-bindings` | List tag bindings |
 | PATCH | `/workspaces/{id}/tag-bindings` | Set tag bindings |
+| GET | `/workspaces/{id}/relationships/remote-state-consumers` | Workspaces allowed to read this state |
 | POST | `/workspaces/{id}/relationships/tags` | Replace workspace tags |
 | POST | `/workspaces/{id}/actions/lock` | Lock workspace |
 | POST | `/workspaces/{id}/actions/unlock` | Unlock workspace |
@@ -90,6 +91,17 @@ are at most 128 characters, values at most 256, and a workspace has at most 10
 tags. `PATCH` keeps bindings that are absent from the request, matching upstream.
 Workspace creation accepts both `relationships.tags` and
 `relationships.tag-bindings`.
+
+`GET /workspaces/{id}/relationships/remote-state-consumers` answers a plain
+`{"data":[...]}` list of the workspace resources that may read this
+workspace's remote state. With `globalRemoteState` on (the default), that is
+every other workspace in the same organization; with it off, it is the
+workspaces named in the comma-separated `sharedIds`, in order, skipping blank,
+unknown or stale ids as upstream's lookup does. A workspace only carries the
+`remote-state-consumers` relationship link in its workspace resource when
+`globalRemoteState` is off, matching upstream. The list reads tags for each
+returned workspace and is scoped by the bearer token like the other TFE
+reads.
 
 Workspace locking uses `POST /workspaces/{id}/actions/lock` and
 `/actions/unlock`. Locking preserves any existing `lock_description` (used by
