@@ -11,21 +11,38 @@ import (
 // apiVersion is the Azure DevOps REST API version upstream pins.
 const azureAPIVersion = "7.0"
 
-// azure talks to Azure DevOps Services. Discovery needs an OAuth/PAT token;
-// managed-identity connections are not implemented. Service hooks replace
-// repository webhooks, and one Terrakube webhook maps to one subscription per
-// event type, so the remote id is the comma-separated list of their ids.
+// azure talks to Azure DevOps Services. OAuth/PAT connections use their stored
+// token; AZURE_SP_MI connections mint one from Azure's default credential chain
+// on every provider call, as upstream's AzDevOpsTokenService does. Service hooks
+// replace repository webhooks, and one Terrakube webhook maps to one
+// subscription per event type, so the remote id is the comma-separated list of
+// their ids.
 type azure struct {
-	base  string
-	token string
+	base            string
+	token           string
+	managedIdentity bool
 }
 
 func newAzure(base string, connection Connection) (*azure, error) {
+	if connection.Type == TypeAzureSPMI {
+		return &azure{base: base, managedIdentity: true}, nil
+	}
 	if strings.TrimSpace(connection.AccessToken) == "" {
 		return nil, failed(http.StatusBadRequest,
 			"This Azure DevOps connection has no access token; connect it with OAuth or store a token")
 	}
 	return &azure{base: base, token: connection.AccessToken}, nil
+}
+
+func (a *azure) bearer(ctx context.Context) (string, error) {
+	if !a.managedIdentity {
+		return a.token, nil
+	}
+	token, err := AzureManagedIdentityToken(ctx)
+	if err != nil {
+		return "", failed(http.StatusBadGateway, "Could not acquire an Azure managed identity token: %v", err)
+	}
+	return token, nil
 }
 
 func (a *azure) headers() http.Header { return http.Header{} }
@@ -40,12 +57,16 @@ func (a *azure) profileBase() string {
 }
 
 func (a *azure) groups(ctx context.Context) ([]Group, error) {
+	token, err := a.bearer(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var profile struct {
 		ID          string `json:"id"`
 		DisplayName string `json:"displayName"`
 	}
 	if _, err := getJSON(ctx, a.profileBase()+"/_apis/profile/profiles/me?api-version=6.0",
-		a.token, a.headers(), &profile); err != nil {
+		token, a.headers(), &profile); err != nil {
 		return nil, err
 	}
 	if profile.ID == "" {
@@ -57,7 +78,7 @@ func (a *azure) groups(ctx context.Context) ([]Group, error) {
 		} `json:"value"`
 	}
 	if _, err := getJSON(ctx, a.profileBase()+"/_apis/accounts?memberId="+url.QueryEscape(profile.ID)+
-		"&api-version=6.0", a.token, a.headers(), &accounts); err != nil {
+		"&api-version=6.0", token, a.headers(), &accounts); err != nil {
 		return nil, err
 	}
 	groups := make([]Group, 0, len(accounts.Value))
@@ -70,6 +91,10 @@ func (a *azure) groups(ctx context.Context) ([]Group, error) {
 }
 
 func (a *azure) repositories(ctx context.Context, group, search string, page int) (RepositoryPage, error) {
+	token, err := a.bearer(ctx)
+	if err != nil {
+		return RepositoryPage{Items: []Repository{}, Page: page}, err
+	}
 	var response struct {
 		Value []struct {
 			Name          string `json:"name"`
@@ -82,7 +107,7 @@ func (a *azure) repositories(ctx context.Context, group, search string, page int
 	}
 	rawURL := fmt.Sprintf("%s/%s/_apis/git/repositories?api-version=%s",
 		a.base, url.PathEscape(group), azureAPIVersion)
-	if _, err := getJSON(ctx, rawURL, a.token, a.headers(), &response); err != nil {
+	if _, err := getJSON(ctx, rawURL, token, a.headers(), &response); err != nil {
 		return RepositoryPage{Items: []Repository{}, Page: page}, err
 	}
 	// Azure has no server-side search or paging; both run over the full list,
@@ -118,6 +143,10 @@ func (a *azure) branches(ctx context.Context, repository string, page int) (Bran
 	if err != nil {
 		return BranchPage{Items: []Branch{}, Page: page}, err
 	}
+	token, err := a.bearer(ctx)
+	if err != nil {
+		return BranchPage{Items: []Branch{}, Page: page}, err
+	}
 	var response struct {
 		Value []struct {
 			Name     string `json:"name"`
@@ -127,7 +156,7 @@ func (a *azure) branches(ctx context.Context, repository string, page int) (Bran
 	rawURL := fmt.Sprintf("%s/%s/_apis/git/repositories/%s/refs?filter=heads/&api-version=%s",
 		a.base, strings.Join([]string{url.PathEscape(org), url.PathEscape(project)}, "/"),
 		url.PathEscape(name), azureAPIVersion)
-	if _, err := getJSON(ctx, rawURL, a.token, a.headers(), &response); err != nil {
+	if _, err := getJSON(ctx, rawURL, token, a.headers(), &response); err != nil {
 		return BranchPage{Items: []Branch{}, Page: page}, err
 	}
 	branches := make([]Branch, 0, len(response.Value))
@@ -149,12 +178,16 @@ func (a *azure) branches(ctx context.Context, repository string, page int) (Bran
 }
 
 func (a *azure) test(ctx context.Context) (string, error) {
+	token, err := a.bearer(ctx)
+	if err != nil {
+		return "", err
+	}
 	var profile struct {
 		DisplayName string `json:"displayName"`
 		Email       string `json:"emailAddress"`
 	}
 	if _, err := getJSON(ctx, a.profileBase()+"/_apis/profile/profiles/me?api-version=6.0",
-		a.token, a.headers(), &profile); err != nil {
+		token, a.headers(), &profile); err != nil {
 		return "", err
 	}
 	name := profile.DisplayName
@@ -223,6 +256,10 @@ func azureEventTypes(spec WebhookSpec) []string {
 }
 
 func (a *azure) createSubscription(ctx context.Context, repo *azureRepo, eventType, repositoryID, projectID, callbackURL, secret string) (string, error) {
+	token, err := a.bearer(ctx)
+	if err != nil {
+		return "", err
+	}
 	body := map[string]any{
 		"publisherId":      "tfs",
 		"eventType":        eventType,
@@ -246,7 +283,7 @@ func (a *azure) createSubscription(ctx context.Context, repo *azureRepo, eventTy
 	var response struct {
 		ID string `json:"id"`
 	}
-	if _, err := doJSON(ctx, http.MethodPost, rawURL, a.token, a.headers(), body, &response); err != nil {
+	if _, err := doJSON(ctx, http.MethodPost, rawURL, token, a.headers(), body, &response); err != nil {
 		return "", err
 	}
 	if response.ID == "" {
@@ -260,6 +297,10 @@ func (a *azure) removeWebhook(ctx context.Context, sourceURL, remoteID string) e
 	if err != nil {
 		return err
 	}
+	token, err := a.bearer(ctx)
+	if err != nil {
+		return err
+	}
 	for _, id := range strings.Split(remoteID, ",") {
 		id = strings.TrimSpace(id)
 		if id == "" {
@@ -267,7 +308,7 @@ func (a *azure) removeWebhook(ctx context.Context, sourceURL, remoteID string) e
 		}
 		rawURL := fmt.Sprintf("%s/_apis/hooks/subscriptions/%s?api-version=7.1",
 			repo.orgBaseURL, url.PathEscape(id))
-		if _, err := doJSON(ctx, http.MethodDelete, rawURL, a.token, a.headers(), nil, nil); err != nil {
+		if _, err := doJSON(ctx, http.MethodDelete, rawURL, token, a.headers(), nil, nil); err != nil {
 			if providerErr, ok := err.(*Error); ok && providerErr.Status == http.StatusNotFound {
 				continue
 			}
@@ -286,6 +327,10 @@ func (a *azure) pullRequest(ctx context.Context, sourceURL string, number int) (
 	if err != nil {
 		return PullRequestInfo{}, err
 	}
+	token, err := a.bearer(ctx)
+	if err != nil {
+		return PullRequestInfo{}, err
+	}
 	rawURL := fmt.Sprintf("%s/%s/_apis/git/repositories/%s/pullRequests/%d?api-version=%s",
 		repo.orgBaseURL, url.PathEscape(repo.project), url.PathEscape(repositoryID), number, azureAPIVersion)
 	var pull struct {
@@ -295,7 +340,7 @@ func (a *azure) pullRequest(ctx context.Context, sourceURL string, number int) (
 			CommitID string `json:"commitId"`
 		} `json:"lastMergeSourceCommit"`
 	}
-	if _, err := getJSON(ctx, rawURL, a.token, a.headers(), &pull); err != nil {
+	if _, err := getJSON(ctx, rawURL, token, a.headers(), &pull); err != nil {
 		return PullRequestInfo{}, err
 	}
 	// File changes are read from the latest iteration so path filters work on
@@ -305,13 +350,13 @@ func (a *azure) pullRequest(ctx context.Context, sourceURL string, number int) (
 		BaseBranch: azureBranch(pull.TargetRefName),
 		Commit:     pull.LastMergeSourceCommit.CommitID,
 	}
-	info.Files = a.pullRequestFiles(ctx, repo, repositoryID, number)
+	info.Files = a.pullRequestFiles(ctx, repo, repositoryID, number, token)
 	return info, nil
 }
 
 // pullRequestFiles pages the latest iteration's changes. Azure echoes the next
 // page in the body; both values are zero once there are no more pages.
-func (a *azure) pullRequestFiles(ctx context.Context, repo *azureRepo, repositoryID string, number int) []string {
+func (a *azure) pullRequestFiles(ctx context.Context, repo *azureRepo, repositoryID string, number int, token string) []string {
 	iterationsURL := fmt.Sprintf("%s/%s/_apis/git/repositories/%s/pullRequests/%d/iterations?api-version=%s",
 		repo.orgBaseURL, url.PathEscape(repo.project), url.PathEscape(repositoryID), number, azureAPIVersion)
 	var iterations struct {
@@ -319,7 +364,7 @@ func (a *azure) pullRequestFiles(ctx context.Context, repo *azureRepo, repositor
 			ID int `json:"id"`
 		} `json:"value"`
 	}
-	if _, err := getJSON(ctx, iterationsURL, a.token, a.headers(), &iterations); err != nil {
+	if _, err := getJSON(ctx, iterationsURL, token, a.headers(), &iterations); err != nil {
 		return nil
 	}
 	latest := -1
@@ -350,7 +395,7 @@ func (a *azure) pullRequestFiles(ctx context.Context, repo *azureRepo, repositor
 			NextTop  int `json:"nextTop"`
 			NextSkip int `json:"nextSkip"`
 		}
-		if _, err := getJSON(ctx, changesURL, a.token, a.headers(), &changes); err != nil {
+		if _, err := getJSON(ctx, changesURL, token, a.headers(), &changes); err != nil {
 			break
 		}
 		for _, change := range changes.ChangeEntries {
@@ -385,6 +430,10 @@ func (a *azure) reactComment(context.Context, string, int, string, string) error
 }
 
 func (a *azure) resolveRepository(ctx context.Context, repo *azureRepo) (string, string, error) {
+	token, err := a.bearer(ctx)
+	if err != nil {
+		return "", "", err
+	}
 	rawURL := fmt.Sprintf("%s/%s/_apis/git/repositories/%s?api-version=%s",
 		repo.orgBaseURL, url.PathEscape(repo.project), url.PathEscape(repo.repository), azureAPIVersion)
 	var response struct {
@@ -393,7 +442,7 @@ func (a *azure) resolveRepository(ctx context.Context, repo *azureRepo) (string,
 			ID string `json:"id"`
 		} `json:"project"`
 	}
-	if _, err := getJSON(ctx, rawURL, a.token, a.headers(), &response); err != nil {
+	if _, err := getJSON(ctx, rawURL, token, a.headers(), &response); err != nil {
 		return "", "", err
 	}
 	if response.ID == "" {
