@@ -799,7 +799,9 @@ paths and the webhook update addresses its collection href with the id in
 `data`. Creating or changing a trigger registers the repository hook with the
 provider API in the connection's `api_url` (default
 `https://api.github.com`, `https://gitlab.com/api/v4`, `https://api.bitbucket.org/2.0`
-or `https://dev.azure.com`) using the stored access token: GitHub
+or `https://dev.azure.com`) using the stored access token (an `AZURE_SP_MI`
+connection mints an Azure DevOps token from the Azure default credential chain
+on each call instead): GitHub
 `POST/PATCH /repos/:owner/:repo/hooks`, GitLab `POST/PUT /projects/:id/hooks`
 after resolving the id by encoded path, Bitbucket Cloud
 `POST/PUT /repositories/:owner/:repo/hooks`, and Azure DevOps one
@@ -1395,7 +1397,9 @@ recalculated after each successful refresh as the highest non-removed SemVer
 version, or `Version pending` when none exists. Failures are logged per module
 and do not stop the other modules. The poller supplies the module's VCS
 credential the way upstream's `ModuleRefreshJob` does: the stored access token
-for GitHub OAuth, GitLab, Bitbucket and Azure DevOps, a GitHub App installation
+for GitHub OAuth, GitLab, Bitbucket and Azure DevOps, an Azure DevOps token
+minted from the Azure default credential chain on each call for `AZURE_SP_MI`,
+a GitHub App installation
 token minted for the repository when the connection has a private key and no
 token, and an SSH key written to a temporary `0600` file for the module's `ssh`
 relationship. Credentials are passed through git's environment rather than its
@@ -1869,10 +1873,12 @@ calls it directly (`Workspaces/Create.tsx`). We mount the same two routes.
 Divergences and limits: a rejected or revoked credential answers the useful
 status the provider gave (`401`, `403`, `404`, `429`, `502` for a 5xx or an
 unreachable host) with the provider's message, where upstream logs and answers
-`500` or an empty list. `AZURE_SP_MI` and `PUBLIC` answer `422` with a
-message (upstream answers `422` with an empty page), so the wizard falls back
-to entering the repository URL by hand. Azure DevOps Services discovery needs
-an OAuth/PAT token (managed identity is not implemented); groups are the
+`500` or an empty list. `PUBLIC` answers `422` with a message (upstream answers
+`422` with an empty page). `AZURE_SP_MI` also answers `422` for discovery
+because upstream's `AzDevOpsRepositoryDiscoveryService.requireOAuth` refuses
+managed-identity connections, so the wizard falls back to entering the
+repository URL by hand. Azure DevOps Services discovery otherwise needs an
+OAuth/PAT token; groups are the
 account names from the profile and accounts APIs, repositories read
 `/:org/_apis/git/repositories?api-version=7.0` (search and paging run client
 side, as upstream does), and branches read `/:org/:project/refs?filter=heads/`
@@ -1895,6 +1901,20 @@ and webhooks resolve the repository's installation (`GET
 App id, a non-PEM key or a non-RSA key answers `422`. Installation tokens are
 minted per call rather than cached in a `github_app_token` table refreshed by a
 scheduler as upstream does.
+
+An `AZURE_SP_MI` connection needs no stored token: Azure DevOps provider calls
+(`/vcs/v1/:vcsId/test`, webhook sync/delete, pull-request lookups, changed
+files and commit statuses), workspace clones and module refresh mint a token
+from the Azure SDK default credential chain (environment, workload identity,
+managed identity, Azure CLI) for scope
+`499b84ac-1321-427f-aa17-267ca6975798/.default` on each call, as upstream's
+`AzDevOpsTokenService.getAzureDefaultToken` and executor/registry credentials
+providers do. Discovery still refuses explicit `AZURE_SP_MI` connections (above).
+A failed token acquisition answers `502` for provider calls and fails the
+clone or refresh; upstream logs the error and returns an empty token, leaving
+the request unauthenticated. Private-extension, policy and import repository
+credentials keep their stored-token lookup, as upstream's `TokenService` and
+`TclService` do.
 
 A stored `apiUrl` is
 checked before any provider request: a non-`http(s)` scheme or an address that

@@ -58,10 +58,6 @@ here is expected to match upstream for a supported client.
 
 ## Executor and VCS
 
-- **Azure DevOps managed identity (`AZURE_SP_MI`) is not implemented.** VCS
-  discovery answers `422` and the executor uses a stored access token when
-  present for workspace clones and module refresh; configure `AZURE_DEVOPS`
-  with a PAT or OAuth token instead.
 - **Dynamic credentials are minted by the executor, not the API dispatcher.**
   Upstream mints the workload identity JWT during job scheduling and ships the
   credential files' contents to the executor; here the executor mints it from
