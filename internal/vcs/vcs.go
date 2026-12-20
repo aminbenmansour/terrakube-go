@@ -20,6 +20,8 @@ const (
 	TypeGitLab      = "GITLAB"
 	TypeBitbucket   = "BITBUCKET"
 	TypeAzureDevOps = "AZURE_DEVOPS"
+	// TypeAzureSPMI is Azure DevOps authenticated by Azure managed identity.
+	TypeAzureSPMI = "AZURE_SP_MI"
 )
 
 const (
@@ -101,6 +103,9 @@ func failed(status int, format string, args ...any) *Error {
 // Groups lists the organizations (and the personal namespace) the connection
 // can see.
 func Groups(ctx context.Context, connection Connection) ([]Group, error) {
+	if err := discoveryUnsupported(connection); err != nil {
+		return nil, err
+	}
 	provider, err := providerFor(connection)
 	if err != nil {
 		return nil, err
@@ -108,8 +113,22 @@ func Groups(ctx context.Context, connection Connection) ([]Group, error) {
 	return provider.groups(ctx)
 }
 
+// discoveryUnsupported mirrors upstream's AzDevOpsRepositoryDiscoveryService,
+// which refuses managed-identity connections and tells the wizard to enter the
+// repository URL by hand.
+func discoveryUnsupported(connection Connection) error {
+	if connection.Type == TypeAzureSPMI {
+		return failed(http.StatusUnprocessableEntity,
+			"Repository discovery is not supported for this VCS connection type")
+	}
+	return nil
+}
+
 // Repositories lists one group's repositories.
 func Repositories(ctx context.Context, connection Connection, group, search string, page int) (RepositoryPage, error) {
+	if err := discoveryUnsupported(connection); err != nil {
+		return RepositoryPage{Items: []Repository{}, Page: page}, err
+	}
 	provider, err := providerFor(connection)
 	if err != nil {
 		return RepositoryPage{Items: []Repository{}, Page: page}, err
@@ -120,6 +139,9 @@ func Repositories(ctx context.Context, connection Connection, group, search stri
 // Branches lists a repository's branches. repository is the provider's full
 // name (owner/name for GitHub, path_with_namespace for GitLab).
 func Branches(ctx context.Context, connection Connection, repository string, page int) (BranchPage, error) {
+	if err := discoveryUnsupported(connection); err != nil {
+		return BranchPage{Items: []Branch{}, Page: page}, err
+	}
 	provider, err := providerFor(connection)
 	if err != nil {
 		return BranchPage{Items: []Branch{}, Page: page}, err
@@ -144,6 +166,13 @@ func Test(ctx context.Context, connection Connection) (string, error) {
 // stored access token for an OAuth or standalone connection, except a GitHub
 // App, whose installation token is minted for that repository.
 func RepositoryToken(ctx context.Context, connection Connection, repository string) (string, error) {
+	if connection.Type == TypeAzureSPMI {
+		token, err := AzureManagedIdentityToken(ctx)
+		if err != nil {
+			return "", failed(http.StatusBadGateway, "Could not acquire an Azure managed identity token: %v", err)
+		}
+		return token, nil
+	}
 	provider, err := providerFor(connection)
 	if err != nil {
 		return "", err
@@ -196,7 +225,7 @@ func providerFor(connection Connection) (provider, error) {
 		return &gitlab{base: base, token: connection.AccessToken}, nil
 	case TypeBitbucket:
 		return newBitbucket(base, connection)
-	case TypeAzureDevOps:
+	case TypeAzureDevOps, TypeAzureSPMI:
 		return newAzure(base, connection)
 	default:
 		return nil, failed(http.StatusUnprocessableEntity,
@@ -214,7 +243,7 @@ func baseURL(connection Connection) string {
 		return "https://gitlab.com/api/v4"
 	case TypeBitbucket:
 		return "https://api.bitbucket.org/2.0"
-	case TypeAzureDevOps:
+	case TypeAzureDevOps, TypeAzureSPMI:
 		return "https://dev.azure.com"
 	default:
 		return "https://api.github.com"

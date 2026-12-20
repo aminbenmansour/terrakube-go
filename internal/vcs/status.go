@@ -151,6 +151,10 @@ func (a *azure) commitStatus(ctx context.Context, sourceURL string, status RunSt
 	if err != nil {
 		return err
 	}
+	token, err := a.bearer(ctx)
+	if err != nil {
+		return err
+	}
 	state := "pending"
 	switch strings.ToLower(status.State) {
 	case "completed", "nochanges":
@@ -163,7 +167,7 @@ func (a *azure) commitStatus(ctx context.Context, sourceURL string, status RunSt
 	rawURL := fmt.Sprintf("%s/%s/_apis/git/repositories/%s/commits/%s/statuses?api-version=%s",
 		repo.orgBaseURL, url.PathEscape(repo.project), url.PathEscape(repositoryID),
 		url.PathEscape(status.Commit), azureAPIVersion)
-	_, err = doJSON(ctx, http.MethodPost, rawURL, a.token, a.headers(), map[string]any{
+	_, err = doJSON(ctx, http.MethodPost, rawURL, token, a.headers(), map[string]any{
 		"state":       state,
 		"description": status.Description,
 		"targetUrl":   status.TargetURL,

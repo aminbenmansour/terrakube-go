@@ -213,7 +213,9 @@ func (e *Executor) privateExtensionVariables(ctx context.Context, env []string) 
 	env = setEnvironment(env, "TERRAKUBE_PRIVATE_EXTENSION_REPO_TYPE", row.VcsType)
 	env = setEnvironment(env, "TERRAKUBE_PRIVATE_EXTENSION_REPO_TOKEN_TYPE", connectionType)
 	token := stringValue(row.AccessToken)
-	if !strings.EqualFold(connectionType, "OAUTH") {
+	// Upstream's TokenService returns an empty token for AZURE_SP_MI here
+	// instead of minting one; workspace clone and module refresh mint instead.
+	if !strings.EqualFold(connectionType, "OAUTH") && !strings.EqualFold(row.VcsType, vcs.TypeAzureSPMI) {
 		if e.deps.ToolsRepository == "" {
 			e.deps.Logger.Error("missing tools repository configuration while configuring private extensions")
 			return env, nil, nil

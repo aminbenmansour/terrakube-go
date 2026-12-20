@@ -104,7 +104,8 @@ func (d *StatusDispatcher) publishStatus(ctx context.Context, job store.Job) {
 		runSummary = summary(stepOutput(ctx, d.Storage, d.Layout, d.logger(), job, steps))
 	}
 	contextName := "Terrakube - " + organization.Name + " - " + workspace.Name
-	if strings.EqualFold(vcsRow.VcsType, vcsprovider.TypeAzureDevOps) {
+	if strings.EqualFold(vcsRow.VcsType, vcsprovider.TypeAzureDevOps) ||
+		strings.EqualFold(vcsRow.VcsType, vcsprovider.TypeAzureSPMI) {
 		// Upstream gives Azure's context a genre and this shorter name.
 		contextName = organization.Name + "-" + workspace.Name
 	}

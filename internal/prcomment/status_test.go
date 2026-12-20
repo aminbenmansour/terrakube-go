@@ -10,6 +10,7 @@ import (
 
 	"github.com/aminbenmansour/terrakube-go/internal/store"
 	"github.com/aminbenmansour/terrakube-go/internal/tfstate"
+	"github.com/aminbenmansour/terrakube-go/internal/vcs"
 )
 
 func TestPublishCommitStatus(t *testing.T) {
@@ -89,5 +90,53 @@ func TestPublishCommitStatusSkipsUnconnectedWorkspace(t *testing.T) {
 
 	if requests != 0 {
 		t.Fatalf("requests = %d, want none", requests)
+	}
+}
+
+func TestPublishCommitStatusUsesAzureManagedIdentityToken(t *testing.T) {
+	original := vcs.AzureManagedIdentityToken
+	vcs.AzureManagedIdentityToken = func(context.Context) (string, error) { return "mi-token", nil }
+	t.Cleanup(func() { vcs.AzureManagedIdentityToken = original })
+
+	var statusBody map[string]any
+	authorized := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer mi-token" {
+			t.Errorf("Authorization = %q, want bearer mi-token", r.Header.Get("Authorization"))
+		}
+		authorized = true
+		switch {
+		case r.Method == http.MethodGet:
+			_, _ = io.WriteString(w, `{"id":"repo-id","project":{"id":"project-id"}}`)
+		case r.Method == http.MethodPost:
+			_ = json.NewDecoder(r.Body).Decode(&statusBody)
+			_, _ = io.WriteString(w, `{}`)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	wsID, vcsID, source, commit := "ws-1", "vcs-1", server.URL+"/acme/project/_git/infra", "sha-mi"
+	stub := &stubStore{
+		job: store.Job{
+			ID: 8, OrganizationID: "org-1", WorkspaceID: wsID,
+			Status: "completed", Via: "AzureDevops", CommitID: &commit,
+		},
+		workspace: store.Workspace{
+			ID: wsID, Name: "infra", OrganizationID: "org-1",
+			VcsID: &vcsID, Source: &source,
+		},
+		org:    store.Organization{ID: "org-1", Name: "Acme"},
+		vcsRow: store.Vc{ID: vcsID, VcsType: "AZURE_SP_MI", ApiUrl: &server.URL},
+	}
+	dispatcher := NewStatus(stub, &fakeBackend{objects: map[string][]byte{}},
+		tfstate.NewLayout("local"), "https://terrakube.example.com", true, nil)
+	dispatcher.Tick(context.Background())
+
+	if !authorized || statusBody["state"] != "succeeded" {
+		t.Fatalf("authorized = %v, body = %v", authorized, statusBody)
+	}
+	contextBody, _ := statusBody["context"].(map[string]any)
+	if contextBody["name"] != "Acme-infra" || contextBody["genre"] != "Terrakube" {
+		t.Fatalf("context = %v, want genre Terrakube and name Acme-infra", statusBody["context"])
 	}
 }
