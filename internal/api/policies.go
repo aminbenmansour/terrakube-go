@@ -472,7 +472,56 @@ func (a *API) listPolicyAttachments(w http.ResponseWriter, r *http.Request) {
 	for _, attachment := range attachments {
 		resources = append(resources, policyAttachmentResource(attachment))
 	}
-	jsonapi.WriteCollection(w, http.StatusOK, resources, len(resources), jsonapi.Page{}, jsonapi.ParseFieldsets(r))
+	included, err := a.policyAttachmentIncluded(r, attachments)
+	if err != nil {
+		if !a.writeStoreError(w, "include policy attachments", err) {
+			a.internalError(w, "include policy attachments", err)
+		}
+		return
+	}
+	jsonapi.Write(w, http.StatusOK, jsonapi.Document{Data: resources, Included: included}, jsonapi.ParseFieldsets(r))
+}
+
+// policyAttachmentIncluded resolves the workspace, project and tag an
+// attachment points at when the UI asks for them in one include block.
+func (a *API) policyAttachmentIncluded(r *http.Request, attachments []store.PolicyAttachment) ([]jsonapi.Resource, error) {
+	want := parseInclude(r)
+	if !want["workspace"] && !want["project"] && !want["tag"] {
+		return nil, nil
+	}
+	var included []jsonapi.Resource
+	seen := map[string]bool{}
+	add := func(resource jsonapi.Resource) {
+		key := resource.Type + "\x00" + resource.ID
+		if !seen[key] {
+			seen[key] = true
+			included = append(included, resource)
+		}
+	}
+	for _, attachment := range attachments {
+		if want["workspace"] && attachment.WorkspaceID != nil && *attachment.WorkspaceID != "" {
+			ws, err := a.deps.Store.GetWorkspace(r.Context(), *attachment.WorkspaceID)
+			if err != nil {
+				return nil, err
+			}
+			add(workspaceResource(ws))
+		}
+		if want["project"] && attachment.ProjectID != nil && *attachment.ProjectID != "" {
+			project, err := a.deps.Store.GetProject(r.Context(), *attachment.ProjectID)
+			if err != nil {
+				return nil, err
+			}
+			add(projectResource(project))
+		}
+		if want["tag"] && attachment.TagID != nil && *attachment.TagID != "" {
+			tag, err := a.deps.Store.GetTag(r.Context(), *attachment.TagID)
+			if err != nil {
+				return nil, err
+			}
+			add(tagResource(tag))
+		}
+	}
+	return included, nil
 }
 
 func (a *API) createPolicyAttachment(w http.ResponseWriter, r *http.Request) {
@@ -521,7 +570,14 @@ func (a *API) getPolicyAttachment(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	jsonapi.WriteResource(w, http.StatusOK, policyAttachmentResource(attachment), jsonapi.ParseFieldsets(r))
+	included, err := a.policyAttachmentIncluded(r, []store.PolicyAttachment{attachment})
+	if err != nil {
+		if !a.writeStoreError(w, "include policy attachment", err) {
+			a.internalError(w, "include policy attachment", err)
+		}
+		return
+	}
+	jsonapi.Write(w, http.StatusOK, jsonapi.Document{Data: policyAttachmentResource(attachment), Included: included}, jsonapi.ParseFieldsets(r))
 }
 
 func (a *API) updatePolicyAttachment(w http.ResponseWriter, r *http.Request) {

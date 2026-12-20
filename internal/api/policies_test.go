@@ -399,6 +399,63 @@ func TestPolicyAttachmentAndParameterRoutes(t *testing.T) {
 	}
 }
 
+func TestPolicyAttachmentsIncludeTargets(t *testing.T) {
+	q := policyTestStore()
+	q.attachments[0].ProjectID = strPtr(policyProjectID)
+	q.attachments[0].TagID = strPtr(policyTagID)
+	base := "/policy_set/" + policySetID + "/attachments"
+
+	rec := policyServe(t, q, http.MethodGet, base, "")
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `"included"`) {
+		t.Fatalf("list without include = %d/%s", rec.Code, rec.Body.String())
+	}
+
+	rec = policyServe(t, q, http.MethodGet, base+"?include=workspace,project,tag", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list with include = %d/%s", rec.Code, rec.Body.String())
+	}
+	var doc struct {
+		Included []struct {
+			Type string `json:"type"`
+			ID   string `json:"id"`
+		} `json:"included"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	want := map[string]string{"workspace": policyWSID, "project": policyProjectID, "tag": policyTagID}
+	if len(doc.Included) != len(want) {
+		t.Fatalf("included = %+v, want %v", doc.Included, want)
+	}
+	for _, item := range doc.Included {
+		if want[item.Type] != item.ID {
+			t.Errorf("included %s = %s, want %s", item.Type, item.ID, want[item.Type])
+		}
+	}
+
+	rec = policyServe(t, q, http.MethodGet, base+"?include=tag", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list with tag include = %d/%s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(doc.Included) != 1 || doc.Included[0].Type != "tag" || doc.Included[0].ID != policyTagID {
+		t.Errorf("tag-only included = %+v, want tag %s", doc.Included, policyTagID)
+	}
+
+	rec = policyServe(t, q, http.MethodGet, base+"/"+policyAttID+"?include=project", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get with project include = %d/%s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(doc.Included) != 1 || doc.Included[0].Type != "project" || doc.Included[0].ID != policyProjectID {
+		t.Errorf("get project included = %+v, want project %s", doc.Included, policyProjectID)
+	}
+}
+
 func TestPolicyExemptionRoutes(t *testing.T) {
 	q := policyTestStore()
 
