@@ -40,6 +40,11 @@ type Deps struct {
 	// Verifiers accept user bearer tokens (Dex, PATs). Empty leaves only the
 	// development token, or no authentication at all when that is empty too.
 	Verifiers []auth.Verifier
+	// InternalAuth verifies internal JWTs for the scheduler reconciliation
+	// admin endpoint.
+	InternalAuth *auth.Validator
+	// Reconciliation backs /admin/v1/scheduler/reconciliation.
+	Reconciliation ReconciliationService
 	// PATs backs /pat/v1. Nil answers 503 there.
 	PATs PATService
 	// AccessTokens backs /access-token/v1. Nil answers 503 there.

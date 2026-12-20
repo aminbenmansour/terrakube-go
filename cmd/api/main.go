@@ -32,6 +32,7 @@ import (
 	"github.com/aminbenmansour/terrakube-go/internal/pat"
 	"github.com/aminbenmansour/terrakube-go/internal/prcomment"
 	"github.com/aminbenmansour/terrakube-go/internal/queue"
+	"github.com/aminbenmansour/terrakube-go/internal/reconciliation"
 	"github.com/aminbenmansour/terrakube-go/internal/registry"
 	"github.com/aminbenmansour/terrakube-go/internal/releases"
 	"github.com/aminbenmansour/terrakube-go/internal/retention"
@@ -150,6 +151,8 @@ func run() error {
 	// see it, whether the change came from the management API or the executor.
 	base := store.New(pool)
 	querier := jobstatus.Wrap(secretstore.Wrap(base, cipher), events.Publish)
+	reconciliationService := reconciliation.NewService(
+		reconciliation.NewPGStore(pool, base), events.Publish)
 
 	var verifiers []internalauth.Verifier
 	if cfg.DexEnabled {
@@ -290,6 +293,15 @@ func run() error {
 		Verifiers:   verifiers,
 		CORSOrigins: cfg.CORSOrigins,
 		AdminGroup:  cfg.AdminGroup,
+	}))
+	handler.Mount("/admin/v1/scheduler/reconciliation", api.NewReconciliation(api.Deps{
+		Logger:         logger,
+		AuthToken:      cfg.AuthToken,
+		Verifiers:      verifiers,
+		InternalAuth:   internalAuth,
+		AdminGroup:     cfg.AdminGroup,
+		CORSOrigins:    cfg.CORSOrigins,
+		Reconciliation: reconciliationService,
 	}))
 	handler.Mount("/migrate/v1", api.NewMigrate(api.Deps{
 		Store:       querier,

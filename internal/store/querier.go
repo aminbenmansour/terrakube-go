@@ -244,6 +244,8 @@ type Querier interface {
 	ListItemsByCollection(ctx context.Context, collectionID string) ([]Item, error)
 	ListJobsByOrganization(ctx context.Context, organizationID string) ([]Job, error)
 	ListJobsByWorkspace(ctx context.Context, workspaceID string) ([]Job, error)
+	// Active runs a reconciliation report considers, in id order.
+	ListJobsForReconciliation(ctx context.Context) ([]Job, error)
 	// Migrated webhooks whose shared sync failed or whose legacy v1 hook was not
 	// confirmed deleted.
 	ListMigratedWebhooksNeedingRetry(ctx context.Context) ([]Webhook, error)
@@ -322,6 +324,9 @@ type Querier interface {
 	ListWorkspacesByOrganization(ctx context.Context, organizationID string) ([]Workspace, error)
 	ListWorkspacesByProject(ctx context.Context, projectID *string) ([]Workspace, error)
 	ListWorkspacesWithMigratedWebhook(ctx context.Context) ([]Workspace, error)
+	// Row-locks an active run for reconciliation, matching upstream's
+	// JobRepository.lockForUpdate. A deleted run is invisible to the deriver.
+	LockJobForUpdate(ctx context.Context, id int64) (Job, error)
 	// Moves one workspace and its live jobs to another organization, and rewrites
 	// the source organization id in every history output URL. The updates share
 	// one statement so a failure cannot leave the workspace and its jobs in

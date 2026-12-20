@@ -2046,6 +2046,50 @@ Storage failures are logged and do not change the `200` response, matching
 upstream's catch-and-log behaviour. A null history output is left untouched
 instead of raising upstream's null-pointer failure.
 
+## Scheduler reconciliation — `/admin/v1/scheduler/reconciliation`
+
+Upstream's `SchedulerReconciliationController` and
+`JobReconciliationService` expose an operator recovery endpoint for jobs
+stuck non-terminal with no remaining executable step. `GET` returns a plain
+JSON array of current report entries and `POST` returns a plain JSON array of
+applied transitions; neither uses JSON:API envelopes.
+
+Authorization mirrors `SchedulerReconciliationAccessService`. A valid
+internal executor-service JWT (`iss=TerrakubeInternal`,
+`sub=TerrakubeInternal (EXECUTOR)`, no `workspaceId`) or a user whose
+effective groups contain the instance owner group is allowed. The development
+token is treated as the instance owner, as elsewhere in this API.
+Workspace-executor tokens, registry tokens, other internal tokens, and users
+without the owner group answer `403`; a missing or invalid token answers
+`401`. A federated token's effective groups are the teams of its matching
+federated credentials, never the external token's `groups` claim. The endpoint
+fails closed when no authentication mechanism is configured.
+
+`GET` lists active (`pending`, `approved`, `waitingApproval`, `queue`,
+`running`) non-deleted jobs by id ascending, skips jobs with zero steps or any
+step in `pending`, `running` or `queue`, and derives each remaining job's
+outcome from its persisted step states (terminal-transition outcomes answer
+`DRY_RUN`, anomalies and waiting approval answer `HELD_ANOMALY`). `POST` accepts
+`{"confirm": bool, "jobIds": [int, ...]}`; `confirm` must be true (otherwise
+`400` with an empty body). Omitted `jobIds` (or `null`) applies every
+deterministic terminal transition from the report; an explicit list restricts
+it to those job ids, and an empty list applies none. Entries with
+`ALREADY_TERMINAL`, `RETAIN_WAITING_APPROVAL` or `ANOMALY` are never
+transitioned; each deterministic entry is reconciled with `dryRun=false`.
+
+Reconciliation locks the job row (`FOR UPDATE`, excluding soft-deleted jobs),
+re-reads its steps, and returns `SKIPPED_HAS_WORK` if an active step appeared,
+`ALREADY_TERMINAL` if the job is already terminal, or `HELD_ANOMALY` for an
+anomaly or waiting approval. Deterministic transitions update the job status,
+write the run-trigger event (only for `completed`), enqueue matching
+notification outbox rows, refresh `workspace.last_job_status` / date, and
+publish the status event after commit, all serialized against concurrent
+reconcilers and other status writers. Already-terminal jobs and dry runs write
+nothing and publish no event. This API has no Quartz scheduler, so upstream's
+post-commit trigger deletion and re-creation of the next job trigger are not
+reproduced; there is no executor dispatch side effect beyond the status and
+durable event rows above.
+
 ## Terraform Cloud importer — `/importer/tfcloud`
 
 Implemented in `internal/api/importer*.go` from upstream's `TfCloudController`
