@@ -49,6 +49,7 @@ type stubQuerier struct {
 	workspacesErr      error
 	workspace          store.Workspace
 	workspaceErr       error
+	workspacesByID     map[string]store.Workspace
 	workspaceByNameErr error
 	workspaceNameTaken bool
 	createdWS          *store.CreateWorkspaceParams
@@ -115,7 +116,14 @@ func (s *stubQuerier) GetWorkspaceByName(context.Context, store.GetWorkspaceByNa
 	return s.workspace, s.workspaceByNameErr
 }
 
-func (s *stubQuerier) GetWorkspace(context.Context, string) (store.Workspace, error) {
+func (s *stubQuerier) GetWorkspace(_ context.Context, id string) (store.Workspace, error) {
+	if s.workspacesByID != nil {
+		ws, ok := s.workspacesByID[id]
+		if !ok {
+			return store.Workspace{}, pgx.ErrNoRows
+		}
+		return ws, nil
+	}
 	return s.workspace, s.workspaceErr
 }
 
@@ -766,6 +774,114 @@ func TestListWorkspacesTagFilter(t *testing.T) {
 	names, ok := doc.Data[0].Attributes["tag-names"].([]any)
 	if !ok || len(names) != 1 || names[0] != "env" {
 		t.Errorf("tag-names = %#v", doc.Data[0].Attributes["tag-names"])
+	}
+}
+
+func TestWorkspaceRemoteStateConsumersGlobal(t *testing.T) {
+	q := &stubQuerier{
+		workspace: store.Workspace{
+			ID: "ws-1", Name: "hub", OrganizationID: "org-1", GlobalRemoteState: true,
+		},
+		workspaces: []store.Workspace{
+			{ID: "ws-1", Name: "hub", OrganizationID: "org-1", GlobalRemoteState: true},
+			{ID: "ws-2", Name: "dev", OrganizationID: "org-1", GlobalRemoteState: true},
+			{ID: "ws-3", Name: "prod", OrganizationID: "org-1", GlobalRemoteState: true},
+		},
+		tags: []store.Tag{{ID: "tag-1", Name: stringPtr("env"), OrganizationID: "org-1"}},
+		workspaceTagsByWorkspace: map[string][]store.Workspacetag{
+			"ws-2": {{ID: "wt-1", TagID: "tag-1", WorkspaceID: "ws-2"}},
+		},
+	}
+	handler := newTestAPI(t, q)
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/workspaces/ws-1/relationships/remote-state-consumers", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/vnd.api+json") {
+		t.Errorf("Content-Type = %q", ct)
+	}
+	var doc struct {
+		Data []struct {
+			ID         string         `json:"id"`
+			Type       string         `json:"type"`
+			Attributes map[string]any `json:"attributes"`
+		} `json:"data"`
+		Meta any `json:"meta"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if doc.Meta != nil {
+		t.Errorf("meta = %v, want absent", doc.Meta)
+	}
+	if len(doc.Data) != 2 || doc.Data[0].ID != "ws-2" || doc.Data[1].ID != "ws-3" {
+		t.Fatalf("data = %+v, want ws-2 and ws-3", doc.Data)
+	}
+	for _, item := range doc.Data {
+		if item.Type != "workspaces" {
+			t.Errorf("type = %q, want workspaces", item.Type)
+		}
+	}
+	if doc.Data[0].Attributes["name"] != "dev" {
+		t.Errorf("ws-2 name = %v", doc.Data[0].Attributes["name"])
+	}
+	names, ok := doc.Data[0].Attributes["tag-names"].([]any)
+	if !ok || len(names) != 1 || names[0] != "env" {
+		t.Errorf("ws-2 tag-names = %#v, want [env]", doc.Data[0].Attributes["tag-names"])
+	}
+	if names, ok := doc.Data[1].Attributes["tag-names"].([]any); !ok || len(names) != 0 {
+		t.Errorf("ws-3 tag-names = %#v, want []", doc.Data[1].Attributes["tag-names"])
+	}
+}
+
+func TestWorkspaceRemoteStateConsumersSharedIDs(t *testing.T) {
+	q := &stubQuerier{
+		workspacesByID: map[string]store.Workspace{
+			"ws-1": {ID: "ws-1", Name: "restricted", OrganizationID: "org-1", SharedIds: stringPtr(" ws-2 , missing, ")},
+			"ws-2": {ID: "ws-2", Name: "dev", OrganizationID: "org-2", GlobalRemoteState: true},
+		},
+	}
+	handler := newTestAPI(t, q)
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/workspaces/ws-1/relationships/remote-state-consumers", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+	}
+	var doc struct {
+		Data []struct {
+			ID         string         `json:"id"`
+			Attributes map[string]any `json:"attributes"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(doc.Data) != 1 || doc.Data[0].ID != "ws-2" || doc.Data[0].Attributes["name"] != "dev" {
+		t.Fatalf("data = %+v, want ws-2", doc.Data)
+	}
+
+	shared := q.workspacesByID["ws-1"]
+	shared.SharedIds = stringPtr("")
+	q.workspacesByID["ws-1"] = shared
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/workspaces/ws-1/relationships/remote-state-consumers", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("empty status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"data":[]`) {
+		t.Errorf("empty body = %s, want data []", rec.Body.String())
+	}
+}
+
+func TestWorkspaceRemoteStateConsumersUnknownWorkspace(t *testing.T) {
+	handler := newTestAPI(t, &stubQuerier{workspaceErr: pgx.ErrNoRows})
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/workspaces/missing/relationships/remote-state-consumers", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404; body = %s", rec.Code, rec.Body.String())
 	}
 }
 
