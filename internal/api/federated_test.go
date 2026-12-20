@@ -253,17 +253,16 @@ func federatedCaptureStore(captures map[string]upstreamCapture, withClaims bool)
 	return q
 }
 
-// TestFederatedTokenIsRefused documents the exchange gap: an external token from
-// a registered issuer is not verified here, so it answers 401 like any other
-// unknown bearer token. Upstream verifies it through its Dex resolver, which is
-// #46; until then a credential only records who would be allowed to sign in.
-func TestFederatedTokenIsRefused(t *testing.T) {
+// TestFederatedTokenIsRefusedWithNoVerifier checks that a configured deployment
+// wires the federated verifier (covered in internal/federated): without one, an
+// external token answers 401 like any other unknown bearer token.
+func TestFederatedTokenIsRefusedWithNoVerifier(t *testing.T) {
 	handler := New(Deps{Store: federatedTestStore(), AuthToken: "dev-token"})
 	req := httptest.NewRequest(http.MethodGet, "/organization", nil)
 	req.Header.Set("Authorization", "Bearer external-issuer-token")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("federated token status = %d, want 401 until the Dex exchange lands", rec.Code)
+		t.Fatalf("unverified external token status = %d, want 401", rec.Code)
 	}
 }

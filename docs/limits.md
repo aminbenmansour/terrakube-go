@@ -13,9 +13,11 @@ here is expected to match upstream for a supported client.
   named in `docs/compat.md`; other collections keep their own in-memory list.
   A filter naming an attribute or operator we do not model is dropped whole, so
   it widens the result rather than hiding rows.
-- **`include=` and relationship writes cover the workspace graph only**
-  (`variable`, `job`, `schedule`, `organization`, `project`, `reference`,
-  `vcs`, `ssh`, `agent`).
+- **`include=` covers the relationships the UI reads** (workspace, run trigger,
+  provider, module, job, policy, VCS and organization examples in
+  `docs/compat.md`); other relationship names are ignored rather than failing.
+  Relationship writes exist only for the workspace's `project`, `vcs`, `ssh`
+  and `agent`.
 - **`POST /operations`** supports atomic `add`/`update`/`remove` for workspaces
   and workspace webhooks/events; other resource hrefs answer `400 Unsupported
   href` inside upstream's per-operation failure array where upstream would

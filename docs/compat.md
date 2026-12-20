@@ -48,6 +48,7 @@ Source: `api/.../plugin/state/RemoteTfeController.java`. All responses use
 | POST | `/organizations/{org}/projects` | Search projects by name (needed on create) |
 | GET | `/workspaces/{id}/tag-bindings` | List tag bindings |
 | PATCH | `/workspaces/{id}/tag-bindings` | Set tag bindings |
+| GET | `/workspaces/{id}/relationships/remote-state-consumers` | Workspaces allowed to read this state |
 | POST | `/workspaces/{id}/relationships/tags` | Replace workspace tags |
 | POST | `/workspaces/{id}/actions/lock` | Lock workspace |
 | POST | `/workspaces/{id}/actions/unlock` | Unlock workspace |
@@ -90,6 +91,17 @@ are at most 128 characters, values at most 256, and a workspace has at most 10
 tags. `PATCH` keeps bindings that are absent from the request, matching upstream.
 Workspace creation accepts both `relationships.tags` and
 `relationships.tag-bindings`.
+
+`GET /workspaces/{id}/relationships/remote-state-consumers` answers a plain
+`{"data":[...]}` list of the workspace resources that may read this
+workspace's remote state. With `globalRemoteState` on (the default), that is
+every other workspace in the same organization; with it off, it is the
+workspaces named in the comma-separated `sharedIds`, in order, skipping blank,
+unknown or stale ids as upstream's lookup does. A workspace only carries the
+`remote-state-consumers` relationship link in its workspace resource when
+`globalRemoteState` is off, matching upstream. The list reads tags for each
+returned workspace and is scoped by the bearer token like the other TFE
+reads.
 
 Workspace locking uses `POST /workspaces/{id}/actions/lock` and
 `/actions/unlock`. Locking preserves any existing `lock_description` (used by
@@ -1484,7 +1496,8 @@ default `HARD_MANDATORY`), `shadowEnforcementLevel`, `overrideTeam`, `global`,
 and the audit fields; relationships are `organization`, `vcs`,
 `notificationConfiguration`, `attachments`, `parameters` and `exemptions`.
 `include=attachments,parameters,exemptions,vcs,notificationConfiguration` fills
-`included`. `GET /organization/:id/policySet` lists one organization's sets;
+`included`; the attachments list and item accept `include=workspace,project,tag`
+and fill `included` with those targets, deduplicated. `GET /organization/:id/policySet` lists one organization's sets;
 the root list is restricted to the caller's organizations. Deleting a set
 cascades its attachments, parameters and exemptions, as upstream's JPA
 orphanRemoval does. Deleting a workspace, project or tag also deletes the scope
@@ -1806,9 +1819,14 @@ Current limitations (the accepted 1.x set is in `docs/limits.md`):
   Both token kinds carry the caller's groups, which drive the same permissions.
   Internal executor tokens are accepted only by the TFE, log and state
   endpoints, scoped to their workspace.
-- `include=` is implemented only for the workspace's `variable`,
-  `job`, `schedule`, `organization`, `project`, `reference`, `vcs`, `ssh` and `agent`; relationship
-  writes exist only for the workspace's `project`, `vcs`, `ssh` and `agent`.
+- `include=` is implemented for the relationships the UI reads: the workspace's
+  `variable`, `job`, `schedule`, `organization`, `project`, `reference`, `vcs`,
+  `ssh`, `agent`, `webhook` and `history`; run triggers; provider versions and
+  implementations; module `vcs`, `ssh` and versions; job `step` and `workspace`;
+  policy set children, VCS and notification configuration; policy attachments'
+  workspace, project and tag; policy exemptions' set, workspace and project; and
+  VCS workspaces. Other relationship names are ignored. Relationship writes
+  exist only for the workspace's `project`, `vcs`, `ssh` and `agent`.
 - Secret columns are encrypted at rest (see Database). `make rotate-keys`
   re-encrypts them under the active key and verifies that nothing remains
   under an old key; it is an operator command, not an API endpoint, and
