@@ -643,7 +643,9 @@ booleans:
 `managePermission` mirrors `manageWorkspace` for teams. A caller whose groups
 contain the instance owner group gets `managePermission` and `managePolicies`
 set even when no team matches, including for an unknown organization; the other
-ten stay as the teams decided. `access` and `project_access` rows have no
+ten stay as the teams decided. The development token (`TERRAKUBE_AUTH_TOKEN`)
+is a Go-only convenience that bypasses every write check, so the permission
+bodies return every flag true for it (upstream has no development token). `access` and `project_access` rows have no
 module/provider/VCS/template/collection/policy columns, so they only add the
 five workspace permissions.
 
