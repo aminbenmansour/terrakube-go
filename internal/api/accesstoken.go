@@ -262,6 +262,17 @@ func (a *API) permissionCaller(w http.ResponseWriter, r *http.Request) (*auth.Id
 
 // organizationPermissionSet is the team-derived half of both endpoints.
 func (a *API) organizationPermissionSet(w http.ResponseWriter, r *http.Request, identity *auth.Identity, orgID string) (rbac.Permissions, bool) {
+	if identity.Issuer == auth.DevIssuer {
+		// The development token is the local owner and bypasses every write
+		// check, so the console must see every permission or it hides controls.
+		return rbac.Permissions{
+			ManageState: true, ManageWorkspace: true, ManageModule: true,
+			ManageProvider: true, ManageVcs: true, ManageTemplate: true,
+			ManageCollection: true, ManageJob: true, PlanJob: true,
+			ApproveJob: true, ManagePermission: true, ManagePolicies: true,
+			DestroyJob: true,
+		}, true
+	}
 	var permissions rbac.Permissions
 	if len(identity.Groups) > 0 {
 		teams, err := a.deps.AccessTokens.ListTeamsByOrganizationAndNames(r.Context(),

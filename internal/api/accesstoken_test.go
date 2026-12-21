@@ -240,6 +240,25 @@ func TestAccessTokenOrganizationPermissionsForTheOwner(t *testing.T) {
 	expectPermissions(t, rec, with(map[string]bool{"managePermission": true, "managePolicies": true}))
 }
 
+func TestAccessTokenDevelopmentTokenHasEveryPermission(t *testing.T) {
+	router := NewAccessToken(Deps{
+		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		AuthToken:    "dev-token",
+		AdminGroup:   "TERRAKUBE_ADMIN",
+		AccessTokens: &fakeAccessTokenStore{},
+	})
+	req := httptest.NewRequest(http.MethodGet, "/teams/permissions/organization/"+testOrgID, nil)
+	req.Header.Set("Authorization", "Bearer dev-token")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	all := map[string]bool{}
+	for name := range none {
+		all[name] = true
+	}
+	expectPermissions(t, rec, all)
+}
+
 func TestAccessTokenWorkspacePermissions(t *testing.T) {
 	projectID := testProjectID
 	fake := &fakeAccessTokenStore{
