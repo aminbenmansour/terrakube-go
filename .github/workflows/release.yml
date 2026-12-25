@@ -163,6 +163,14 @@ jobs:
 
       - uses: sigstore/cosign-installer@v3
 
+      # Helm's registry login only updates Helm's config; cosign reads Docker's.
+      - name: Log in to GHCR for cosign
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Sign the chart digest
         run: cosign sign --yes "ghcr.io/${{ github.repository_owner }}/charts/terrakube@${{ steps.push.outputs.digest }}"
 
