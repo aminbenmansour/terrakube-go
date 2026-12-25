@@ -35,6 +35,9 @@ image:
   backup:
     repository: ghcr.io/aminbenmansour/terrakube-backup
     tag: ""
+  rotatekeys:
+    repository: ghcr.io/aminbenmansour/terrakube-rotatekeys
+    tag: ""
 
 # Non-secret environment shared by every service.
 env:
@@ -149,6 +152,17 @@ backup:
   persistence:
     size: 10Gi
     storageClass: ""
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# Manual one-shot Job. Leave enabled=false for normal installs; enabling it
+# renders the Job once. Start with dryRun=true and keep old keys until the
+# verified rotation succeeds.
+rotatekeys:
+  enabled: false
+  dryRun: true
   resources: {}
   nodeSelector: {}
   tolerations: []

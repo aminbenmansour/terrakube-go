@@ -1,0 +1,48 @@
+{{- if .Values.rotatekeys.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "terrakube.fullname" . }}-rotatekeys
+  labels:
+    {{- include "terrakube.labels" . | nindent 4 }}
+    app.kubernetes.io/component: rotatekeys
+spec:
+  template:
+    metadata:
+      labels:
+        {{- include "terrakube.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: rotatekeys
+    spec:
+      restartPolicy: OnFailure
+      {{- if .Values.postgres.enabled }}
+      initContainers:
+        {{- include "terrakube.waitForPostgres" . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: rotatekeys
+          image: {{ include "terrakube.image" (dict "root" . "service" "rotatekeys") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- if .Values.rotatekeys.dryRun }}
+          args:
+            - -dry-run
+          {{- end }}
+          envFrom:
+            - secretRef:
+                name: {{ include "terrakube.secretName" . }}
+          {{- with .Values.rotatekeys.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.rotatekeys.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.rotatekeys.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.rotatekeys.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}
