@@ -18,6 +18,11 @@ docker run --rm -v "$PWD:/work" -w /work \
   ghcr.io/aminbenmansour/terrakube-backup export -out terrakube-backup.json
 ```
 
+The archive is output in version 1 format. The Helm chart can wrap this export
+in an opt-in CronJob (`backup.enabled=true`); see
+[deploy/helm/terrakube/README.md](../deploy/helm/terrakube/README.md#backup-cronjob)
+and [helm.md](helm.md#backup-and-restore).
+
 ## Export
 
 ```bash
