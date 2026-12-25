@@ -1,7 +1,7 @@
 name: release
 
-# Tag-triggered publishing: multi-arch images and the chart are pushed before
-# the release page, so `helm install` with the release's appVersion has
+# Tag-triggered publishing: multi-arch images and the signed chart are pushed
+# before the release page, so `helm install` with the release's appVersion has
 # something to pull.
 on:
   push:
@@ -130,12 +130,13 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
     steps:
       - uses: actions/checkout@v4
 
       - uses: azure/setup-helm@v4
         with:
-          version: v3.16.4
+          version: v3.22.2
 
       # The chart's version must be the release tag without the leading v, or
       # `helm install --version` would not find the version the images carry.
@@ -151,9 +152,57 @@ jobs:
         run: helm package deploy/helm/terrakube --destination dist
 
       - name: Push the chart
+        id: push
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
-          helm push dist/terrakube-*.tgz "oci://ghcr.io/${{ github.repository_owner }}/charts"
+          output="$(helm push dist/terrakube-*.tgz "oci://ghcr.io/${{ github.repository_owner }}/charts" 2>&1)"
+          printf '%s\n' "$output"
+          digest="$(printf '%s\n' "$output" | awk '/^Digest:/ {print $2}')"
+          test -n "$digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - uses: sigstore/cosign-installer@v3
+
+      - name: Sign the chart digest
+        run: cosign sign --yes "ghcr.io/${{ github.repository_owner }}/charts/terrakube@${{ steps.push.outputs.digest }}"
+
+      - name: Install oras
+        if: hashFiles('deploy/helm/artifacthub-repo.yml') != ''
+        uses: oras-project/setup-oras@v2.0.5
+
+      # Verified-publisher metadata must live in the chart repository under the
+      # special artifacthub.io tag.
+      - name: Publish Artifact Hub repository metadata
+        if: hashFiles('deploy/helm/artifacthub-repo.yml') != ''
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | oras login ghcr.io -u "${{ github.actor }}" --password-stdin
+          oras push \
+            "ghcr.io/${{ github.repository_owner }}/charts/terrakube:artifacthub.io" \
+            --config /dev/null:application/vnd.cncf.artifacthub.config.v1+yaml \
+            deploy/helm/artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml
+
+  chart-assets:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.22.2
+
+      - name: Package the chart with a checksum
+        run: |
+          helm package deploy/helm/terrakube --destination dist
+          cd dist
+          for chart in terrakube-*.tgz; do sha256sum "$chart" > "$chart.sha256"; done
+
+      - name: Attach the chart and checksum to the release
+        run: gh release upload "$GITHUB_REF_NAME" dist/terrakube-*.tgz dist/terrakube-*.tgz.sha256 --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   sbom:
     if: github.event_name == 'release'
