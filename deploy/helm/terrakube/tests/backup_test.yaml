@@ -1,0 +1,137 @@
+suite: backup CronJob
+templates:
+  - templates/backup-cronjob.yaml
+  - templates/backup-pvc.yaml
+release:
+  name: terrakube
+  namespace: terrakube
+tests:
+  - it: does not render backup resources by default
+    template: templates/backup-cronjob.yaml
+    set:
+      existingSecret: terrakube-secrets
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: does not render a backup PVC while backup is disabled
+    template: templates/backup-pvc.yaml
+    set:
+      existingSecret: terrakube-secrets
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders a scheduled backup CronJob exporting to the backup volume
+    template: templates/backup-cronjob.yaml
+    set:
+      existingSecret: terrakube-secrets
+      backup.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: CronJob
+      - equal:
+          path: metadata.name
+          value: terrakube-backup
+      - equal:
+          path: spec.schedule
+          value: "0 2 * * *"
+      - equal:
+          path: spec.concurrencyPolicy
+          value: Forbid
+      - equal:
+          path: spec.successfulJobsHistoryLimit
+          value: 3
+      - equal:
+          path: spec.failedJobsHistoryLimit
+          value: 3
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: ghcr.io/aminbenmansour/terrakube-backup:1.4.2
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value:
+            - export
+            - -out
+            - /backup/terrakube-backup.json
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].envFrom[0].secretRef.name
+          value: terrakube-secrets
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts[0].mountPath
+          value: /backup
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.volumes[0].persistentVolumeClaim.claimName
+          value: terrakube-backup
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.initContainers[0].name
+          value: wait-for-postgres
+      - lengthEqual:
+          path: spec.jobTemplate.spec.template.spec.initContainers
+          count: 1
+
+  - it: supports redacted exports and custom backup images
+    template: templates/backup-cronjob.yaml
+    set:
+      existingSecret: terrakube-secrets
+      backup.enabled: true
+      backup.redactSecrets: true
+      image.backup.repository: registry.example.com/custom-backup
+      image.backup.tag: "9.9.9"
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: registry.example.com/custom-backup:9.9.9
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value:
+            - export
+            - -out
+            - /backup/terrakube-backup.json
+            - -redact-secrets
+
+  - it: uses an existing claim and does not render a backup PVC
+    template: templates/backup-cronjob.yaml
+    set:
+      existingSecret: terrakube-secrets
+      backup.enabled: true
+      backup.existingClaim: shared-backups
+      postgres.enabled: false
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.volumes[0].persistentVolumeClaim.claimName
+          value: shared-backups
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.initContainers
+
+  - it: renders a retained PVC for a chart-managed backup volume
+    template: templates/backup-pvc.yaml
+    set:
+      existingSecret: terrakube-secrets
+      backup.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: PersistentVolumeClaim
+      - equal:
+          path: metadata.name
+          value: terrakube-backup
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: spec.resources.requests.storage
+          value: 10Gi
+
+  - it: renders no managed PVC when using an existing claim
+    template: templates/backup-pvc.yaml
+    set:
+      existingSecret: terrakube-secrets
+      backup.enabled: true
+      backup.existingClaim: shared-backups
+    asserts:
+      - hasDocuments:
+          count: 0

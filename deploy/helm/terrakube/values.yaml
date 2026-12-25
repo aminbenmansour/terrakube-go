@@ -32,6 +32,9 @@ image:
   migrate:
     repository: ghcr.io/aminbenmansour/terrakube-migrate
     tag: ""
+  backup:
+    repository: ghcr.io/aminbenmansour/terrakube-backup
+    tag: ""
 
 # Non-secret environment shared by every service.
 env:
@@ -129,6 +132,23 @@ registry:
   service:
     type: ClusterIP
     port: 8082
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# Optional CronJob exporting the portable JSON archive to a volume. It is not
+# a full disaster-recovery snapshot; see docs/helm.md. The fixed output path is
+# overwritten by every run.
+backup:
+  enabled: false
+  schedule: "0 2 * * *"
+  redactSecrets: false
+  # Use an existing ReadWriteOnce claim instead of creating one.
+  existingClaim: ""
+  persistence:
+    size: 10Gi
+    storageClass: ""
   resources: {}
   nodeSelector: {}
   tolerations: []

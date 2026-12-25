@@ -100,16 +100,21 @@ http://{{ include "terrakube.fullname" . }}-minio:9000
 {{- end }}
 {{- end -}}
 
-{{/* Every workload waits for Postgres, then runs the idempotent migrator before
-starting. The migrator takes an advisory lock, so concurrent pods are safe. */}}
-{{- define "terrakube.initContainers" -}}
-{{- if .Values.postgres.enabled }}
+{{/* Wait for a bundled PostgreSQL before a one-shot Job or workload starts. */}}
+{{- define "terrakube.waitForPostgres" -}}
 - name: wait-for-postgres
   image: {{ .Values.postgres.image }}
   command:
     - sh
     - -c
     - until pg_isready -h {{ include "terrakube.fullname" . }}-postgres -p 5432 -U {{ .Values.postgres.user }}; do sleep 2; done
+{{- end -}}
+
+{{/* Every workload waits for Postgres, then runs the idempotent migrator before
+starting. The migrator takes an advisory lock, so concurrent pods are safe. */}}
+{{- define "terrakube.initContainers" -}}
+{{- if .Values.postgres.enabled }}
+{{- include "terrakube.waitForPostgres" . }}
 {{- end }}
 - name: migrate
   image: {{ include "terrakube.image" (dict "root" . "service" "migrate") }}
