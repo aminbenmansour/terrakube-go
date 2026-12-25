@@ -82,7 +82,7 @@ test("browser journey: organization, project, workspace, variable, live run", as
       await page.getByTitle("Admin").last().click();
     }
     await page.getByRole("button", { name: "Create team" }).last().click();
-    await expect(page.getByText(/Team created/)).toBeVisible();
+    await expect(page.getByText(/Team created/).first()).toBeVisible();
   });
 
   await test.step("an organization with no projects shows its empty state", async () => {
@@ -96,7 +96,7 @@ test("browser journey: organization, project, workspace, variable, live run", as
     await page.getByRole("button", { name: "New project" }).first().click();
     await page.locator("#project-name, #name").fill(projectName);
     await page.getByRole("button", { name: /^Create( project)?$/ }).last().click();
-    await expect(page.getByText(/Project created/)).toBeVisible();
+    await expect(page.getByText(/Project created/).first()).toBeVisible();
     await expect(page.getByText(projectName).first()).toBeVisible();
   });
 
@@ -125,7 +125,7 @@ test("browser journey: organization, project, workspace, variable, live run", as
     await page.locator("#variable-key, #create-org_key").fill("E2E_KEY");
     await page.locator("#variable-value, #create-org_value").fill("e2e-value");
     await page.getByRole("button", { name: /^(Create|Save) variable$/ }).last().click();
-    await expect(page.getByText(/Variable created/)).toBeVisible();
+    await expect(page.getByText(/Variable created/).first()).toBeVisible();
     await expect(page.getByRole("cell", { name: "E2E_KEY" })).toBeVisible();
   });
 

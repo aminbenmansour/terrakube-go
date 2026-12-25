@@ -1,0 +1,64 @@
+{{- if .Values.backup.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "terrakube.fullname" . }}-backup
+  labels:
+    {{- include "terrakube.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            {{- include "terrakube.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: backup
+        spec:
+          restartPolicy: OnFailure
+          {{- if .Values.postgres.enabled }}
+          initContainers:
+            {{- include "terrakube.waitForPostgres" . | nindent 12 }}
+          {{- end }}
+          containers:
+            - name: backup
+              image: {{ include "terrakube.image" (dict "root" . "service" "backup") }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              args:
+                - export
+                - -out
+                - /backup/terrakube-backup.json
+                {{- if .Values.backup.redactSecrets }}
+                - -redact-secrets
+                {{- end }}
+              envFrom:
+                - secretRef:
+                    name: {{ include "terrakube.secretName" . }}
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+              {{- with .Values.backup.resources }}
+              resources:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+          volumes:
+            - name: backup
+              persistentVolumeClaim:
+                claimName: {{ .Values.backup.existingClaim | default (printf "%s-backup" (include "terrakube.fullname" .)) }}
+          {{- with .Values.backup.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.backup.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.backup.affinity }}
+          affinity:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+{{- end }}

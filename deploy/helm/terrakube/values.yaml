@@ -32,8 +32,16 @@ image:
   migrate:
     repository: ghcr.io/aminbenmansour/terrakube-migrate
     tag: ""
+  backup:
+    repository: ghcr.io/aminbenmansour/terrakube-backup
+    tag: ""
+  rotatekeys:
+    repository: ghcr.io/aminbenmansour/terrakube-rotatekeys
+    tag: ""
 
-# Non-secret environment shared by every service.
+# Non-secret environment shared by the API, executor and registry. Each key is
+# rendered; component env maps below add to it or override a key for one
+# workload. Keep secrets in existingSecret (they are loaded with envFrom).
 env:
   TERRAKUBE_ENV: production
   TERRAKUBE_LOG_LEVEL: info
@@ -87,8 +95,8 @@ redis:
 
 minio:
   enabled: true
-  image: docker.io/pgsty/minio
-  bucketInitImage: docker.io/amazon/aws-cli:latest
+  image: docker.io/pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+  bucketInitImage: docker.io/amazon/aws-cli:2.44.8
   bucket: terrakube
   # The API's init container creates the bucket when it does not exist.
   createBucket: true
@@ -106,25 +114,63 @@ api:
     type: ClusterIP
     port: 8080
   resources: {}
+  # API-only environment; overrides env.
+  env: {}
   nodeSelector: {}
   tolerations: []
   affinity: {}
 
 executor:
+  enabled: true
   replicaCount: 1
   service:
     type: ClusterIP
     port: 8081
   resources: {}
+  # Executor-only environment; overrides env.
+  env: {}
   nodeSelector: {}
   tolerations: []
   affinity: {}
 
 registry:
+  # Single-origin installs can disable the standalone service; the API serves
+  # the registry routes as well. Keep it for split module/provider hostnames.
+  enabled: true
   replicaCount: 1
   service:
     type: ClusterIP
     port: 8082
+  resources: {}
+  # Registry-only environment; overrides env.
+  env: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# Optional CronJob exporting the portable JSON archive to a volume. It is not
+# a full disaster-recovery snapshot; see docs/helm.md. The fixed output path is
+# overwritten by every run.
+backup:
+  enabled: false
+  schedule: "0 2 * * *"
+  redactSecrets: false
+  # Use an existing ReadWriteOnce claim instead of creating one.
+  existingClaim: ""
+  persistence:
+    size: 10Gi
+    storageClass: ""
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# Manual one-shot Job. Leave enabled=false for normal installs; enabling it
+# renders the Job once. Start with dryRun=true and keep old keys until the
+# verified rotation succeeds.
+rotatekeys:
+  enabled: false
+  dryRun: true
   resources: {}
   nodeSelector: {}
   tolerations: []

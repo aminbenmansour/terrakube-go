@@ -1,0 +1,139 @@
+suite: environment configuration
+templates:
+  - templates/api.yaml
+  - templates/executor.yaml
+  - templates/registry.yaml
+release:
+  name: terrakube
+  namespace: terrakube
+tests:
+  - it: renders shared env and API overrides on the API
+    template: templates/api.yaml
+    documentIndex: 1
+    set:
+      existingSecret: terrakube-secrets
+      env.TERRAKUBE_LOG_LEVEL: debug
+      api.env.TERRAKUBE_LOG_LEVEL: warn
+      api.env.TERRAKUBE_RATE_LIMIT: "50"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TERRAKUBE_MODULE_REFRESH_INTERVAL
+            value: 15m
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TERRAKUBE_LOG_LEVEL
+            value: warn
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TERRAKUBE_RATE_LIMIT
+            value: "50"
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TERRAKUBE_LOG_LEVEL
+            value: debug
+
+  - it: layers executor overrides over shared env without leaking API env
+    template: templates/executor.yaml
+    documentIndex: 1
+    set:
+      existingSecret: terrakube-secrets
+      env.TERRAKUBE_LOG_LEVEL: debug
+      api.env.TERRAKUBE_RATE_LIMIT: "50"
+      executor.env.TERRAKUBE_LOG_LEVEL: error
+      executor.env.TERRAKUBE_EXECUTOR_AGENT_ID: agent-1
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TERRAKUBE_LOG_LEVEL
+            value: error
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TERRAKUBE_EXECUTOR_AGENT_ID
+            value: agent-1
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TERRAKUBE_RATE_LIMIT
+            value: "50"
+
+  - it: layers registry overrides over shared env
+    template: templates/registry.yaml
+    documentIndex: 1
+    set:
+      existingSecret: terrakube-secrets
+      env.TERRAKUBE_LOG_LEVEL: debug
+      registry.env.TERRAKUBE_LOG_LEVEL: warn
+      registry.env.TERRAKUBE_REGISTRY_EXTRA: enabled
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TERRAKUBE_MODULE_REFRESH_INTERVAL
+            value: 15m
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TERRAKUBE_LOG_LEVEL
+            value: warn
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TERRAKUBE_REGISTRY_EXTRA
+            value: enabled
+
+  - it: renders derived Dex and Redis env and allows component overrides
+    template: templates/api.yaml
+    documentIndex: 1
+    set:
+      existingSecret: terrakube-secrets
+      dex.enabled: true
+      dex.issuerURL: https://dex.example.com/dex
+      dex.audienceValidation: true
+      api.env.TERRAKUBE_REDIS_URL: redis://external:6379/0
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TERRAKUBE_DEX_ENABLED
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TERRAKUBE_DEX_ISSUER_URL
+            value: https://dex.example.com/dex
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TERRAKUBE_DEX_AUDIENCE_VALIDATION
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TERRAKUBE_REDIS_URL
+            value: redis://external:6379/0
+
+  - it: keeps component env out of the migrate init container
+    template: templates/api.yaml
+    documentIndex: 1
+    set:
+      existingSecret: terrakube-secrets
+      minio.createBucket: false
+      api.env.TERRAKUBE_API_ONLY: foo
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[1].env
+          content:
+            name: TERRAKUBE_ENV
+            value: production
+      - notContains:
+          path: spec.template.spec.initContainers[1].env
+          content:
+            name: TERRAKUBE_API_ONLY
+            value: foo

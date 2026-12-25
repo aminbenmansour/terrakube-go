@@ -1,3 +1,4 @@
+{{- if .Values.registry.enabled }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -47,7 +48,7 @@ spec:
             - secretRef:
                 name: {{ include "terrakube.secretName" . }}
           env:
-            {{- include "terrakube.baseEnv" . | nindent 12 }}
+            {{- include "terrakube.baseEnv" (dict "root" . "component" "registry") | nindent 12 }}
             {{- include "terrakube.storageEnv" . | nindent 12 }}
           readinessProbe:
             httpGet:
@@ -88,3 +89,4 @@ spec:
       affinity:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+{{- end }}

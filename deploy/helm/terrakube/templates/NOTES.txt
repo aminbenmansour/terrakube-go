@@ -3,7 +3,7 @@ Terrakube Go is installing.
 The application Secret must exist and be named {{ .Values.existingSecret }}.
 It is never created by this chart.
 
-API:
+API (also serves the embedded console):
 {{- if .Values.ingress.enabled }}
 {{- range .Values.ingress.hosts }}
   http://{{ .host }}
@@ -12,8 +12,31 @@ API:
   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "terrakube.fullname" . }}-api {{ .Values.api.service.port }}:{{ .Values.api.service.port }}
 {{- end }}
 
+{{- if .Values.executor.enabled }}
+
+Executor:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "terrakube.fullname" . }}-executor {{ .Values.executor.service.port }}:{{ .Values.executor.service.port }}
+{{- end }}
+
+{{- if .Values.registry.enabled }}
+
 Registry:
   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "terrakube.fullname" . }}-registry {{ .Values.registry.service.port }}:{{ .Values.registry.service.port }}
+{{- end }}
+
+{{- if .Values.backup.enabled }}
+
+The backup CronJob {{ include "terrakube.fullname" . }}-backup exports to
+/backup/terrakube-backup.json in the backup volume. Copy that archive off the
+volume before the next run overwrites it; see docs/helm.md.
+{{- end }}
+
+{{- if .Values.rotatekeys.enabled }}
+
+The rotatekeys Job {{ include "terrakube.fullname" . }}-rotatekeys was rendered
+with dryRun={{ .Values.rotatekeys.dryRun }}. Inspect its logs, then follow the
+manual rotation sequence in docs/helm.md.
+{{- end }}
 
 Migrations run in an init container of every workload, so a rolling upgrade
 never serves against an old schema.

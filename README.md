@@ -184,8 +184,11 @@ The `app` profile starts the API too:
 docker compose -f deploy/compose/compose.yaml --profile app up --build
 ```
 
-For Kubernetes, `deploy/helm/terrakube` installs the API, executor, registry
-and optionally PostgreSQL, Redis and MinIO. See [docs/helm.md](docs/helm.md)
+For Kubernetes, `deploy/helm/terrakube` installs the API with the embedded
+console, executor, registry and migrations, plus an optional backup CronJob and
+manual rotatekeys Job, and optionally PostgreSQL, Redis and MinIO. See
+[docs/helm.md](docs/helm.md) and the
+[chart README](deploy/helm/terrakube/README.md).
 for the Secret, values, migrations, upgrade and restore procedure.
 
 ## Repository layout

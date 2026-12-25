@@ -1,0 +1,64 @@
+suite: manual rotatekeys Job
+templates:
+  - templates/rotatekeys-job.yaml
+release:
+  name: terrakube
+  namespace: terrakube
+tests:
+  - it: does not render by default
+    set:
+      existingSecret: terrakube-secrets
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders a dry-run Job without Helm hook annotations when enabled
+    set:
+      existingSecret: terrakube-secrets
+      rotatekeys.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Job
+      - equal:
+          path: metadata.name
+          value: terrakube-rotatekeys
+      - notExists:
+          path: metadata.annotations["helm.sh/hook"]
+      - equal:
+          path: spec.template.spec.restartPolicy
+          value: OnFailure
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/aminbenmansour/terrakube-rotatekeys:1.4.2
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - -dry-run
+      - equal:
+          path: spec.template.spec.containers[0].envFrom[0].secretRef.name
+          value: terrakube-secrets
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: wait-for-postgres
+      - lengthEqual:
+          path: spec.template.spec.initContainers
+          count: 1
+
+  - it: omits dry-run when executing rotation and supports image overrides
+    set:
+      existingSecret: terrakube-secrets
+      rotatekeys.enabled: true
+      rotatekeys.dryRun: false
+      image.rotatekeys.repository: registry.example.com/custom-rotatekeys
+      image.rotatekeys.tag: "9.9.9"
+      postgres.enabled: false
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/custom-rotatekeys:9.9.9
+      - notExists:
+          path: spec.template.spec.containers[0].args
+      - notExists:
+          path: spec.template.spec.initContainers

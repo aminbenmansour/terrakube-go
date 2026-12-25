@@ -1,9 +1,62 @@
 apiVersion: v2
 name: terrakube
-description: Terrakube Go API, executor, registry and their dependencies
+description: Terrakube Go API with embedded console, executor, private registry, migrations, backups and key rotation
 type: application
-version: 1.4.1
-appVersion: "1.4.1"
+version: 1.4.2
+appVersion: "1.4.2"
 home: https://github.com/aminbenmansour/terrakube-go
 sources:
   - https://github.com/aminbenmansour/terrakube-go
+  - https://github.com/terrakube-io/terrakube
+maintainers:
+  - name: aminbenmansour
+    url: https://github.com/aminbenmansour
+keywords:
+  - terrakube
+  - terraform
+  - opentofu
+  - infrastructure-as-code
+  - remote-state
+  - terraform-cloud
+annotations:
+  artifacthub.io/category: integration-delivery
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/links: |
+    - name: Documentation
+      url: https://github.com/aminbenmansour/terrakube-go/blob/main/docs/helm.md
+    - name: Source
+      url: https://github.com/aminbenmansour/terrakube-go
+    - name: support
+      url: https://github.com/aminbenmansour/terrakube-go/issues
+  artifacthub.io/images: |
+    - name: terrakube-api
+      image: ghcr.io/aminbenmansour/terrakube-api:1.4.2
+    - name: terrakube-executor
+      image: ghcr.io/aminbenmansour/terrakube-executor:1.4.2
+    - name: terrakube-registry
+      image: ghcr.io/aminbenmansour/terrakube-registry:1.4.2
+    - name: terrakube-migrate
+      image: ghcr.io/aminbenmansour/terrakube-migrate:1.4.2
+    - name: terrakube-backup
+      image: ghcr.io/aminbenmansour/terrakube-backup:1.4.2
+    - name: terrakube-rotatekeys
+      image: ghcr.io/aminbenmansour/terrakube-rotatekeys:1.4.2
+    - name: postgres
+      image: docker.io/library/postgres:16-alpine
+    - name: redis
+      image: docker.io/library/redis:7-alpine
+    - name: minio
+      image: docker.io/pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    - name: aws-cli
+      image: docker.io/amazon/aws-cli:2.44.8
+  artifacthub.io/changes: |
+    - kind: added
+      description: "Optional executor and registry deployments with configurable images for all six Terrakube binaries"
+    - kind: added
+      description: "Opt-in backup CronJob exporting the portable JSON archive to a retained volume or existing claim"
+    - kind: added
+      description: "Manual rotatekeys Job with dry-run by default and no automatic Helm hook"
+    - kind: changed
+      description: "Pinned MinIO and AWS CLI images and shipped the chart README, LICENSE, unit tests and Artifact Hub metadata"
+    - kind: added
+      description: "All shared env keys render automatically, with api.env, executor.env and registry.env overrides"

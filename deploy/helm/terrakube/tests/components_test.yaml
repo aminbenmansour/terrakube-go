@@ -1,0 +1,131 @@
+suite: component rendering and switches
+templates:
+  - templates/api.yaml
+  - templates/executor.yaml
+  - templates/registry.yaml
+release:
+  name: terrakube
+  namespace: terrakube
+tests:
+  - it: renders the API Service and Deployment with the appVersion image
+    template: templates/api.yaml
+    set:
+      existingSecret: terrakube-secrets
+    asserts:
+      - hasDocuments:
+          count: 2
+      - isKind:
+          of: Service
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: terrakube-api
+        documentIndex: 0
+      - isKind:
+          of: Deployment
+        documentIndex: 1
+      - equal:
+          path: metadata.name
+          value: terrakube-api
+        documentIndex: 1
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/aminbenmansour/terrakube-api:1.4.2
+        documentIndex: 1
+      - equal:
+          path: spec.template.spec.containers[0].envFrom[0].secretRef.name
+          value: terrakube-secrets
+        documentIndex: 1
+
+  - it: overrides individual component images
+    template: templates/api.yaml
+    set:
+      existingSecret: terrakube-secrets
+      image.api.repository: registry.example.com/custom-api
+      image.api.tag: "9.9.9"
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/custom-api:9.9.9
+
+  - it: runs migrations and waits for bundled PostgreSQL by default
+    template: templates/api.yaml
+    set:
+      existingSecret: terrakube-secrets
+      minio.createBucket: false
+    documentIndex: 1
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.initContainers
+          count: 2
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: wait-for-postgres
+      - equal:
+          path: spec.template.spec.initContainers[1].name
+          value: migrate
+      - equal:
+          path: spec.template.spec.initContainers[1].image
+          value: ghcr.io/aminbenmansour/terrakube-migrate:1.4.2
+
+  - it: skips the PostgreSQL wait and supports migrating with a custom image
+    template: templates/api.yaml
+    set:
+      existingSecret: terrakube-secrets
+      postgres.enabled: false
+      minio.createBucket: false
+      image.migrate.tag: "custom"
+    documentIndex: 1
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.initContainers
+          count: 1
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: migrate
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: ghcr.io/aminbenmansour/terrakube-migrate:custom
+
+  - it: renders the executor Deployment and Service by default
+    template: templates/executor.yaml
+    set:
+      existingSecret: terrakube-secrets
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/aminbenmansour/terrakube-executor:1.4.2
+        documentIndex: 1
+
+  - it: removes executor resources when disabled
+    template: templates/executor.yaml
+    set:
+      existingSecret: terrakube-secrets
+      executor.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders the registry Deployment and Service by default
+    template: templates/registry.yaml
+    set:
+      existingSecret: terrakube-secrets
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/aminbenmansour/terrakube-registry:1.4.2
+        documentIndex: 1
+
+  - it: removes registry resources when disabled
+    template: templates/registry.yaml
+    set:
+      existingSecret: terrakube-secrets
+      registry.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
