@@ -2,8 +2,8 @@ apiVersion: v2
 name: terrakube
 description: Terrakube Go API, executor, registry and their dependencies
 type: application
-version: 1.4.1
-appVersion: "1.4.1"
+version: 1.4.2
+appVersion: "1.4.2"
 home: https://github.com/aminbenmansour/terrakube-go
 sources:
   - https://github.com/aminbenmansour/terrakube-go

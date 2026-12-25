@@ -111,6 +111,7 @@ api:
   affinity: {}
 
 executor:
+  enabled: true
   replicaCount: 1
   service:
     type: ClusterIP
@@ -121,6 +122,9 @@ executor:
   affinity: {}
 
 registry:
+  # Single-origin installs can disable the standalone service; the API serves
+  # the registry routes as well. Keep it for split module/provider hostnames.
+  enabled: true
   replicaCount: 1
   service:
     type: ClusterIP
