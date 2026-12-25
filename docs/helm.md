@@ -166,6 +166,13 @@ Services.
 respective Service and Deployment when false. The API and its embedded console
 cannot be disabled.
 
+Non-secret environment is configured with `env` (shared) and `api.env`,
+`executor.env` or `registry.env` (per-component additions/overrides). Every key
+is rendered, for example `api.env.TERRAKUBE_RATE_LIMIT` or the shared
+`env.TERRAKUBE_MODULE_REFRESH_INTERVAL`. Secrets and any values not kept in
+Helm values belong in the application Secret, which is loaded with `envFrom`.
+The chart README lists common API settings and an example.
+
 Dex is external. Set `dex.enabled`, `dex.issuerURL`, `dex.clientID` and
 `dex.audienceValidation`; the chart only passes them to the API.
 

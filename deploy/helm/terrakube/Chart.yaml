@@ -58,3 +58,5 @@ annotations:
       description: "Manual rotatekeys Job with dry-run by default and no automatic Helm hook"
     - kind: changed
       description: "Pinned MinIO and AWS CLI images and shipped the chart README, LICENSE, unit tests and Artifact Hub metadata"
+    - kind: added
+      description: "All shared env keys render automatically, with api.env, executor.env and registry.env overrides"

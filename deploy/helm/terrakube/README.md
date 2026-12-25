@@ -67,6 +67,54 @@ Override any component's repository or tag independently. Dependency images
 are pinned in `values.yaml` (`postgres.image`, `redis.image`, `minio.image`,
 `minio.bucketInitImage`).
 
+### Environment configuration
+
+`env` holds the non-secret environment shared by the API, executor and
+registry containers. Every key in the map is rendered, so chart updates do not
+need a new hard-coded field for each setting; for example
+`env.TERRAKUBE_MODULE_REFRESH_INTERVAL` is honoured. `api.env`, `executor.env`
+and `registry.env` add variables for one workload or override a shared key in
+that workload's main container. Values are rendered as strings.
+
+Secrets and any value you do not want stored in Helm values belong in
+`existingSecret`, which every workload and the migrate init container load with
+`envFrom`.
+
+```yaml
+env:
+  TERRAKUBE_LOG_LEVEL: info
+api:
+  env:
+    TERRAKUBE_RATE_LIMIT: "100"
+    TERRAKUBE_RATE_BURST: "200"
+    TERRAKUBE_STATE_MAX_SIZE_BYTES: "524288000"
+executor:
+  env:
+    TERRAKUBE_EXECUTOR_JOB_TIMEOUT: 1h
+```
+
+The API binary reads environment variables only (it has no CLI flags). Common
+API-specific settings for `api.env` include:
+
+| Variable | Purpose |
+| --- | --- |
+| `TERRAKUBE_RATE_LIMIT`, `TERRAKUBE_RATE_BURST` | Per-caller request rate and burst; `0` disables the limit |
+| `TERRAKUBE_STATE_MAX_SIZE_BYTES` | Maximum state size in bytes |
+| `TERRAKUBE_ADMIN_GROUP` | Identity group or email granted instance-owner access |
+| `TERRAKUBE_LOGS_REDIS_MAX_LEN` | Cap on a job's live log Redis stream |
+| `TERRAKUBE_LOGS_APPEND_MAX_BYTES`, `TERRAKUBE_LOGS_APPEND_LINE_MAX_BYTES` | Log batch and line limits |
+| `TERRAKUBE_VCS_ALLOW_LOCAL` | Permit loopback/link-local VCS URLs |
+| `TERRAKUBE_RUN_TRIGGER_DISPATCH_ENABLED` | Enable downstream run dispatch |
+| `TERRAKUBE_WEBHOOK_PR_BASE_BRANCH_FILTER`, `TERRAKUBE_WEBHOOK_V1_DISABLED` | Webhook routing and v1 cutover controls |
+| `TERRAKUBE_TERRAFORM_LOGIN_DEFAULT_DAYS`, `TERRAKUBE_TERRAFORM_LOGIN_MAX_DAYS` | CLI login token lifetime bounds |
+| `TERRAKUBE_TERRAFORM_RELEASES_URL`, `TERRAKUBE_TOFU_RELEASES_URL`, `TERRAKUBE_RELEASES_CACHE_TTL` | Release index sources and cache lifetime |
+| `TERRAKUBE_OTLP_ENDPOINT`, `TERRAKUBE_CORS_ORIGINS`, `TERRAKUBE_HOSTNAME`, `TERRAKUBE_IMPORTER_ALLOWED_URL` | Telemetry, browser, importer and state-history host settings (also available in shared `env`) |
+
+The full environment list lives in
+[`internal/config/config.go`](../../../internal/config/config.go); values
+drawn from the Secret (encryption keys, PAT and internal token secrets, metrics
+token, webhook v1 secret) stay out of Helm values.
+
 ### API and console
 
 The API is always deployed and is the ingress backend. The console build is
@@ -192,6 +240,7 @@ Dex settings and `TERRAKUBE_LOG_LEVEL` options.
 | --- | --- | --- |
 | `existingSecret` | `""` (required) | Secret with application config and keys |
 | `env.TERRAKUBE_PUBLIC_URL` | `http://terrakube.example.com` | Externally reachable API URL |
+| `env`, `api.env`, `executor.env`, `registry.env` | `{}` | Shared and per-component non-secret environment overrides |
 | `executor.enabled` | `true` | Deploy the executor Service and Deployment |
 | `registry.enabled` | `true` | Deploy the standalone registry |
 | `storage.type` | `s3` | `s3` (default, supports replica scaling) or `local` |

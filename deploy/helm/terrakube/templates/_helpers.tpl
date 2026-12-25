@@ -45,39 +45,29 @@ http://{{ include "terrakube.fullname" . }}-minio:9000
 {{- required "existingSecret is required; the chart never creates application secrets" .Values.existingSecret -}}
 {{- end -}}
 
-{{/* Non-secret environment every service shares. */}}
+{{/* Non-secret environment for one workload: shared env, derived Dex/Redis
+settings and optional per-component overrides. Secrets stay in existingSecret. */}}
 {{- define "terrakube.baseEnv" -}}
-- name: TERRAKUBE_ENV
-  value: {{ .Values.env.TERRAKUBE_ENV | quote }}
-- name: TERRAKUBE_LOG_LEVEL
-  value: {{ .Values.env.TERRAKUBE_LOG_LEVEL | quote }}
-- name: TERRAKUBE_PUBLIC_URL
-  value: {{ .Values.env.TERRAKUBE_PUBLIC_URL | quote }}
-- name: TERRAKUBE_HOSTNAME
-  value: {{ .Values.env.TERRAKUBE_HOSTNAME | quote }}
-- name: TERRAKUBE_IMPORTER_ALLOWED_URL
-  value: {{ .Values.env.TERRAKUBE_IMPORTER_ALLOWED_URL | quote }}
-- name: TERRAKUBE_CORS_ORIGINS
-  value: {{ .Values.env.TERRAKUBE_CORS_ORIGINS | quote }}
-- name: TERRAKUBE_OTLP_ENDPOINT
-  value: {{ .Values.env.TERRAKUBE_OTLP_ENDPOINT | quote }}
-- name: TERRAKUBE_TERRAFORM_LOGIN_ENABLED
-  value: {{ .Values.env.TERRAKUBE_TERRAFORM_LOGIN_ENABLED | quote }}
-- name: TERRAKUBE_AUTO_MIGRATE
-  value: "false"
-{{- if .Values.dex.enabled }}
-- name: TERRAKUBE_DEX_ENABLED
-  value: "true"
-- name: TERRAKUBE_DEX_ISSUER_URL
-  value: {{ required "dex.issuerURL is required when dex.enabled" .Values.dex.issuerURL | quote }}
-- name: TERRAKUBE_DEX_CLIENT_ID
-  value: {{ .Values.dex.clientID | quote }}
-- name: TERRAKUBE_DEX_AUDIENCE_VALIDATION
-  value: {{ .Values.dex.audienceValidation | quote }}
-{{- end }}
-{{- if .Values.redis.enabled }}
-- name: TERRAKUBE_REDIS_URL
-  value: redis://{{ include "terrakube.fullname" . }}-redis:6379/0
+{{- $root := .root -}}
+{{- $env := deepCopy ($root.Values.env | default dict) -}}
+{{- $_ := set $env "TERRAKUBE_AUTO_MIGRATE" "false" -}}
+{{- if $root.Values.dex.enabled -}}
+{{- $_ := set $env "TERRAKUBE_DEX_ENABLED" "true" -}}
+{{- $_ := set $env "TERRAKUBE_DEX_ISSUER_URL" (required "dex.issuerURL is required when dex.enabled" $root.Values.dex.issuerURL) -}}
+{{- $_ := set $env "TERRAKUBE_DEX_CLIENT_ID" $root.Values.dex.clientID -}}
+{{- $_ := set $env "TERRAKUBE_DEX_AUDIENCE_VALIDATION" ($root.Values.dex.audienceValidation | toString) -}}
+{{- end -}}
+{{- if $root.Values.redis.enabled -}}
+{{- $_ := set $env "TERRAKUBE_REDIS_URL" (printf "redis://%s-redis:6379/0" (include "terrakube.fullname" $root)) -}}
+{{- end -}}
+{{- if .component -}}
+{{- $componentValues := index $root.Values .component | default dict -}}
+{{- $overrides := $componentValues.env | default dict -}}
+{{- $env = mergeOverwrite $env (deepCopy $overrides) -}}
+{{- end -}}
+{{- range $name, $value := $env }}
+- name: {{ $name }}
+  value: {{ $value | quote }}
 {{- end }}
 {{- end -}}
 
@@ -123,5 +113,5 @@ starting. The migrator takes an advisory lock, so concurrent pods are safe. */}}
     - secretRef:
         name: {{ include "terrakube.secretName" . }}
   env:
-    {{- include "terrakube.baseEnv" . | nindent 4 }}
+    {{- include "terrakube.baseEnv" (dict "root" .) | nindent 4 }}
 {{- end -}}

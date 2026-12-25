@@ -48,7 +48,7 @@ spec:
             - secretRef:
                 name: {{ include "terrakube.secretName" . }}
           env:
-            {{- include "terrakube.baseEnv" . | nindent 12 }}
+            {{- include "terrakube.baseEnv" (dict "root" . "component" "executor") | nindent 12 }}
             {{- include "terrakube.storageEnv" . | nindent 12 }}
           readinessProbe:
             httpGet:
