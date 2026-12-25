@@ -4,9 +4,9 @@
 set -euo pipefail
 
 chart="${1:-deploy/helm/terrakube}"
-secret="existingSecret=terrakube-secrets"
+values=(--set existingSecret=terrakube-secrets)
 
-helm lint --strict --set "$secret" "$chart"
+helm lint --strict "${values[@]}" "$chart"
 helm unittest "$chart"
 
 render() {
@@ -17,8 +17,8 @@ validate() {
   kubeconform -strict -summary -kubernetes-version 1.32.0
 }
 
-render --set "$secret" | validate
-render --set "$secret" --set backup.enabled=true \
+render "${values[@]}" | validate
+render "${values[@]}" --set backup.enabled=true \
   --set executor.enabled=false --set registry.enabled=false | validate
-render --set "$secret" --set rotatekeys.enabled=true \
+render "${values[@]}" --set rotatekeys.enabled=true \
   --set postgres.enabled=false --set storage.type=local | validate
