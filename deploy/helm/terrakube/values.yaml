@@ -93,8 +93,8 @@ redis:
 
 minio:
   enabled: true
-  image: docker.io/pgsty/minio
-  bucketInitImage: docker.io/amazon/aws-cli:latest
+  image: docker.io/pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+  bucketInitImage: docker.io/amazon/aws-cli:2.44.8
   bucket: terrakube
   # The API's init container creates the bucket when it does not exist.
   createBucket: true
