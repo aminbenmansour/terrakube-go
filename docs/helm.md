@@ -108,7 +108,7 @@ without this checkout:
 
 ```bash
 helm install terrakube oci://ghcr.io/aminbenmansour/charts/terrakube \
-  --version 1.4.2 \
+  --version 1.4.3 \
   --namespace terrakube --create-namespace \
   -f my-values.yaml
 ```
@@ -128,12 +128,12 @@ existingSecret: terrakube-secrets
 env:
   TERRAKUBE_PUBLIC_URL: https://terrakube.example.com
 image:
-  api: {repository: registry.example.com/terrakube-api, tag: "1.4.2"}
-  executor: {repository: registry.example.com/terrakube-executor, tag: "1.4.2"}
-  registry: {repository: registry.example.com/terrakube-registry, tag: "1.4.2"}
-  migrate: {repository: registry.example.com/terrakube-migrate, tag: "1.4.2"}
-  backup: {repository: registry.example.com/terrakube-backup, tag: "1.4.2"}
-  rotatekeys: {repository: registry.example.com/terrakube-rotatekeys, tag: "1.4.2"}
+  api: {repository: registry.example.com/terrakube-api, tag: "1.4.3"}
+  executor: {repository: registry.example.com/terrakube-executor, tag: "1.4.3"}
+  registry: {repository: registry.example.com/terrakube-registry, tag: "1.4.3"}
+  migrate: {repository: registry.example.com/terrakube-migrate, tag: "1.4.3"}
+  backup: {repository: registry.example.com/terrakube-backup, tag: "1.4.3"}
+  rotatekeys: {repository: registry.example.com/terrakube-rotatekeys, tag: "1.4.3"}
 storage:
   type: s3
 ingress:

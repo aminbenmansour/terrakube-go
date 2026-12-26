@@ -18,7 +18,7 @@ Tagged releases publish the chart as an OCI artifact:
 
 ```bash
 helm install terrakube oci://ghcr.io/aminbenmansour/charts/terrakube \
-  --version 1.4.2 \
+  --version 1.4.3 \
   --namespace terrakube --create-namespace \
   -f my-values.yaml
 ```
@@ -181,7 +181,7 @@ keeping all old keys available. Then run the dry-run:
 
 ```bash
 helm upgrade terrakube oci://ghcr.io/aminbenmansour/charts/terrakube \
-  --version 1.4.2 -n terrakube -f my-values.yaml \
+  --version 1.4.3 -n terrakube -f my-values.yaml \
   --set rotatekeys.enabled=true --set rotatekeys.dryRun=true
 kubectl -n terrakube wait --for=condition=complete job/terrakube-rotatekeys --timeout=10m
 kubectl -n terrakube logs job/terrakube-rotatekeys
@@ -194,7 +194,7 @@ column without writing. When the report is understood, delete the dry-run Job
 ```bash
 kubectl -n terrakube delete job terrakube-rotatekeys
 helm upgrade terrakube oci://ghcr.io/aminbenmansour/charts/terrakube \
-  --version 1.4.2 -n terrakube -f my-values.yaml \
+  --version 1.4.3 -n terrakube -f my-values.yaml \
   --set rotatekeys.enabled=true --set rotatekeys.dryRun=false
 kubectl -n terrakube wait --for=condition=complete job/terrakube-rotatekeys --timeout=30m
 kubectl -n terrakube logs job/terrakube-rotatekeys
@@ -207,7 +207,7 @@ remove the Job and disable the template:
 ```bash
 kubectl -n terrakube delete job terrakube-rotatekeys
 helm upgrade terrakube oci://ghcr.io/aminbenmansour/charts/terrakube \
-  --version 1.4.2 -n terrakube -f my-values.yaml \
+  --version 1.4.3 -n terrakube -f my-values.yaml \
   --set rotatekeys.enabled=false
 ```
 
@@ -263,11 +263,11 @@ keep API at one replica and use S3 for multi-replica installs. With
 Published images and the chart are signed keyless with cosign:
 
 ```bash
-cosign verify ghcr.io/aminbenmansour/terrakube-api:1.4.2 \
+cosign verify ghcr.io/aminbenmansour/terrakube-api:1.4.3 \
   --certificate-identity-regexp 'https://github.com/aminbenmansour/terrakube-go/.github/workflows/release.yml@refs/tags/v.*' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
-cosign verify ghcr.io/aminbenmansour/charts/terrakube:1.4.2 \
+cosign verify ghcr.io/aminbenmansour/charts/terrakube:1.4.3 \
   --certificate-identity-regexp 'https://github.com/aminbenmansour/terrakube-go/.github/workflows/release.yml@refs/tags/v.*' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```

@@ -2,8 +2,8 @@ apiVersion: v2
 name: terrakube
 description: Terrakube Go API with embedded console, executor, private registry, migrations, backups and key rotation
 type: application
-version: 1.4.2
-appVersion: "1.4.2"
+version: 1.4.3
+appVersion: "1.4.3"
 home: https://github.com/aminbenmansour/terrakube-go
 sources:
   - https://github.com/aminbenmansour/terrakube-go
@@ -30,17 +30,17 @@ annotations:
       url: https://github.com/aminbenmansour/terrakube-go/issues
   artifacthub.io/images: |
     - name: terrakube-api
-      image: ghcr.io/aminbenmansour/terrakube-api:1.4.2
+      image: ghcr.io/aminbenmansour/terrakube-api:1.4.3
     - name: terrakube-executor
-      image: ghcr.io/aminbenmansour/terrakube-executor:1.4.2
+      image: ghcr.io/aminbenmansour/terrakube-executor:1.4.3
     - name: terrakube-registry
-      image: ghcr.io/aminbenmansour/terrakube-registry:1.4.2
+      image: ghcr.io/aminbenmansour/terrakube-registry:1.4.3
     - name: terrakube-migrate
-      image: ghcr.io/aminbenmansour/terrakube-migrate:1.4.2
+      image: ghcr.io/aminbenmansour/terrakube-migrate:1.4.3
     - name: terrakube-backup
-      image: ghcr.io/aminbenmansour/terrakube-backup:1.4.2
+      image: ghcr.io/aminbenmansour/terrakube-backup:1.4.3
     - name: terrakube-rotatekeys
-      image: ghcr.io/aminbenmansour/terrakube-rotatekeys:1.4.2
+      image: ghcr.io/aminbenmansour/terrakube-rotatekeys:1.4.3
     - name: postgres
       image: docker.io/library/postgres:16-alpine
     - name: redis

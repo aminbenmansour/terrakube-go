@@ -30,7 +30,7 @@ tests:
         documentIndex: 1
       - equal:
           path: spec.template.spec.containers[0].image
-          value: ghcr.io/aminbenmansour/terrakube-api:1.4.2
+          value: ghcr.io/aminbenmansour/terrakube-api:1.4.3
         documentIndex: 1
       - equal:
           path: spec.template.spec.containers[0].envFrom[0].secretRef.name
@@ -67,7 +67,7 @@ tests:
           value: migrate
       - equal:
           path: spec.template.spec.initContainers[1].image
-          value: ghcr.io/aminbenmansour/terrakube-migrate:1.4.2
+          value: ghcr.io/aminbenmansour/terrakube-migrate:1.4.3
 
   - it: skips the PostgreSQL wait and supports migrating with a custom image
     template: templates/api.yaml
@@ -97,7 +97,7 @@ tests:
           count: 2
       - equal:
           path: spec.template.spec.containers[0].image
-          value: ghcr.io/aminbenmansour/terrakube-executor:1.4.2
+          value: ghcr.io/aminbenmansour/terrakube-executor:1.4.3
         documentIndex: 1
 
   - it: removes executor resources when disabled
@@ -118,7 +118,7 @@ tests:
           count: 2
       - equal:
           path: spec.template.spec.containers[0].image
-          value: ghcr.io/aminbenmansour/terrakube-registry:1.4.2
+          value: ghcr.io/aminbenmansour/terrakube-registry:1.4.3
         documentIndex: 1
 
   - it: removes registry resources when disabled
